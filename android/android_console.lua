@@ -425,8 +425,22 @@ function android_console.init(input_ref)
     android_console.updateLayout()
 end
 
+local deferred_release_active = {}
+local deferred_release_gen = {}
+
+local function releaseEvent(event)
+    if not event or not input then return end
+    deferred_release_active[event] = nil
+    if input.state then input.state[event] = false end
+    if love.keyreleased then
+        love.keyreleased(event)
+    end
+end
+
 local function emitEvent(event)
     if not event or not input then return end
+    deferred_release_active[event] = nil
+    deferred_release_gen[event] = (deferred_release_gen[event] or 0) + 1
     if love.keypressed then
         love.keypressed(event)
     elseif input.emit then
@@ -435,11 +449,23 @@ local function emitEvent(event)
     end
 end
 
-local function releaseEvent(event)
-    if not event or not input then return end
-    if input.state then input.state[event] = false end
-    if love.keyreleased then
-        love.keyreleased(event)
+local function scheduleDeferredRelease(event, delay, on_done)
+    if not event then return end
+    local gen = (deferred_release_gen[event] or 0) + 1
+    deferred_release_gen[event] = gen
+    deferred_release_active[event] = true
+    local ok = pcall(function()
+        local timer = require("timer")
+        timer.after(delay or 0.08, function()
+            if deferred_release_gen[event] == gen then
+                releaseEvent(event)
+                if on_done then on_done() end
+            end
+        end)
+    end)
+    if not ok then
+        releaseEvent(event)
+        if on_done then on_done() end
     end
 end
 
@@ -1174,12 +1200,8 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
                 if ev then
                     sw.event = ev
                     emitEvent(ev)
-                    pcall(function()
-                        local timer = require("timer")
-                        timer.after(0.08, function()
-                            releaseEvent(ev)
-                            if sw and sw.event == ev then sw.event = nil end
-                        end)
+                    scheduleDeferredRelease(ev, 0.08, function()
+                        if sw and sw.event == ev then sw.event = nil end
                     end)
                 end
             end
@@ -1277,13 +1299,8 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
             if ev then
                 sw.event = ev
                 emitEvent(ev)
-                -- Auto-release after brief impulse so D-pad dot highlight turns off cleanly
-                pcall(function()
-                    local timer = require("timer")
-                    timer.after(0.08, function()
-                        releaseEvent(ev)
-                        if sw and sw.event == ev then sw.event = nil end
-                    end)
+                scheduleDeferredRelease(ev, 0.08, function()
+                    if sw and sw.event == ev then sw.event = nil end
                 end)
             end
             -- Note: Haptic vibration deliberately omitted for swipe gestures
@@ -1396,12 +1413,7 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                     elseif btn.event then
                         emitEvent(btn.event)
                         triggerHaptic(0.018)
-                        pcall(function()
-                            local timer = require("timer")
-                            timer.after(0.08, function()
-                                releaseEvent(btn.event)
-                            end)
-                        end)
+                        scheduleDeferredRelease(btn.event, 0.08)
                     end
                     fs_active_touches[id] = nil
                     fs_swipe_track[id] = nil
@@ -1466,12 +1478,7 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                             end
                             emitEvent(input.events.CONFIRM)
                             triggerHaptic(0.02)
-                            pcall(function()
-                                local timer = require("timer")
-                                timer.after(0.08, function()
-                                    releaseEvent(input.events.CONFIRM)
-                                end)
-                            end)
+                            scheduleDeferredRelease(input.events.CONFIRM, 0.08)
                         end
                     end
                 end
@@ -1487,12 +1494,8 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                 if ev then
                     sw.event = ev
                     emitEvent(ev)
-                    pcall(function()
-                        local timer = require("timer")
-                        timer.after(0.08, function()
-                            releaseEvent(ev)
-                            if sw and sw.event == ev then sw.event = nil end
-                        end)
+                    scheduleDeferredRelease(ev, 0.08, function()
+                        if sw and sw.event == ev then sw.event = nil end
                     end)
                 end
             end
@@ -1534,12 +1537,7 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
             local ev = touch.event
             emitEvent(ev)
             triggerHaptic(0.018)
-            pcall(function()
-                local timer = require("timer")
-                timer.after(0.08, function()
-                    releaseEvent(ev)
-                end)
-            end)
+            scheduleDeferredRelease(ev, 0.08)
             swipe_track[id] = nil
             return
         end
@@ -1576,12 +1574,7 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                     end
                     emitEvent(input.events.CONFIRM)
                     triggerHaptic(0.02)
-                    pcall(function()
-                        local timer = require("timer")
-                        timer.after(0.08, function()
-                            releaseEvent(input.events.CONFIRM)
-                        end)
-                    end)
+                    scheduleDeferredRelease(input.events.CONFIRM, 0.08)
                     swipe_track[id] = nil
                     return
                 end
@@ -1762,12 +1755,8 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
             if ev then
                 sw.event = ev
                 emitEvent(ev)
-                pcall(function()
-                    local timer = require("timer")
-                    timer.after(0.08, function()
-                        releaseEvent(ev)
-                        if sw and sw.event == ev then sw.event = nil end
-                    end)
+                scheduleDeferredRelease(ev, 0.08, function()
+                    if sw and sw.event == ev then sw.event = nil end
                 end)
             end
         end
@@ -2672,19 +2661,19 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
         love.graphics.setCanvas({canvas, stencil = true})
         love.graphics.clear(0, 0, 0, 1)
 
-        -- Ensure input states clear when touches are inactive
-        if next(active_touches) == nil and next(swipe_track) == nil and input and input.state and input.events then
+        -- Ensure input states clear when touches and tactile holds are inactive
+        if next(active_touches) == nil and next(swipe_track) == nil and not _G.transition_delay_active and input and input.state and input.events then
             if not love.keyboard or not (love.keyboard.isDown("up") or love.keyboard.isDown("down") or love.keyboard.isDown("left") or love.keyboard.isDown("right")) then
-                if input.state[input.events.UP] then releaseEvent(input.events.UP) end
-                if input.state[input.events.DOWN] then releaseEvent(input.events.DOWN) end
-                if input.state[input.events.LEFT] then releaseEvent(input.events.LEFT) end
-                if input.state[input.events.RIGHT] then releaseEvent(input.events.RIGHT) end
+                if input.state[input.events.UP] and not deferred_release_active[input.events.UP] then releaseEvent(input.events.UP) end
+                if input.state[input.events.DOWN] and not deferred_release_active[input.events.DOWN] then releaseEvent(input.events.DOWN) end
+                if input.state[input.events.LEFT] and not deferred_release_active[input.events.LEFT] then releaseEvent(input.events.LEFT) end
+                if input.state[input.events.RIGHT] and not deferred_release_active[input.events.RIGHT] then releaseEvent(input.events.RIGHT) end
             end
             if not love.keyboard or not love.keyboard.isDown("return") then
-                if input.state[input.events.CONFIRM] then releaseEvent(input.events.CONFIRM) end
+                if input.state[input.events.CONFIRM] and not deferred_release_active[input.events.CONFIRM] then releaseEvent(input.events.CONFIRM) end
             end
             if not love.keyboard or not (love.keyboard.isDown("escape") or love.keyboard.isDown("backspace")) then
-                if input.state[input.events.BACK] then releaseEvent(input.events.BACK) end
+                if input.state[input.events.BACK] and not deferred_release_active[input.events.BACK] then releaseEvent(input.events.BACK) end
             end
         end
 

@@ -2333,6 +2333,7 @@ local font_toast
 local font_help_key
 local font_help_key_small
 local font_help_label
+renderer._badge_ink = { cache = {}, ttf = nil, font_sizes = {}, font_key_2x = nil, font_key_small_2x = nil }
 local font_path = "assets/font/ClearSans-Bold.ttf"
 local font_cache = {}
 
@@ -4920,8 +4921,21 @@ function renderer.init()
     font_label      = love.graphics.newFont(font_path, math.floor(16 * scale * text_scale))
     font_message    = love.graphics.newFont(font_path, math.floor(28 * scale * text_scale))
     font_toast      = love.graphics.newFont(font_path, math.floor(17 * scale * text_scale))
-    font_help_key   = love.graphics.newFont(font_path, math.floor(16 * scale * text_scale))
-    font_help_key_small = love.graphics.newFont(font_path, math.floor(12 * scale * text_scale))
+    local fsz_key = math.floor(16 * scale * text_scale)
+    local fsz_small = math.floor(12 * scale * text_scale)
+    local fsz_key_2x = math.floor(32 * scale * text_scale)
+    local fsz_small_2x = math.floor(24 * scale * text_scale)
+    font_help_key   = love.graphics.newFont(font_path, fsz_key)
+    font_help_key_small = love.graphics.newFont(font_path, fsz_small)
+    renderer._badge_ink.font_key_2x = love.graphics.newFont(font_path, fsz_key_2x)
+    renderer._badge_ink.font_key_small_2x = love.graphics.newFont(font_path, fsz_small_2x)
+    renderer._badge_ink.font_sizes = {
+        [font_help_key] = fsz_key,
+        [font_help_key_small] = fsz_small,
+        [renderer._badge_ink.font_key_2x] = fsz_key_2x,
+        [renderer._badge_ink.font_key_small_2x] = fsz_small_2x,
+    }
+    renderer._badge_ink.cache = {}
     font_help_label = love.graphics.newFont(font_path, math.floor(16 * scale * text_scale))
     font_bgm        = love.graphics.newFont(font_path, math.floor(13 * scale))
     renderer.font_help_key   = font_help_key
@@ -6818,6 +6832,232 @@ local function getFooterLabelY(badge_y, badge_h, font)
     return math.floor(cy - f:getAscent() * 0.690 + 0.5)
 end
 
+function renderer._getBadgeRenderFont(key_font)
+    local bi = renderer._badge_ink
+    if key_font == font_help_key and bi.font_key_2x then
+        return bi.font_key_2x, 0.5
+    elseif key_font == font_help_key_small and bi.font_key_small_2x then
+        return bi.font_key_small_2x, 0.5
+    end
+    return key_font, 1.0
+end
+
+do
+local function readU16BE(s, i)
+    local b1, b2 = s:byte(i, i + 1)
+    return b1 * 256 + b2
+end
+
+local function readS16BE(s, i)
+    local v = readU16BE(s, i)
+    return (v >= 32768) and (v - 65536) or v
+end
+
+local function readU32BE(s, i)
+    local b1, b2, b3, b4 = s:byte(i, i + 3)
+    return ((b1 * 256 + b2) * 256 + b3) * 256 + b4
+end
+
+function renderer._getBadgeTtf()
+    local bi = renderer._badge_ink
+    if bi.ttf ~= nil then
+        return bi.ttf or nil
+    end
+
+    local ok, data = pcall(love.filesystem.read, font_path)
+    if not ok or not data or #data < 16 then
+        bi.ttf = false
+        return nil
+    end
+
+    local num_tables = readU16BE(data, 5)
+    local tables = {}
+    for k = 0, num_tables - 1 do
+        local rec = 13 + k * 16
+        if rec + 15 > #data then break end
+        local tag = data:sub(rec, rec + 3)
+        local t_off = readU32BE(data, rec + 8)
+        tables[tag] = t_off + 1
+    end
+
+    if not (tables.head and tables.hhea and tables.cmap and tables.loca and tables.glyf) then
+        bi.ttf = false
+        return nil
+    end
+
+    local upem = readU16BE(data, tables.head + 18)
+    local loc_fmt = readS16BE(data, tables.head + 50)
+    local ascender = readS16BE(data, tables.hhea + 4)
+
+    local cmap_start = tables.cmap
+    local ntab = readU16BE(data, cmap_start + 2)
+    local sub_start = nil
+    for i = 0, ntab - 1 do
+        local r = cmap_start + 4 + i * 8
+        local pid = readU16BE(data, r)
+        local eid = readU16BE(data, r + 2)
+        local soff = cmap_start + readU32BE(data, r + 4)
+        if readU16BE(data, soff) == 4 and ((pid == 3 and eid == 1) or pid == 0) then
+            sub_start = soff
+            if pid == 3 then break end
+        end
+    end
+
+    if not sub_start or upem <= 0 then
+        bi.ttf = false
+        return nil
+    end
+
+    local seg_cnt = math.floor(readU16BE(data, sub_start + 6) / 2)
+    local end_base = sub_start + 14
+    local start_base = end_base + seg_cnt * 2 + 2
+    local delta_base = start_base + seg_cnt * 2
+    local ro_base = delta_base + seg_cnt * 2
+
+    bi.ttf = {
+        data = data,
+        upem = upem,
+        loc_fmt = loc_fmt,
+        ascender = ascender,
+        loca_start = tables.loca,
+        glyf_start = tables.glyf,
+        seg_cnt = seg_cnt,
+        end_base = end_base,
+        start_base = start_base,
+        delta_base = delta_base,
+        ro_base = ro_base,
+        glyphs = {},
+    }
+    return bi.ttf
+end
+
+function renderer._getTtfGlyphBounds(ttf, cp)
+    local cached = ttf.glyphs[cp]
+    if cached ~= nil then
+        return cached or nil
+    end
+
+    local data = ttf.data
+    local gid = 0
+    for s = 0, ttf.seg_cnt - 1 do
+        local ec = readU16BE(data, ttf.end_base + s * 2)
+        if cp <= ec then
+            local sc = readU16BE(data, ttf.start_base + s * 2)
+            if cp >= sc then
+                local delta = readS16BE(data, ttf.delta_base + s * 2)
+                local ro = readU16BE(data, ttf.ro_base + s * 2)
+                if ro == 0 then
+                    gid = (cp + delta) % 65536
+                else
+                    local addr = ttf.ro_base + s * 2 + ro + (cp - sc) * 2
+                    local g = readU16BE(data, addr)
+                    gid = (g ~= 0) and ((g + delta) % 65536) or 0
+                end
+            end
+            break
+        end
+    end
+
+    local g0, g1
+    if ttf.loc_fmt == 0 then
+        g0 = readU16BE(data, ttf.loca_start + gid * 2) * 2
+        g1 = readU16BE(data, ttf.loca_start + gid * 2 + 2) * 2
+    else
+        g0 = readU32BE(data, ttf.loca_start + gid * 4)
+        g1 = readU32BE(data, ttf.loca_start + gid * 4 + 4)
+    end
+
+    if not g0 or not g1 or g0 >= g1 then
+        ttf.glyphs[cp] = false
+        return nil
+    end
+
+    local gp = ttf.glyf_start + g0
+    local bounds = {
+        xmin = readS16BE(data, gp + 2),
+        ymin = readS16BE(data, gp + 4),
+        xmax = readS16BE(data, gp + 6),
+        ymax = readS16BE(data, gp + 8),
+    }
+    ttf.glyphs[cp] = bounds
+    return bounds
+end
+
+-- Measure badge ink bounds from TTF glyph geometry so any font size and string centers without GPU readback
+function renderer._measureBadgeInk(draw_font, font_scale, text)
+    local bi = renderer._badge_ink
+    local by_font = bi.cache[draw_font]
+    if by_font and by_font[text] then
+        return by_font[text]
+    end
+    if not by_font then
+        by_font = {}
+        bi.cache[draw_font] = by_font
+    end
+
+    local tw = draw_font:getWidth(text)
+    local asc = draw_font:getAscent()
+    local fallback = { cx = tw * 0.5 * font_scale, cy = asc * 0.690 * font_scale }
+
+    local ttf = renderer._getBadgeTtf()
+    if not ttf or not text or #text == 0 then
+        by_font[text] = fallback
+        return fallback
+    end
+
+    local baseline = draw_font.getBaseline and draw_font:getBaseline() or asc
+    local px_size = (bi.font_sizes and bi.font_sizes[draw_font]) or (baseline * ttf.upem / ttf.ascender)
+    local k = px_size / ttf.upem
+
+    local smin_x, smax_x, smin_y, smaxy
+    local i, len = 1, #text
+    while i <= len do
+        local b = text:byte(i)
+        local cp, next_i
+        if b < 0x80 then
+            cp, next_i = b, i + 1
+        elseif b < 0xE0 and i + 1 <= len then
+            cp, next_i = (b - 0xC0) * 64 + (text:byte(i + 1) - 0x80), i + 2
+        elseif b < 0xF0 and i + 2 <= len then
+            cp, next_i = ((b - 0xE0) * 64 + (text:byte(i + 1) - 0x80)) * 64 + (text:byte(i + 2) - 0x80), i + 3
+        elseif i + 3 <= len then
+            cp, next_i = (((b - 0xF0) * 64 + (text:byte(i + 1) - 0x80)) * 64 + (text:byte(i + 2) - 0x80)) * 64 + (text:byte(i + 3) - 0x80), i + 4
+        else
+            cp, next_i = b, i + 1
+        end
+
+        local gb = renderer._getTtfGlyphBounds(ttf, cp)
+        if gb then
+            local pen_x = (i > 1) and draw_font:getWidth(text:sub(1, i - 1)) or 0
+            local gx0 = pen_x + gb.xmin * k
+            local gx1 = pen_x + gb.xmax * k
+            local gy0 = baseline - gb.ymax * k
+            local gy1 = baseline - gb.ymin * k
+            smin_x = smin_x and math.min(smin_x, gx0) or gx0
+            smax_x = smax_x and math.max(smax_x, gx1) or gx1
+            smin_y = smin_y and math.min(smin_y, gy0) or gy0
+            smaxy = smaxy and math.max(smaxy, gy1) or gy1
+        end
+        i = next_i
+    end
+
+    local res = fallback
+    if smin_x and smax_x and smin_y and smaxy then
+        local cx_val = (smin_x + smax_x) * 0.5
+        -- Compensate for asymmetric heavy left stem vs curved right bowls on B
+        if text == "B" then
+            cx_val = cx_val - px_size * 0.025
+        end
+        res = {
+            cx = cx_val * font_scale,
+            cy = (smin_y + smaxy) * 0.5 * font_scale,
+        }
+    end
+    by_font[text] = res
+    return res
+end
+end
+
 local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old_text, pop_override, t_prog_override)
     local scale = _G.scale
     local badge_a = alpha_override or 1.0
@@ -6857,7 +7097,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             is_pressed = (input.state[l_mapped] == true) or (input.state[r_mapped] == true)
         else
             if original_text == "START" then
-                is_pressed = (input.state["space"] == true) or (input.state["rshift"] == true) or (input.state["return"] == true)
+                is_pressed = (input.state["space"] == true) or (input.state["rshift"] == true) or (input.state["return"] == true) or (input.events and input.state[input.events.START] == true)
             elseif original_text == "DOWN" then
                 is_pressed = (input.state["down"] == true) or (input.state["dpdown"] == true) or (input.state["s"] == true) or (input.state["v"] == true) or (input.events and input.state[input.events.DOWN] == true)
             else
@@ -6902,6 +7142,15 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         text
     ) or text
     local new_prompt = is_transitioning and renderer.getButtonPrompt(original_text, cur_kb) or text
+
+    local draw_font, font_scale = renderer._getBadgeRenderFont(key_font)
+
+    local function drawCenteredBadgeText(target_text, cx, cy, cur_badge_a)
+        local ink = renderer._measureBadgeInk(draw_font, font_scale, target_text)
+        love.graphics.setFont(draw_font)
+        love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
+        love.graphics.print(target_text, cx - ink.cx, cy - ink.cy, 0, font_scale, font_scale)
+    end
 
     local function drawBadgeContent(target_text, cur_badge_a)
         if original_text == "DPAD" or target_text == "DPAD" then
@@ -6974,10 +7223,6 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         if target_text == "A" or target_text == "B" or target_text == "X" or target_text == "Y" then
             local cx, cy = x + w/2, y + h/2
             local r = h * 0.45
-            local asc = key_font:getAscent()
-            local tw = key_font:getWidth(target_text)
-            local px = math.floor(cx - tw / 2 + 0.5)
-            local py = math.floor(cy - asc * 0.690 + 0.5) + press_shift_y
 
             if _G.theme == "matrix" then
                 -- Black background circle
@@ -6989,10 +7234,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
                 love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
                 love.graphics.circle("line", cx, cy + press_shift_y, r, 48)
 
-                -- Text letter
-                love.graphics.setFont(key_font)
-                love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
-                love.graphics.print(target_text, px, py)
+                drawCenteredBadgeText(target_text, cx, cy + press_shift_y, cur_badge_a)
                 return
             end
 
@@ -7010,10 +7252,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
             love.graphics.circle("line", cx, cy + press_shift_y, r, 48)
 
-            -- Text letter
-            love.graphics.setFont(key_font)
-            love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
-            love.graphics.print(target_text, px, py)
+            drawCenteredBadgeText(target_text, cx, cy + press_shift_y, cur_badge_a)
             return
         end
 
@@ -7021,10 +7260,6 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             local cr = math.floor(h * 0.4)
             local cx = x + w / 2
             local cy = y + h / 2 + press_shift_y
-            local asc = key_font:getAscent()
-            local tw = key_font:getWidth(target_text)
-            local px = math.floor(cx - tw / 2 + 0.5)
-            local py = math.floor(cy - asc * 0.690 + 0.5)
 
             if _G.theme == "matrix" then
                 -- Black background capsule
@@ -7036,10 +7271,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
                 love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
                 roundedRect("line", x, y + press_shift_y, w, h, cr)
 
-                -- Text
-                love.graphics.setFont(key_font)
-                love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
-                love.graphics.print(target_text, px, py)
+                drawCenteredBadgeText(target_text, cx, cy, cur_badge_a)
                 return
             end
 
@@ -7057,10 +7289,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
             roundedRect("line", x, y + press_shift_y, w, h, cr)
 
-            -- Text
-            love.graphics.setFont(key_font)
-            love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
-            love.graphics.print(target_text, px, py)
+            drawCenteredBadgeText(target_text, cx, cy, cur_badge_a)
             return
         end
 
@@ -7080,21 +7309,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
         roundedRect("line", x, y + press_shift_y, w, h, cr)
 
-        -- Badge text
-        love.graphics.setFont(key_font)
-        love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
-        local tw = key_font:getWidth(target_text)
-        local asc = key_font:getAscent()
-        local cx = x + w / 2
-        local cy = y + h / 2 + press_shift_y
-        local px = math.floor(cx - tw / 2 + 0.5)
-        local py = math.floor(cy - asc * 0.690 + 0.5)
-
-        if target_text == "←" or target_text == "→" then
-            py = math.floor(cy - key_font:getHeight() / 2)
-        end
-
-        love.graphics.print(target_text, px, py)
+        drawCenteredBadgeText(target_text, x + w / 2, y + h / 2 + press_shift_y, cur_badge_a)
     end
 
     local function draw()
@@ -16131,45 +16346,23 @@ function renderer.drawJukebox(selection, skip_transition)
             cur_bx = cur_bx + bw + math.floor(5 * scale)
         end
 
-        -- Close button
-        local btn_h = math.floor(32 * scale)
-        local btn_y = my + mh - btn_h - math.floor(12 * scale)
-        local k_sz = math.floor(24 * scale)
-        local ky = btn_y + math.floor((btn_h - k_sz) / 2)
-        local pill_center_y = btn_y + math.floor(btn_h / 2)
-
+        -- Bottom-right close action matching standard footer badge style
+        local badge_h = math.floor(28 * scale)
+        local badge_y = my + mh - badge_h - math.floor(14 * scale)
+        local label_gap = math.floor(4 * scale)
         local btn_label = "Close"
+
         love.graphics.setFont(font_help_label)
         local btn_label_w = font_help_label:getWidth(btn_label)
-        local gap = math.floor(8 * scale)
-        local key_prompt = renderer.getButtonPrompt("B")
-        local key_w = math.max(k_sz, font_help_key:getWidth(key_prompt) + math.floor(12 * scale))
-        local total_content_w = key_w + gap + btn_label_w
-        local btn_w = math.max(math.floor(136 * scale), total_content_w + math.floor(28 * scale))
-        local btn_x = mx + math.floor((mw - btn_w) / 2)
-
-        if is_light_theme then
-            love.graphics.setColor(1.0, 1.0, 1.0, 0.70 * card_alpha)
-            roundedRect("fill", btn_x, btn_y, btn_w, btn_h, math.floor(btn_h / 2))
-            love.graphics.setColor(0.12, 0.10, 0.08, 0.28 * card_alpha)
-            love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", btn_x, btn_y, btn_w, btn_h, math.floor(btn_h / 2))
-        else
-            love.graphics.setColor(hr, hg, hb, 0.18 * card_alpha)
-            roundedRect("fill", btn_x, btn_y, btn_w, btn_h, math.floor(btn_h / 2))
-            love.graphics.setColor(hr, hg, hb, 0.85 * card_alpha)
-            love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", btn_x, btn_y, btn_w, btn_h, math.floor(btn_h / 2))
-        end
-
-        local start_btn_x = btn_x + math.floor((btn_w - total_content_w) / 2)
-        drawKeyBadge("B", start_btn_x, ky, key_w, k_sz, card_alpha)
-
-        local label_fh = font_help_label:getHeight()
-        local label_y = pill_center_y - math.floor(label_fh / 2)
-        love.graphics.setFont(font_help_label)
+        local close_right_x = mx + mw - math.floor(18 * scale)
+        local lbl_x = close_right_x - btn_label_w
+        local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
         love.graphics.setColor(text_title)
-        love.graphics.print(btn_label, start_btn_x + key_w + gap, label_y)
+        love.graphics.print(btn_label, lbl_x, lbl_y)
+
+        local key_w = renderer.getHelpBadgeWidth("B", font_help_key)
+        local badge_x = lbl_x - label_gap - key_w
+        drawKeyBadge("B", badge_x, badge_y, key_w, badge_h, card_alpha)
 
         love.graphics.pop()
     end

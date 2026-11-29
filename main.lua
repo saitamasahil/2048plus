@@ -119,14 +119,16 @@ local function queueTransitionAction(key, delay, action, direction)
     if not _G.screen_transitions then
         transition_next_direction = direction or 1
         transition_delay_key = key
-        transition_delay_timer = 0.04
+        transition_delay_timer = 0.07
         transition_delay_action = action
+        _G.transition_delay_active = true
         return
     end
     transition_next_direction = direction or 1
     transition_delay_key = key
-    transition_delay_timer = 0.05
+    transition_delay_timer = 0.09
     transition_delay_action = action
+    _G.transition_delay_active = true
 end
 
 function love.load(args)
@@ -683,6 +685,7 @@ function love.update(dt)
     sound.update(dt)
 
     -- Handle visual transition delays to show key badge animations
+    _G.transition_delay_active = (transition_delay_timer > 0)
     if transition_delay_timer > 0 then
         transition_delay_timer = transition_delay_timer - dt
         if transition_delay_key then
@@ -690,6 +693,7 @@ function love.update(dt)
         end
         if transition_delay_timer <= 0 then
             transition_delay_timer = 0
+            _G.transition_delay_active = false
             if transition_delay_action then
                 -- Snapshot previous screen for transition
                 if _G.screen_transitions then

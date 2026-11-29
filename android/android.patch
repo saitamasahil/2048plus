@@ -27,10 +27,10 @@ index 8b3ce51..aa06c77 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/main.lua b/main.lua
-index 6d93e66..0c94470 100644
+index 1e560b3..042fcc9 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -130,6 +130,12 @@ local function queueTransitionAction(key, delay, action, direction)
+@@ -132,6 +132,12 @@ local function queueTransitionAction(key, delay, action, direction)
  end
  
  function love.load(args)
@@ -43,7 +43,7 @@ index 6d93e66..0c94470 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -2599,6 +2605,9 @@ function love.draw()
+@@ -2603,6 +2609,9 @@ function love.draw()
  end
  
  function love.mousereleased(x, y, button, istouch, presses)
@@ -53,7 +53,7 @@ index 6d93e66..0c94470 100644
      if button == 1 and not istouch and not (_G.is_console_active and _G.is_console_active()) then
          -- Customization tab click
          if _G.appState == "THEME_SELECT" then
-@@ -2913,6 +2922,18 @@ function love.wheelmoved(x, y)
+@@ -2917,6 +2926,18 @@ function love.wheelmoved(x, y)
      end
  end
  
