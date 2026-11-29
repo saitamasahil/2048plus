@@ -33,7 +33,7 @@ local console_swipe_count = 0
 
 -- Fullscreen bottom buttons transition state
 local fs_footer_anim_timer = 0
-local FS_FOOTER_ANIM_DURATION = 0.20
+local FS_FOOTER_ANIM_DURATION = 0.24
 local old_fs_buttons = nil
 local last_fs_buttons = nil
 local fs_last_footer_state = nil
@@ -2499,25 +2499,26 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
 
         local is_fs_trans = _G.screen_transitions and fs_footer_anim_timer > 0 and old_fs_buttons ~= nil
         local t_prog = is_fs_trans and math.max(0, math.min(1, 1 - (fs_footer_anim_timer / FS_FOOTER_ANIM_DURATION))) or 0
-        local p = 1 - (1 - t_prog) ^ 3
-        local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
 
         if not is_fs_trans then
             old_fs_buttons = nil
         end
 
-        local function renderOneButton(btn, a_mult, pop_scale)
+        local function renderOneButton(btn, a_mult, scale_val, y_off)
+            if not a_mult or a_mult <= 0.005 then return end
             local is_pressed = (not only_render_canvas and fs_button_pressed == btn.id)
             local press_offset = is_pressed and 2 or 0
-            local a = (a_mult or 1.0) * bottom_alpha
+            local dy = y_off or 0
+            local a = a_mult * bottom_alpha
 
+            local bx_top = btn.y + dy
             local cx = btn.x + btn.w / 2
-            local cy = btn.y + btn.h / 2
+            local cy = bx_top + btn.h / 2
 
-            if pop_scale and pop_scale ~= 1.0 then
+            if scale_val and scale_val ~= 1.0 then
                 love.graphics.push()
                 love.graphics.translate(cx, cy)
-                love.graphics.scale(pop_scale, pop_scale)
+                love.graphics.scale(scale_val, scale_val)
                 love.graphics.translate(-cx, -cy)
             end
 
@@ -2526,11 +2527,11 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
             else
                 love.graphics.setColor(br, bg, bb, 0.92 * a)
             end
-            love.graphics.rectangle("fill", btn.x, btn.y + press_offset, btn.w, btn.h, 10, 10)
+            love.graphics.rectangle("fill", btn.x, bx_top + press_offset, btn.w, btn.h, 10, 10)
 
             love.graphics.setColor(1, 1, 1, 0.15 * a)
             love.graphics.setLineWidth(1)
-            love.graphics.rectangle("line", btn.x, btn.y + press_offset, btn.w, btn.h, 10, 10)
+            love.graphics.rectangle("line", btn.x, bx_top + press_offset, btn.w, btn.h, 10, 10)
 
             local content_alpha = (btn.disabled and not btn.badge and 0.40 or 0.95) * a
             local icon_col = {btn_content_col[1], btn_content_col[2], btn_content_col[3], content_alpha}
@@ -2538,7 +2539,7 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
             local f_h = f_lbl:getHeight()
             local content_gap = 2
             local total_content_h = icon_sz + content_gap + f_h
-            local content_top = btn.y + press_offset + math.floor((btn.h - total_content_h) / 2)
+            local content_top = bx_top + press_offset + math.floor((btn.h - total_content_h) / 2)
 
             drawButtonIcon(btn.icon, btn.x + btn.w / 2, content_top + icon_sz / 2, icon_sz, icon_col)
 
@@ -2552,28 +2553,48 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
                 love.graphics.setColor(btn_content_col[1], btn_content_col[2], btn_content_col[3], 0.95 * a)
                 local bw = f_badge:getWidth(btn.badge)
                 local bx = btn.x + btn.w - bw - 7
-                local by = btn.y + press_offset + 4
+                local by = bx_top + press_offset + 4
                 love.graphics.print(btn.badge, bx, by)
                 love.graphics.setFont(f_lbl)
             end
 
-            if pop_scale and pop_scale ~= 1.0 then
+            if scale_val and scale_val ~= 1.0 then
                 love.graphics.pop()
             end
         end
 
         if not is_fs_trans then
             for _, btn in ipairs(buttons) do
-                renderOneButton(btn, 1.0, nil)
+                renderOneButton(btn, 1.0, nil, 0)
             end
         else
-            if old_fs_buttons then
+            -- Fade old buttons out first so differing button layouts never overlap
+            local out_end = 0.34
+            if old_fs_buttons and t_prog < out_end then
+                local u_out = t_prog / out_end
+                local e_out = u_out * u_out
+                local old_a = 1.0 - e_out
+                local old_y = 6 * e_out
+                local old_s = 1.0 - 0.04 * e_out
                 for _, old_btn in ipairs(old_fs_buttons) do
-                    renderOneButton(old_btn, 1 - p, nil)
+                    renderOneButton(old_btn, old_a, old_s, old_y)
                 end
             end
-            for _, btn in ipairs(buttons) do
-                renderOneButton(btn, p, pop)
+
+            local in_start = 0.26
+            if t_prog > in_start then
+                local span = 1.0 - in_start
+                local stagger = math.min(0.05, 0.14 / math.max(1, n))
+                local item_dur = span - stagger * math.max(0, n - 1)
+                for idx, btn in ipairs(buttons) do
+                    local delay = (idx - 1) * stagger
+                    local u = math.max(0, math.min(1, (t_prog - in_start - delay) / item_dur))
+                    local e = 1 - (1 - u) ^ 3
+                    local new_a = e
+                    local new_y = (1 - e) * 10
+                    local new_s = 0.96 + 0.04 * e
+                    renderOneButton(btn, new_a, new_s, new_y)
+                end
             end
         end
 
