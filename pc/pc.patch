@@ -23,7 +23,7 @@ index 8b3ce51..94814dd 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/globals.lua b/globals.lua
-index e8b9401..de2b092 100644
+index bde4524..6e9d5e4 100644
 --- a/globals.lua
 +++ b/globals.lua
 @@ -79,6 +79,8 @@ _G.time_attack_time = 60
@@ -128,7 +128,7 @@ index 6d93e66..46bfcb4 100644
                          sound.playMenuBack()
                          queueTransitionAction(event, 0.08, function()
 diff --git a/renderer.lua b/renderer.lua
-index 1d96eb1..ff3d702 100644
+index 85c6081..fc141de 100644
 --- a/renderer.lua
 +++ b/renderer.lua
 @@ -417,7 +417,7 @@ end
@@ -283,7 +283,7 @@ index 1d96eb1..ff3d702 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -12480,8 +12516,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
+@@ -12481,8 +12517,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, lbl_y)
  
@@ -294,7 +294,7 @@ index 1d96eb1..ff3d702 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -13633,7 +13670,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
+@@ -13634,7 +13671,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
  
              -- Badge
              right_x = right_x - label_gap
@@ -303,7 +303,7 @@ index 1d96eb1..ff3d702 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -13871,7 +13908,7 @@ function renderer.drawAbout(skip_transition)
+@@ -13872,7 +13909,7 @@ function renderer.drawAbout(skip_transition)
  
              -- Badge
              right_x = right_x - label_gap
@@ -312,7 +312,7 @@ index 1d96eb1..ff3d702 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -14971,7 +15008,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -14972,7 +15009,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -321,7 +321,7 @@ index 1d96eb1..ff3d702 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -15800,7 +15837,7 @@ function renderer.drawJukebox(selection, skip_transition)
+@@ -15801,7 +15838,7 @@ function renderer.drawJukebox(selection, skip_transition)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, getFooterLabelY(badge_y, badge_h, font_help_label))
          right_x = right_x - label_gap

@@ -11572,7 +11572,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
         love.graphics.setColor(badge_txt_col)
         local bth = font_help_label:getHeight()
-        local text_y = badge_y_pos + math.floor((badge_panel_h - bth) / 2) - (is_eq and (0.5 * scale) or 0)
+        local active_nudge = is_eq and (1.5 * scale) or 0
+        local text_y = badge_y_pos + math.floor((badge_panel_h - bth) / 2) - active_nudge
         love.graphics.printf(badge_txt, badge_x, text_y, badge_w, "center")
     end
 
