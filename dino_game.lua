@@ -101,6 +101,7 @@ local dino = {}
 local game = {}
 local clouds = {}
 local sounds = {}
+local dino_footer_trans = { timer = 0, duration = 0.22, last_state = nil, old_actions = nil, last_actions = nil }
 
 local function newQuad(x, y, w, h)
     if not sheet then return nil end
@@ -866,7 +867,22 @@ function dino_game.start()
     game.currentType = "small"
     game.debugHitboxes = false
     game.overTimer = 0
+    dino_footer_trans.timer = 0
+    dino_footer_trans.last_state = nil
+    dino_footer_trans.old_actions = nil
+    dino_footer_trans.last_actions = nil
     resetGame()
+end
+
+function dino_game.isRetryReady()
+    return game.state == "over" and game.overTimer >= GAMEOVER_CLEAR_TIME
+end
+
+function dino_game.retry()
+    if game.state == "over" then
+        resetGame()
+        game.state = "play"
+    end
 end
 
 function dino_game.resize(w, h)
@@ -876,6 +892,13 @@ end
 function dino_game.update(dt)
     dt = math.min(dt, 1 / 30)
     updateScreenSize()
+
+    if dino_footer_trans.timer > 0 then
+        dino_footer_trans.timer = math.max(0, dino_footer_trans.timer - dt)
+        if dino_footer_trans.timer == 0 then
+            dino_footer_trans.old_actions = nil
+        end
+    end
 
     if game.state == "play" then
         updatePlay(dt)
@@ -996,13 +1019,28 @@ function dino_game.draw()
     local font_k = (renderer_mod and renderer_mod.font_help_key) or font_lbl
     love.graphics.setFont(font_lbl)
 
+    local function getDinoBadgeWidth(key)
+        if renderer_mod and renderer_mod.getHelpBadgeWidth then
+            return renderer_mod.getHelpBadgeWidth(key, font_k)
+        end
+        if key == "DOWN" then
+            return math.max(badge_h, font_k:getWidth("DOWN") + math.floor(12 * scale))
+        end
+        return badge_h
+    end
+
     local left_x = math.floor(16 * scale)
     if renderer_mod and renderer_mod.drawKeyBadge then
-        renderer_mod.drawKeyBadge("B", left_x, badge_y, badge_h, badge_h)
+        local b_w = getDinoBadgeWidth("B")
+        renderer_mod.drawKeyBadge("B", left_x, badge_y, b_w, badge_h)
+        left_x = left_x + b_w + label_gap
+    else
+        left_x = left_x + badge_h + label_gap
     end
-    left_x = left_x + badge_h + label_gap
+    local lbl_y = badge_y + math.floor((badge_h - font_lbl:getHeight()) / 2)
+    love.graphics.setFont(font_lbl)
     love.graphics.setColor(0.35, 0.35, 0.35, 0.90)
-    love.graphics.print("Exit", left_x, badge_y + math.floor((badge_h - font_lbl:getHeight()) / 2))
+    love.graphics.print("Exit", left_x, lbl_y)
 
     local a_label = "Jump"
     if game.state == "start" then
@@ -1015,29 +1053,117 @@ function dino_game.draw()
     if game.state == "over" then
         table.insert(actions, {key = "A", label = a_label})
     else
-        table.insert(actions, {key = "DOWN", label = "Duck"})
         table.insert(actions, {key = "A", label = a_label})
+        table.insert(actions, {key = "DOWN", label = "Duck"})
     end
+
+    local state_key = (game.state == "intro") and "play" or tostring(game.state)
+    if dino_footer_trans.last_state == nil then
+        dino_footer_trans.last_state = state_key
+        dino_footer_trans.timer = 0
+        dino_footer_trans.old_actions = nil
+        dino_footer_trans.last_actions = actions
+    elseif dino_footer_trans.last_state ~= state_key then
+        dino_footer_trans.last_state = state_key
+        if _G.screen_transitions then
+            dino_footer_trans.timer = dino_footer_trans.duration
+            dino_footer_trans.old_actions = dino_footer_trans.last_actions
+        else
+            dino_footer_trans.timer = 0
+            dino_footer_trans.old_actions = nil
+        end
+    end
+
+    local is_trans = _G.screen_transitions and dino_footer_trans.timer > 0 and dino_footer_trans.old_actions ~= nil
+    local t_prog = is_trans and math.max(0, math.min(1, 1 - (dino_footer_trans.timer / dino_footer_trans.duration))) or 0
+    local p = 1 - (1 - t_prog) ^ 3
+    local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
 
     local right_x = SCREEN_W - math.floor(16 * scale)
-    for _, action in ipairs(actions) do
-        local lbl_w = font_lbl:getWidth(action.label)
-        right_x = right_x - lbl_w
-        love.graphics.setColor(0.35, 0.35, 0.35, 0.90)
-        love.graphics.print(action.label, right_x, badge_y + math.floor((badge_h - font_lbl:getHeight()) / 2))
+    if not is_trans then
+        for _, action in ipairs(actions) do
+            love.graphics.setFont(font_lbl)
+            local lbl_w = font_lbl:getWidth(action.label)
+            right_x = right_x - lbl_w
+            love.graphics.setColor(0.35, 0.35, 0.35, 0.90)
+            love.graphics.print(action.label, right_x, lbl_y)
 
-        right_x = right_x - label_gap
-        local key_w = badge_h
-        if action.key == "DOWN" then
-            key_w = math.max(math.floor(28 * scale), font_k:getWidth("DOWN") + math.floor(12 * scale))
-        end
-        right_x = right_x - key_w
-        if renderer_mod and renderer_mod.drawKeyBadge then
-            renderer_mod.drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-        end
+            right_x = right_x - label_gap
+            local key_w = getDinoBadgeWidth(action.key)
+            right_x = right_x - key_w
+            if renderer_mod and renderer_mod.drawKeyBadge then
+                renderer_mod.drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
+            end
 
-        right_x = right_x - item_gap
+            right_x = right_x - item_gap
+        end
+    else
+        local max_items = math.max(#actions, #dino_footer_trans.old_actions)
+        for i = 1, max_items do
+            local new_act = actions[i]
+            local old_act = dino_footer_trans.old_actions[i]
+
+            if new_act and old_act then
+                local old_key_w = getDinoBadgeWidth(old_act.key)
+                local new_key_w = getDinoBadgeWidth(new_act.key)
+                local key_w = math.floor(old_key_w + (new_key_w - old_key_w) * p)
+
+                local old_lbl_w = font_lbl:getWidth(old_act.label)
+                local new_lbl_w = font_lbl:getWidth(new_act.label)
+                local lbl_w = math.floor(old_lbl_w + (new_lbl_w - old_lbl_w) * p)
+
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_lbl)
+                if old_act.label == new_act.label then
+                    love.graphics.setColor(0.35, 0.35, 0.35, 0.90)
+                    love.graphics.print(new_act.label, right_x, lbl_y)
+                else
+                    love.graphics.setColor(0.35, 0.35, 0.35, 0.90 * (1 - p))
+                    love.graphics.print(old_act.label, right_x + math.floor((lbl_w - old_lbl_w) / 2), lbl_y)
+                    love.graphics.setColor(0.35, 0.35, 0.35, 0.90 * p)
+                    love.graphics.print(new_act.label, right_x + math.floor((lbl_w - new_lbl_w) / 2), lbl_y)
+                end
+
+                right_x = right_x - label_gap - key_w
+                if renderer_mod and renderer_mod.drawKeyBadge then
+                    local prev_key = (old_act.key ~= new_act.key) and old_act.key or nil
+                    renderer_mod.drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, prev_key, pop, t_prog)
+                end
+
+                right_x = right_x - item_gap
+            elseif new_act and not old_act then
+                local key_w = getDinoBadgeWidth(new_act.key)
+                local lbl_w = font_lbl:getWidth(new_act.label)
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_lbl)
+                love.graphics.setColor(0.35, 0.35, 0.35, 0.90 * p)
+                love.graphics.print(new_act.label, right_x, lbl_y)
+
+                right_x = right_x - label_gap - key_w
+                if renderer_mod and renderer_mod.drawKeyBadge then
+                    renderer_mod.drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, p, nil, nil, pop, t_prog)
+                end
+
+                right_x = right_x - item_gap
+            elseif not new_act and old_act then
+                local key_w = getDinoBadgeWidth(old_act.key)
+                local lbl_w = font_lbl:getWidth(old_act.label)
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_lbl)
+                love.graphics.setColor(0.35, 0.35, 0.35, 0.90 * (1 - p))
+                love.graphics.print(old_act.label, right_x, lbl_y)
+
+                right_x = right_x - label_gap - key_w
+                if renderer_mod and renderer_mod.drawKeyBadge then
+                    renderer_mod.drawKeyBadge(old_act.key, right_x, badge_y, key_w, badge_h, 1 - p)
+                end
+
+                right_x = right_x - item_gap
+            end
+        end
     end
+
+    dino_footer_trans.last_actions = actions
 end
 
 return dino_game

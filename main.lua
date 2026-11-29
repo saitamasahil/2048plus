@@ -794,6 +794,16 @@ function love.update(dt)
                 end)
                 return
             end
+            if (event == input.events.CONFIRM or event == "return") and dino_game.isRetryReady and dino_game.isRetryReady() then
+                if not transition_delay_action then
+                    queueTransitionAction("A", 0.08, function()
+                        if dino_game.retry then
+                            dino_game.retry()
+                        end
+                    end)
+                end
+                return
+            end
             dino_game.handleEvent(event)
         end)
         dino_game.update(dt)

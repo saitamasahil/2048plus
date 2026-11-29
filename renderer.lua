@@ -7345,6 +7345,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
     love.graphics.setCanvas(badge_canvas)
     love.graphics.clear(0, 0, 0, 0)
     love.graphics.push("all")
+    love.graphics.origin()
     love.graphics.scale(2, 2)
     love.graphics.translate(-x + pad, -y + pad)
 
