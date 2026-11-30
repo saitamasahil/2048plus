@@ -16032,7 +16032,7 @@ function renderer.drawJukebox(selection, skip_transition)
         local t = _G.screen_transitions and jukebox_modal_anim or 1
         if t > 0 then
             local mw = math.min(w - math.floor(24 * scale), math.floor(552 * scale))
-            local mh = math.min(h - math.floor(20 * scale), math.floor(276 * scale))
+            local mh = math.min(h - math.floor(20 * scale), math.floor(250 * scale))
             local mx = math.floor((w - mw) / 2)
             local my = math.floor((h - mh) / 2)
             local cr = math.floor(14 * scale)
@@ -16349,7 +16349,7 @@ function renderer.drawJukebox(selection, skip_transition)
 
         -- Bottom-right close action matching standard footer badge style
         local badge_h = math.floor(28 * scale)
-        local badge_y = my + mh - badge_h - math.floor(14 * scale)
+        local badge_y = my + mh - badge_h - math.floor(12 * scale)
         local label_gap = math.floor(4 * scale)
         local btn_label = "Close"
 
