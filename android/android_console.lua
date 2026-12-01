@@ -1569,11 +1569,11 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
         end
     end
 
-    -- Direct tap inside virtual screen
+    -- Direct tap inside virtual screen during gameplay only
     local sw = swipe_track[id]
     local threshold = getSwipeThreshold(w, h)
     local tap_max = math.floor(threshold * 0.45)
-    if sw and sw.in_screen and not sw.fired then
+    if is_gameplay and sw and sw.in_screen and not sw.fired then
         local dur = love.timer.getTime() - sw.time
         local dist_sq = (x - sw.start_x)^2 + (y - sw.start_y)^2
         if dur < 0.35 and dist_sq <= (tap_max * tap_max) then
@@ -1606,144 +1606,45 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                 end
             end
 
-            -- Customization tab button tap
-            if _G.appState == "THEME_SELECT" and _G.customization_tab_bounds then
-                for idx, b in ipairs(_G.customization_tab_bounds) do
-                    if gx >= b.x and gx <= b.x + b.w and gy >= b.y and gy <= b.y + b.h then
-                        local cur_tab = _G.customization_tab or 1
-                        if idx ~= cur_tab then
-                            local sound = require("sound")
-                            if sound and sound.playMenuMove then sound.playMenuMove() end
-                            local renderer = require("renderer")
-                            local dir = (idx > cur_tab) and 1 or -1
-                            if renderer.switchCustomizationTab then
-                                renderer.switchCustomizationTab(cur_tab, idx, dir)
-                            end
-                            triggerHaptic(0.015)
-                        end
-                        swipe_track[id] = nil
-                        return
-                    end
-                end
-            end
-
-            -- Customization chevron button tap
-            if _G.appState == "THEME_SELECT" then
-                local pb = _G.customization_prev_btn_bounds
-                if pb and gx >= pb.x and gx <= pb.x + pb.w and gy >= pb.y and gy <= pb.y + pb.h then
-                    local sound = require("sound")
-                    if sound and sound.playMenuMove then sound.playMenuMove() end
-                    local tab = _G.customization_tab or 1
-                    local renderer = require("renderer")
-                    if tab == 1 then
-                        if renderer.cycleCustomTheme then renderer.cycleCustomTheme(-1) end
-                    elseif tab == 2 then
-                        if renderer.cycleBoardSkin then renderer.cycleBoardSkin(-1) end
-                    elseif tab == 3 then
-                        if renderer.cyclePet then renderer.cyclePet(-1) end
-                    end
-                    triggerHaptic(0.015)
-                    swipe_track[id] = nil
-                    return
-                end
-                local nb = _G.customization_next_btn_bounds
-                if nb and gx >= nb.x and gx <= nb.x + nb.w and gy >= nb.y and gy <= nb.y + nb.h then
-                    local sound = require("sound")
-                    if sound and sound.playMenuMove then sound.playMenuMove() end
-                    local tab = _G.customization_tab or 1
-                    local renderer = require("renderer")
-                    if tab == 1 then
-                        if renderer.cycleCustomTheme then renderer.cycleCustomTheme(1) end
-                    elseif tab == 2 then
-                        if renderer.cycleBoardSkin then renderer.cycleBoardSkin(1) end
-                    elseif tab == 3 then
-                        if renderer.cyclePet then renderer.cyclePet(1) end
-                    end
-                    triggerHaptic(0.015)
-                    swipe_track[id] = nil
-                    return
-                end
-                if (_G.customization_tab or 1) == 4 and _G.studio_row_bounds then
-                    local is_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)
-                    if is_unlocked then
-                        for _, b in ipairs(_G.studio_row_bounds) do
-                            if gx >= b.x and gx <= (b.x + b.w) and gy >= b.y and gy <= (b.y + b.h) then
-                                local renderer = require("renderer")
-                                local sound = require("sound")
-                                if (_G.studio_cursor or 1) == b.idx then
-                                    local delta = (gx < (b.split_x or (b.x + b.w * 0.72))) and -1 or 1
-                                    if renderer.adjustStudioParameter and renderer.adjustStudioParameter(delta) then
-                                        if sound and sound.playMenuMove then sound.playMenuMove() end
-                                        triggerHaptic(0.015)
-                                    end
-                                else
-                                    if sound and sound.playMenuMove then sound.playMenuMove() end
-                                    _G.studio_cursor = b.idx
-                                    triggerHaptic(0.015)
-                                end
-                                swipe_track[id] = nil
-                                return
-                            end
-                        end
-                    end
-                end
-            end
-
-
-            -- Store sort button tap
-            if _G.appState == "STORE" and _G.store_sort_btn_bounds then
-                local b = _G.store_sort_btn_bounds
-                if gx >= b.x and gx <= (b.x + b.w) and gy >= b.y and gy <= (b.y + b.h) then
-                    if _G.cycleStoreSortMode then
-                        _G.cycleStoreSortMode()
-                        triggerHaptic(0.02)
-                    end
-                    swipe_track[id] = nil
-                    return
-                end
-            end
-
             -- Tap screen during gameplay to toggle overlay with full screen icon
-            if is_gameplay then
-                if fs_tutorial_active then
-                    local btn_sz = math.floor(geo.screen_w * 0.12)
-                    local btn_x = geo.screen_x + geo.screen_w - btn_sz - 8
-                    local btn_y = geo.screen_y + geo.screen_h - btn_sz - 8
-                    if x >= btn_x - 14 and x <= btn_x + btn_sz + 14 and y >= btn_y - 14 and y <= btn_y + btn_sz + 14 then
-                        fs_tutorial_active = false
-                        fs_tutorial_seen = true
-                        screen_overlay_visible = false
-                        android_console.setViewMode("fullscreen")
-                        local ok_save, save = pcall(require, "save")
-                        if ok_save and save and save.saveFullscreenTutorialSeen then
-                            save.saveFullscreenTutorialSeen()
-                        end
-                        swipe_track[id] = nil
-                        return
+            if fs_tutorial_active then
+                local btn_sz = math.floor(geo.screen_w * 0.12)
+                local btn_x = geo.screen_x + geo.screen_w - btn_sz - 8
+                local btn_y = geo.screen_y + geo.screen_h - btn_sz - 8
+                if x >= btn_x - 14 and x <= btn_x + btn_sz + 14 and y >= btn_y - 14 and y <= btn_y + btn_sz + 14 then
+                    fs_tutorial_active = false
+                    fs_tutorial_seen = true
+                    screen_overlay_visible = false
+                    android_console.setViewMode("fullscreen")
+                    local ok_save, save = pcall(require, "save")
+                    if ok_save and save and save.saveFullscreenTutorialSeen then
+                        save.saveFullscreenTutorialSeen()
                     end
-                end
-                if screen_overlay_visible then
-                    local btn_sz = math.floor(geo.screen_w * 0.12)
-                    local btn_x = geo.screen_x + geo.screen_w - btn_sz - 8
-                    local btn_y = geo.screen_y + geo.screen_h - btn_sz - 8
-                    if x >= btn_x - 6 and x <= btn_x + btn_sz + 6 and y >= btn_y - 6 and y <= btn_y + btn_sz + 6 then
-                        screen_overlay_visible = false
-                        android_console.setViewMode("fullscreen")
-                        swipe_track[id] = nil
-                        return
-                    else
-                        screen_overlay_visible = false
-                        triggerHaptic(0.01)
-                        swipe_track[id] = nil
-                        return
-                    end
-                else
-                    screen_overlay_visible = true
-                    screen_overlay_timer = 4.5
-                    triggerHaptic(0.015)
                     swipe_track[id] = nil
                     return
                 end
+            end
+            if screen_overlay_visible then
+                local btn_sz = math.floor(geo.screen_w * 0.12)
+                local btn_x = geo.screen_x + geo.screen_w - btn_sz - 8
+                local btn_y = geo.screen_y + geo.screen_h - btn_sz - 8
+                if x >= btn_x - 6 and x <= btn_x + btn_sz + 6 and y >= btn_y - 6 and y <= btn_y + btn_sz + 6 then
+                    screen_overlay_visible = false
+                    android_console.setViewMode("fullscreen")
+                    swipe_track[id] = nil
+                    return
+                else
+                    screen_overlay_visible = false
+                    triggerHaptic(0.01)
+                    swipe_track[id] = nil
+                    return
+                end
+            else
+                screen_overlay_visible = true
+                screen_overlay_timer = 4.5
+                triggerHaptic(0.015)
+                swipe_track[id] = nil
+                return
             end
         end
     end
