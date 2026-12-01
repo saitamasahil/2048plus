@@ -48,6 +48,7 @@ function Game.new(mode)
     end
     self.grid = Grid.new(self.size, self.size)
     self.score = 0
+    self.moves = 0
     self.highScore = save.loadHighScore(self.mode)
     self.state = Game.STATE_PLAYING
     self.won = false
@@ -111,6 +112,7 @@ function Game.new(mode)
             self.rng:setState(savedState.rngState)
         end
         self.score = savedState.score or 0
+        self.moves = savedState.moves or ((self.score and self.score > 0) and 1 or 0)
         self.max_score_for_coins = savedState.max_score_for_coins or self.score
         self.state = savedState.state or Game.STATE_PLAYING
         self.prevShieldState = savedState.prevShieldState
@@ -330,6 +332,7 @@ function Game:saveGameState(force)
 
     local stateTable = {
         score = self.score,
+        moves = self.moves or 0,
         max_score_for_coins = self.max_score_for_coins,
         state = self.state,
         prevShieldState = self.prevShieldState,
@@ -896,6 +899,7 @@ function Game:move(direction)
         return false
     end
 
+    self.moves = (self.moves or 0) + 1
     self.moved = moved
     return moved
 end
@@ -1120,6 +1124,7 @@ function Game:restart()
     self.rng = love.math.newRandomGenerator(math.floor(love.timer.getTime() * 1000) + love.math.random(1, 100000))
     self.grid:clear()
     self.score = 0
+    self.moves = 0
     self.max_score_for_coins = 0
     self.state = Game.STATE_PLAYING
     self.won = false

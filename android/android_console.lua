@@ -236,6 +236,15 @@ local swipe_text_alpha = 1.0
 local console_has_swiped = false
 local last_is_gameplay = false
 
+local function hasGameMoved()
+    local g = _G.game
+    if not g then return false end
+    if g.moves and g.moves > 0 then return true end
+    if g.score and g.score > 0 then return true end
+    if g.undoHistory and #g.undoHistory > 0 then return true end
+    return false
+end
+
 -- Layout geometry
 local geo = {
     screen_x = 0,
@@ -3239,14 +3248,14 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
 
     -- Track swipe gesture state for gameplay session
     if is_gameplay and not last_is_gameplay then
-        if not _G.game or not _G.game.moves or _G.game.moves == 0 then
+        if not hasGameMoved() then
             console_has_swiped = false
             swipe_text_alpha = 1.0
         end
     end
     last_is_gameplay = is_gameplay
 
-    if is_gameplay and _G.game and _G.game.moves and _G.game.moves > 0 then
+    if is_gameplay and hasGameMoved() then
         console_has_swiped = true
     end
 
@@ -3610,7 +3619,7 @@ function android_console.draw(game_draw_fn)
     if dt > 0.1 then dt = 0.1 end
 
     if is_gameplay and not last_is_gameplay then
-        if not _G.game or not _G.game.moves or _G.game.moves == 0 then
+        if not hasGameMoved() then
             console_has_swiped = false
             swipe_text_alpha = 1.0
         end
@@ -3623,7 +3632,7 @@ function android_console.draw(game_draw_fn)
     end
     last_is_gameplay = is_gameplay
 
-    if is_gameplay and _G.game and _G.game.moves and _G.game.moves > 0 then
+    if is_gameplay and hasGameMoved() then
         console_has_swiped = true
     end
 
