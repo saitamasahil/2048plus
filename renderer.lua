@@ -7951,13 +7951,35 @@ function renderer.drawOverlay(game)
             roundedRect("fill", textX - gw/2, textY - gh/2, gw, gh, layout.corner_radius * 2)
         end
 
+        -- Ensure "You Win!" remains readable even when super_tile_color matches overlay_win or glow
+        local br, bg_g, bb = (board_color and board_color[1]) or 0.2, (board_color and board_color[2]) or 0.2, (board_color and board_color[3]) or 0.2
+        local wr, wg, wb = overlay_win[1] or 0.9, overlay_win[2] or 0.76, overlay_win[3] or 0.18
+        local gr, gg, gb = glow_color[1] or wr, glow_color[2] or wg, glow_color[3] or wb
+        local eff_bg = {
+            (br * 0.4 + wr * 0.6) * 0.75 + gr * 0.25,
+            (bg_g * 0.4 + wg * 0.6) * 0.75 + gg * 0.25,
+            (bb * 0.4 + wb * 0.6) * 0.75 + gb * 0.25,
+            1
+        }
+        local eff_lum = 0.299 * eff_bg[1] + 0.587 * eff_bg[2] + 0.114 * eff_bg[3]
+        local sup_r, sup_g, sup_b = super_tile_color[1] or 1, super_tile_color[2] or 1, super_tile_color[3] or 1
+        local sup_lum = 0.299 * sup_r + 0.587 * sup_g + 0.114 * sup_b
+        local win_col = super_tile_color
+        if math.abs(eff_lum - sup_lum) < 0.40 then
+            win_col = renderer.getContrastTextColor(eff_bg, nil, dark_text)
+        end
+        local win_lum = 0.299 * (win_col[1] or 0) + 0.587 * (win_col[2] or 0) + 0.114 * (win_col[3] or 0)
+
         -- Draw the text
         local text_scale = 0.8 + (0.2 * ease_t)
-        love.graphics.setColor(super_tile_color[1], super_tile_color[2], super_tile_color[3], ease_t)
-
         love.graphics.push()
         love.graphics.translate(textX, textY)
         love.graphics.scale(text_scale, text_scale)
+        if win_lum > 0.50 then
+            love.graphics.setColor(0, 0, 0, 0.38 * ease_t)
+            love.graphics.print(msg, -tw/2, -th/2 + math.max(1, 2 * _G.scale))
+        end
+        love.graphics.setColor(win_col[1], win_col[2], win_col[3], ease_t)
         love.graphics.print(msg, -tw/2, -th/2)
         love.graphics.pop()
     else
