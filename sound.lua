@@ -480,6 +480,7 @@ local last_qr_check = 0
 local last_ip_check = 0
 local cached_wifi_ip = nil
 local cached_has_wifi = false
+local wifi_fail_count = 0
 
 local function is_valid_lan_ip(ip)
     if not ip or type(ip) ~= "string" or ip == "" then return false end
@@ -644,17 +645,24 @@ function sound.has_wifi(force)
     last_ip_check = now
     local ip = sound.get_ip_address(true)
     if not is_valid_lan_ip(ip) then
-        -- Preserve running server IP if check intermittently fails
-        if cached_has_wifi and cached_wifi_ip and server_process_running then
+        -- Allow one transient miss while running, then recheck in 1s before tearing down
+        if not force and cached_has_wifi and cached_wifi_ip and server_process_running and wifi_fail_count < 1 then
+            wifi_fail_count = wifi_fail_count + 1
+            last_ip_check = now - 2.0
             return true, cached_wifi_ip
         end
+        wifi_fail_count = 0
         cached_has_wifi = false
         cached_wifi_ip = nil
-        if server_process_running and _G.jukebox_web_modal then
+        server_ip = "127.0.0.1"
+        qr_image = nil
+        qr_image_url = nil
+        if server_process_running then
             sound.stopWebServer()
         end
         return false, nil
     end
+    wifi_fail_count = 0
     cached_has_wifi = true
     cached_wifi_ip = ip
     return true, ip
