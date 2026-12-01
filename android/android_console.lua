@@ -503,7 +503,22 @@ function android_console.getViewMode()
     return android_view_mode
 end
 
+local function clearStaleTransition()
+    if transition_active and _G.appState ~= "GAME" then
+        transition_active = false
+        transition_progress = (android_view_mode == "fullscreen") and 1.0 or 0.0
+        fs_button_pressed = nil
+        for _, touch in pairs(fs_active_touches) do
+            if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
+            if touch.event then releaseEvent(touch.event) end
+        end
+        fs_active_touches = {}
+        fs_swipe_track = {}
+    end
+end
+
 function android_console.isTransitionActive()
+    clearStaleTransition()
     return transition_active
 end
 
@@ -961,6 +976,7 @@ local function isPointInConsoleButton(btn, px, py, circle_mult, rect_pad)
 end
 
 function android_console.touchpressed(id, x, y, dx, dy, pressure)
+    clearStaleTransition()
     if transition_active then
         return
     end
@@ -1140,6 +1156,7 @@ function android_console.touchpressed(id, x, y, dx, dy, pressure)
 end
 
 function android_console.touchmoved(id, x, y, dx, dy, pressure)
+    clearStaleTransition()
     if transition_active then
         return
     end
@@ -3616,6 +3633,8 @@ function android_console.draw(game_draw_fn)
             screen_overlay_visible = false
         end
     end
+
+    clearStaleTransition()
 
     if is_gameplay and transition_active then
         local step = dt / transition_duration
