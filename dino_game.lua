@@ -1011,7 +1011,7 @@ function dino_game.draw()
     local scale = _G.scale or 1
 
     local badge_h = math.floor(28 * scale)
-    local badge_y = SCREEN_H - badge_h - math.floor(14 * scale)
+    local badge_y = SCREEN_H - badge_h - math.floor(7 * scale)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
@@ -1037,7 +1037,12 @@ function dino_game.draw()
     else
         left_x = left_x + badge_h + label_gap
     end
-    local lbl_y = badge_y + math.floor((badge_h - font_lbl:getHeight()) / 2)
+    local lbl_y
+    if renderer_mod and renderer_mod.getFooterLabelY then
+        lbl_y = renderer_mod.getFooterLabelY(badge_y, badge_h, font_lbl)
+    else
+        lbl_y = math.floor((badge_y + badge_h / 2) - font_lbl:getAscent() * 0.690 + 0.5)
+    end
     love.graphics.setFont(font_lbl)
     love.graphics.setColor(0.35, 0.35, 0.35, 0.90)
     love.graphics.print("Exit", left_x, lbl_y)

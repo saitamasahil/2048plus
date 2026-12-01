@@ -6831,6 +6831,7 @@ local function getFooterLabelY(badge_y, badge_h, font)
     local cy = badge_y + badge_h / 2
     return math.floor(cy - f:getAscent() * 0.690 + 0.5)
 end
+renderer.getFooterLabelY = getFooterLabelY
 
 function renderer._getBadgeRenderFont(key_font)
     local bi = renderer._badge_ink
@@ -16228,19 +16229,30 @@ function renderer.drawJukebox(selection, skip_transition)
                 local suff = " to Play"
                 local pw = prompt_font:getWidth(pref)
                 local sw = prompt_font:getWidth(suff)
-                local badge_h = math.floor(26 * scale)
-                local key_w = renderer.getHelpBadgeWidth("A", prompt_font)
-                local total_w = pw + key_w + math.floor(8 * scale) + sw
+                local base_badge_h = math.floor(28 * scale)
+                local badge_h = base_badge_h
+                local gap_a = math.floor(4 * scale)
+                local badge_font = nil
+                local key_w = renderer.getHelpBadgeWidth("A", font_help_key)
+                local max_row_w = qr_box_size - math.floor(10 * scale)
+                local total_w = pw + key_w + gap_a * 2 + sw
+                if total_w > max_row_w and font_help_key_small then
+                    badge_h = math.floor(22 * scale)
+                    badge_font = font_help_key_small
+                    local prompt_txt = renderer.getButtonPrompt("A")
+                    key_w = math.max(badge_h, font_help_key_small:getWidth(prompt_txt) + math.floor(10 * scale))
+                    total_w = pw + key_w + gap_a * 2 + sw
+                end
                 local start_x = qr_x + math.floor((qr_box_size - total_w) / 2)
-                local badge_y = qr_y + math.floor(96 * scale)
-                local text_y = badge_y + math.floor((badge_h - prompt_font:getHeight()) / 2)
+                local badge_y = qr_y + math.floor(96 * scale) + math.floor((base_badge_h - badge_h) / 2)
+                local text_y = getFooterLabelY(badge_y, badge_h, prompt_font)
 
                 love.graphics.setColor(text_body)
                 love.graphics.print(pref, start_x, text_y)
-                drawKeyBadge("A", start_x + pw + math.floor(4 * scale), badge_y, key_w, badge_h, card_alpha)
+                drawKeyBadge("A", start_x + pw + gap_a, badge_y, key_w, badge_h, card_alpha, badge_font)
                 love.graphics.setFont(prompt_font)
                 love.graphics.setColor(text_body)
-                love.graphics.print(suff, start_x + pw + math.floor(4 * scale) + key_w + math.floor(4 * scale), text_y)
+                love.graphics.print(suff, start_x + pw + gap_a + key_w + gap_a, text_y)
             else
                 love.graphics.setFont(font_help_label)
                 love.graphics.setColor(0.96, 0.37, 0.23, 0.95 * card_alpha)
