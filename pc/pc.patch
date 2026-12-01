@@ -128,7 +128,7 @@ index 6db39bf..d20c0c5 100644
                          sound.playMenuBack()
                          queueTransitionAction(event, 0.08, function()
 diff --git a/renderer.lua b/renderer.lua
-index 2c5a751..9a28a91 100644
+index 15f6ad4..0fc14c9 100644
 --- a/renderer.lua
 +++ b/renderer.lua
 @@ -417,7 +417,7 @@ end

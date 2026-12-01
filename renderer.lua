@@ -7136,26 +7136,26 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             is_down = input.state["down"] == true
             is_pressed = is_left or is_right or is_up or is_down
         elseif original_text == "L/R" then
-            local l_mapped = love.system.getOS() == "Web" and "z" or "l1"
-            local r_mapped = love.system.getOS() == "Web" and "x" or "r1"
-            is_pressed = (input.state[l_mapped] == true) or (input.state[r_mapped] == true)
+            is_pressed = (input.events and (input.state[input.events.L1] == true or input.state[input.events.R1] == true))
+                or (input.state["l1"] == true) or (input.state["r1"] == true)
         else
-            if original_text == "START" then
-                is_pressed = (input.state["space"] == true) or (input.state["rshift"] == true) or (input.state["return"] == true) or (input.events and input.state[input.events.START] == true)
-            elseif original_text == "DOWN" then
-                is_pressed = (input.state["down"] == true) or (input.state["dpdown"] == true) or (input.state["s"] == true) or (input.state["v"] == true) or (input.events and input.state[input.events.DOWN] == true)
-            else
-                local evt = (original_text == "A" and input.events and input.events.CONFIRM)
-                    or (original_text == "B" and input.events and input.events.BACK)
-                    or (original_text == "X" and input.events and input.events.X)
-                    or (original_text == "Y" and input.events and input.events.Y)
-                    or (original_text == "L1" and input.events and input.events.L1)
-                    or (original_text == "R1" and input.events and input.events.R1)
-                if evt and (input.state[evt] == true or input.state[tostring(evt):lower()] == true) then
-                    is_pressed = true
-                elseif input.state[original_text] == true or input.state[original_text:lower()] == true then
-                    is_pressed = true
-                end
+            local evt = input.events and (
+                (original_text == "A" and input.events.CONFIRM)
+                or (original_text == "B" and input.events.BACK)
+                or (original_text == "X" and input.events.X)
+                or (original_text == "Y" and input.events.Y)
+                or (original_text == "L1" and input.events.L1)
+                or (original_text == "R1" and input.events.R1)
+                or (original_text == "START" and input.events.START)
+                or (original_text == "SELECT" and input.events.SELECT)
+                or (original_text == "DOWN" and input.events.DOWN)
+            )
+            if evt and (input.state[evt] == true or input.state[tostring(evt):lower()] == true) then
+                is_pressed = true
+            elseif original_text == "DOWN" and input.state["dpdown"] == true then
+                is_pressed = true
+            elseif input.state[original_text] == true or input.state[original_text:lower()] == true then
+                is_pressed = true
             end
         end
     end
@@ -7208,7 +7208,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
                 love.graphics.rectangle("fill", x + (w - aw) / 2, y + press_shift_y, aw, h)
 
                 -- Green outline cross shifted by press_shift_y
-                love.graphics.setColor(help_key_color)
+                love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], (help_key_color[4] or 1.0) * cur_badge_a)
                 love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
                 love.graphics.rectangle("line", x, y + (h - aw) / 2 + press_shift_y, w, aw)
                 love.graphics.rectangle("line", x + (w - aw) / 2, y + press_shift_y, aw, h)
@@ -7217,7 +7217,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
                 love.graphics.circle("line", x + w/2, y + h/2 + press_shift_y, aw * 0.7)
 
                 -- Draw four small direction dots inside in help_key_text
-                love.graphics.setColor(help_key_text)
+                love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], (help_key_text[4] or 1.0) * cur_badge_a)
                 local dot_r = math.max(1.2 * scale, 1)
                 local offset = w * 0.35
 
