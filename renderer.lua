@@ -14022,7 +14022,7 @@ function renderer.drawAbout(skip_transition)
 
     love.graphics.setFont(font_label)
     love.graphics.setColor(ui_text)
-    local version_text = _G.version or "v6.0.0"
+    local version_text = _G.version or ""
     local vw = font_label:getWidth(version_text)
     local header_title_h = font_title:getHeight()
     local header_ver_h = font_label:getHeight()
