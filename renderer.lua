@@ -13869,6 +13869,10 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
+
+    if not static_only then
+        drawToast()
+    end
 end
 
 -- ============================================================================
