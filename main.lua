@@ -157,9 +157,7 @@ function love.load(args)
     update_ui_scale()
 
     -- Initialize save directory
-    if love.system.getOS() == "Web" then
-        save.init("/tmp")
-    elseif love.system.getOS() == "Android" or _G.android_console then
+    if love.system.getOS() == "Android" or _G.android_console then
         love.filesystem.setIdentity("2048plus")
         local save_dir = love.filesystem.getSaveDirectory()
         love.filesystem.createDirectory("")
@@ -966,7 +964,7 @@ function love.update(dt)
                         _G.appState = "ABOUT"
                         _G.about_scroll = 0
                         _G.about_scroll_target = 0
-                    elseif sel == "Quit" or sel == "Exit the Game" then
+                    elseif sel == "Quit" then
                         love.event.quit()
                     end
                 end)
@@ -2317,20 +2315,6 @@ function love.update(dt)
             end
         end
     end)
-
-    if love.system.getOS() == "Web" then
-        local current_state_str = "WEB_STATE:" .. tostring(_G.appState)
-        if _G.appState == "GAME" and game then
-            current_state_str = current_state_str .. ":" .. tostring(game.state) .. ":" .. tostring(game.mode)
-            if game.mode == "plus" and game.powerups then
-                current_state_str = current_state_str .. ":" .. tostring(game.powerups.undo) .. ":" .. tostring(game.powerups.swap) .. ":" .. tostring(game.powerups.bomb)
-            end
-        end
-        if current_state_str ~= _G.last_web_state_str then
-            _G.last_web_state_str = current_state_str
-            print(current_state_str)
-        end
-    end
 end
 
 drawCurrentScreen = function()

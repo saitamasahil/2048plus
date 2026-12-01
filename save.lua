@@ -140,8 +140,7 @@ function save.init(dir)
         SAVE_DIR = dir
     end
     -- Ensure save directory exists
-    local is_web = love and love.system and love.system.getOS and love.system.getOS() == "Web"
-    if SAVE_DIR ~= "" and SAVE_DIR ~= "/" and not is_web then
+    if SAVE_DIR ~= "" and SAVE_DIR ~= "/" then
         pcall(function() os.execute('mkdir -p "' .. SAVE_DIR .. '"') end)
         if love and love.filesystem and love.filesystem.createDirectory then
             pcall(function() love.filesystem.createDirectory("") end)

@@ -6796,35 +6796,10 @@ end
 -- Get proper text for button prompts based on OS
 -- ============================================================================
 function renderer.getButtonPrompt(key)
-    if love.system.getOS() == "Web" then
-        local web_mapping = {
-            A = "Enter",
-            B = "Esc",
-            X = "Space",
-            Y = "C",
-            L1 = "Z",
-            R1 = "X",
-            START = "Enter",
-            SELECT = "Tab",
-            DPAD = "Arrows"
-        }
-        return web_mapping[key] or key
-    end
     return key
 end
 
 function renderer.formatText(text)
-    if love.system.getOS() == "Web" then
-        text = text:gsub("Press B", "Press Esc")
-        text = text:gsub("%[B%]", "[Esc]")
-        text = text:gsub("Press L1", "Press Z")
-        text = text:gsub("%[L1%]", "[Z]")
-        text = text:gsub("Press R1", "Press X")
-        text = text:gsub("%[R1%]", "[X]")
-        text = text:gsub("Press Y", "Press C")
-        text = text:gsub("%[Y%]", "[C]")
-        text = text:gsub("B button", "Esc key")
-    end
     return text
 end
 
@@ -7425,7 +7400,7 @@ renderer.drawKeyBadge = drawKeyBadge
 -- ============================================================================
 function renderer.drawHelp(game)
     local is_portrait_fs = _G.android_fullscreen and (love.graphics.getHeight() > love.graphics.getWidth())
-    if love.system.getOS() == "Web" or (is_portrait_fs and _G.hide_game_footer) then
+    if is_portrait_fs and _G.hide_game_footer then
         help_trans.last_state = nil
         help_trans.timer = 0
         help_trans.old_actions = nil
@@ -9994,38 +9969,33 @@ function renderer.drawTutorial(page, skip_transition, static_only)
     local actions = renderer._tutorial.actions
 
     love.graphics.setFont(font_help_label)
-    if love.system.getOS() == "Web" then
-        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.6)
-        love.graphics.print(page .. "/" .. total_pages, padding, lbl_y)
-    else
-        local dpad_x = padding
-        local dpad_size = math.floor(24 * scale)
-        drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    local dpad_x = padding
+    local dpad_size = math.floor(24 * scale)
+    drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setColor(ui_text)
+    love.graphics.print("Page", dpad_x, lbl_y)
+    dpad_x = dpad_x + font_help_label:getWidth("Page") + math.floor(6 * scale)
+    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.6)
+    love.graphics.print(page .. "/" .. total_pages, dpad_x, lbl_y)
+
+    -- Draw actions right-to-left
+    local right_x = w - math.floor(10 * scale)
+    for _, action in ipairs(actions) do
+        -- Label
+        love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        love.graphics.print("Page", dpad_x, lbl_y)
-        dpad_x = dpad_x + font_help_label:getWidth("Page") + math.floor(6 * scale)
-        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.6)
-        love.graphics.print(page .. "/" .. total_pages, dpad_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Draw actions right-to-left
-        local right_x = w - math.floor(10 * scale)
-        for _, action in ipairs(actions) do
-            -- Label
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        -- Badge
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
 
-            -- Badge
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
 
     if not skip_transition and transition_timer > 0 and transition_canvas then
@@ -10059,11 +10029,7 @@ function renderer.getMainMenuOptions()
     end
     table.insert(options, "Settings")
     table.insert(options, "About")
-    if love.system.getOS() == "Web" then
-        table.insert(options, "Exit the Game")
-    else
-        table.insert(options, "Quit")
-    end
+    table.insert(options, "Quit")
     return options
 end
 
@@ -10210,36 +10176,34 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
-    if love.system.getOS() ~= "Web" then
-        local dpad_x = math.floor(20 * scale)
-        local dpad_size = math.floor(24 * scale)
-        drawKeyBadge("DPAD", dpad_x, layout.badge_y + (layout.badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        local lbl_y = getFooterLabelY(layout.badge_y, layout.badge_h, font_help_label)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    local dpad_x = math.floor(20 * scale)
+    local dpad_size = math.floor(24 * scale)
+    drawKeyBadge("DPAD", dpad_x, layout.badge_y + (layout.badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    local lbl_y = getFooterLabelY(layout.badge_y, layout.badge_h, font_help_label)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(ui_text)
+    love.graphics.print("Navigate", dpad_x, lbl_y)
+
+    local right_x = w - math.floor(20 * scale)
+    local actions = {
+        {key = "A", label = "Select"},
+        {key = "B", label = "Back"},
+        {key = "Y", label = "Switch Theme"}
+    }
+    for _, action in ipairs(actions) do
         love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        love.graphics.print("Navigate", dpad_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        local right_x = w - math.floor(20 * scale)
-        local actions = {
-            {key = "A", label = "Select"},
-            {key = "B", label = "Back"},
-            {key = "Y", label = "Switch Theme"}
-        }
-        for _, action in ipairs(actions) do
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
 
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
 end
 
@@ -10520,38 +10484,36 @@ function renderer.drawMainMenu(selection, skip_transition)
     local label_gap = math.floor(4 * scale)
 
     -- DPAD on the left
-    if love.system.getOS() ~= "Web" then
-        local dpad_x = math.floor(20 * scale)
-        local dpad_size = math.floor(24 * scale)
-        drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    local dpad_x = math.floor(20 * scale)
+    local dpad_size = math.floor(24 * scale)
+    drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(ui_text)
+    love.graphics.print("Navigate", dpad_x, lbl_y)
+
+    -- Action buttons: A Select, Y Theme
+    local right_x = w - math.floor(20 * scale)
+    local actions = {
+        {key = "A", label = "Select"},
+        {key = "Y", label = "Switch Theme"}
+    }
+    for _, action in ipairs(actions) do
+        -- Label
         love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        love.graphics.print("Navigate", dpad_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Action buttons: A Select, Y Theme
-        local right_x = w - math.floor(20 * scale)
-        local actions = {
-            {key = "A", label = "Select"},
-            {key = "Y", label = "Switch Theme"}
-        }
-        for _, action in ipairs(actions) do
-            -- Label
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        -- Badge
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
 
-            -- Badge
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
 
 
@@ -10994,34 +10956,32 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     local label_gap = math.floor(4 * scale)
 
     -- Left side DPAD badge
-    if love.system.getOS() ~= "Web" then
-        local dpad_x = panel_x + math.floor(12 * scale)
-        local dpad_size = math.floor(24 * scale)
-        local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
-        drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
-        love.graphics.setFont(font_help_label)
-        love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
-        love.graphics.print("Navigate", dpad_x, lbl_y)
+    local dpad_x = panel_x + math.floor(12 * scale)
+    local dpad_size = math.floor(24 * scale)
+    local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
+    drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
+    love.graphics.print("Navigate", dpad_x, lbl_y)
 
-        -- Right side Select + Back badges
-        local right_x0 = panel_x + panel_w - math.floor(12 * scale)
-        local footer_actions = {
-            {key = "A", label = "Select"},
-            {key = "B", label = "Back"},
-        }
-        for _, action in ipairs(footer_actions) do
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x0 = right_x0 - lbl_w
-            love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
-            love.graphics.print(action.label, right_x0, lbl_y)
-            right_x0 = right_x0 - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x0 = right_x0 - key_w
-            drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
-            right_x0 = right_x0 - item_gap
-        end
+    -- Right side Select + Back badges
+    local right_x0 = panel_x + panel_w - math.floor(12 * scale)
+    local footer_actions = {
+        {key = "A", label = "Select"},
+        {key = "B", label = "Back"},
+    }
+    for _, action in ipairs(footer_actions) do
+        love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x0 = right_x0 - lbl_w
+        love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
+        love.graphics.print(action.label, right_x0, lbl_y)
+        right_x0 = right_x0 - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x0 = right_x0 - key_w
+        drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
+        right_x0 = right_x0 - item_gap
     end
 
     love.graphics.pop()
@@ -11273,33 +11233,31 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     end
 
     -- Page 1 Footer
-    if love.system.getOS() ~= "Web" then
-        local dpad_x = panel_x + math.floor(12 * scale)
-        local dpad_size = math.floor(24 * scale)
-        local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
-        drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
-        love.graphics.setFont(font_help_label)
-        love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
-        love.graphics.print("Navigate", dpad_x, lbl_y)
+    local dpad_x = panel_x + math.floor(12 * scale)
+    local dpad_size = math.floor(24 * scale)
+    local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
+    drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
+    love.graphics.print("Navigate", dpad_x, lbl_y)
 
-        local right_x1 = panel_x + panel_w - math.floor(12 * scale)
-        local footer_actions_arc = {
-            {key = "A", label = "Play"},
-            {key = "B", label = "Back"},
-        }
-        for _, action in ipairs(footer_actions_arc) do
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x1 = right_x1 - lbl_w
-            love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
-            love.graphics.print(action.label, right_x1, lbl_y)
-            right_x1 = right_x1 - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x1 = right_x1 - key_w
-            drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
-            right_x1 = right_x1 - item_gap
-        end
+    local right_x1 = panel_x + panel_w - math.floor(12 * scale)
+    local footer_actions_arc = {
+        {key = "A", label = "Play"},
+        {key = "B", label = "Back"},
+    }
+    for _, action in ipairs(footer_actions_arc) do
+        love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x1 = right_x1 - lbl_w
+        love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
+        love.graphics.print(action.label, right_x1, lbl_y)
+        right_x1 = right_x1 - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x1 = right_x1 - key_w
+        drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
+        right_x1 = right_x1 - item_gap
     end
 
     love.graphics.pop()
@@ -11420,40 +11378,39 @@ function renderer.drawSecretMenu(selection, skip_transition)
     local label_gap = math.floor(4 * scale)
 
     -- DPAD on the left
-    if love.system.getOS() ~= "Web" then
-        local dpad_x = math.floor(20 * scale)
-        local dpad_size = math.floor(24 * scale)
-        local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
-        drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    local dpad_x = math.floor(20 * scale)
+    local dpad_size = math.floor(24 * scale)
+    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(ui_text)
+    love.graphics.print("Navigate", dpad_x, lbl_y)
+
+    -- Action buttons: B Back, A Toggle, Y Theme
+    local right_x = w - math.floor(20 * scale)
+    local actions = {
+        {key = "B", label = "Back"},
+        {key = "A", label = "Toggle"},
+        {key = "Y", label = "Switch Theme"}
+    }
+    for _, action in ipairs(actions) do
+        -- Label
         love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        love.graphics.print("Navigate", dpad_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Action buttons: B Back, A Toggle, Y Theme
-        local right_x = w - math.floor(20 * scale)
-        local actions = {
-            {key = "B", label = "Back"},
-            {key = "A", label = "Toggle"},
-            {key = "Y", label = "Switch Theme"}
-        }
-        for _, action in ipairs(actions) do
-            -- Label
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        -- Badge
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
 
-            -- Badge
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
+
 
     if not skip_transition and transition_timer > 0 and transition_canvas then
         love.graphics.stencil(drawStencilCircle, "replace", 1)
@@ -12791,7 +12748,7 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
     end
 
     local is_studio_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)
-    if love.system.getOS() ~= "Web" and (tab ~= 4 or is_studio_unlocked) then
+    if tab ~= 4 or is_studio_unlocked then
         local dpad_x = math.floor(20 * scale)
         local dpad_size = math.floor(24 * scale)
         drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
@@ -13948,41 +13905,39 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
-    if love.system.getOS() ~= "Web" then
-        -- Left D-pad navigation
-        local left_x = padding
-        local dpad_size = math.floor(24 * scale)
+    -- Left D-pad navigation
+    local left_x = padding
+    local dpad_size = math.floor(24 * scale)
 
-        local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
-        drawKeyBadge("DPAD", left_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        left_x = left_x + dpad_size + math.floor(6 * scale)
+    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    drawKeyBadge("DPAD", left_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    left_x = left_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(ui_text)
+    local label = "Scroll"
+    love.graphics.print(label, left_x, lbl_y)
+
+    -- Action buttons: B Back, Y Theme
+    local right_x = w - padding
+    local actions = {
+        {key = "B", label = "Back"},
+        {key = "Y", label = "Switch Theme"}
+    }
+    for _, action in ipairs(actions) do
+        -- Label
         love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        local label = "Scroll"
-        love.graphics.print(label, left_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Action buttons: B Back, Y Theme
-        local right_x = w - padding
-        local actions = {
-            {key = "B", label = "Back"},
-            {key = "Y", label = "Switch Theme"}
-        }
-        for _, action in ipairs(actions) do
-            -- Label
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        -- Badge
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
 
-            -- Badge
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
 
     -- Theme transition overlay
@@ -14192,39 +14147,37 @@ function renderer.drawAbout(skip_transition)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
-    if love.system.getOS() ~= "Web" then
-        -- Left side: DPAD Scroll
-        local dpad_x = math.floor(20 * scale)
-        local dpad_size = math.floor(24 * scale)
-        local lbl_y = getFooterLabelY(footer_y, badge_h, font_help_label)
-        drawKeyBadge("DPAD", dpad_x, footer_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    -- Left side: DPAD Scroll
+    local dpad_x = math.floor(20 * scale)
+    local dpad_size = math.floor(24 * scale)
+    local lbl_y = getFooterLabelY(footer_y, badge_h, font_help_label)
+    drawKeyBadge("DPAD", dpad_x, footer_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
+    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
+    love.graphics.setFont(font_help_label)
+    love.graphics.setColor(ui_text)
+    love.graphics.print("Scroll", dpad_x, lbl_y)
+
+    -- Right side: Actions
+    local right_x = w - math.floor(20 * scale)
+    local actions = {
+        {key = "B", label = "Back"},
+        {key = "Y", label = "Switch Theme"}
+    }
+    for _, action in ipairs(actions) do
+        -- Label
         love.graphics.setFont(font_help_label)
+        local lbl_w = font_help_label:getWidth(action.label)
+        right_x = right_x - lbl_w
         love.graphics.setColor(ui_text)
-        love.graphics.print("Scroll", dpad_x, lbl_y)
+        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Right side: Actions
-        local right_x = w - math.floor(20 * scale)
-        local actions = {
-            {key = "B", label = "Back"},
-            {key = "Y", label = "Switch Theme"}
-        }
-        for _, action in ipairs(actions) do
-            -- Label
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
+        -- Badge
+        right_x = right_x - label_gap
+        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
+        right_x = right_x - key_w
+        drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
 
-            -- Badge
-            right_x = right_x - label_gap
-            local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
+        right_x = right_x - item_gap
     end
 
     if not skip_transition and transition_timer > 0 and transition_canvas then

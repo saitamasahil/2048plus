@@ -50,10 +50,8 @@ local holding = {
 -- Event queue
 local event_queue = {}
 
-local is_web = love.system.getOS() == "Web"
-
 local is_pc = love.system.getOS() == "Windows" or love.system.getOS() == "Linux" or love.system.getOS() == "OS X"
-local use_fallback = is_web or is_pc
+local use_fallback = is_pc
 
 input.events = {
     LEFT   = "left",
@@ -65,10 +63,10 @@ input.events = {
     SELECT = use_fallback and "tab" or "rshift",    -- Select button
     START  = use_fallback and "p" or "space",  -- Start button P or Space
     MENU   = "escape",                -- Physical Menu/Function button
-    X      = is_web and "space" or "x", -- X button
-    Y      = is_web and "c" or "y",     -- Y button
-    L1     = is_web and "z" or (is_pc and "q" or "l1"),    -- Left shoulder
-    R1     = is_web and "x" or (is_pc and "e" or "r1"),    -- Right shoulder
+    X      = "x", -- X button
+    Y      = "y", -- Y button
+    L1     = is_pc and "q" or "l1",    -- Left shoulder
+    R1     = is_pc and "e" or "r1",    -- Right shoulder
 }
 
 input.state = {}
