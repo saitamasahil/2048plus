@@ -7942,31 +7942,48 @@ function renderer.drawOverlay(game)
         -- Pulsing golden glow behind the text
         local glow_alpha = (math.sin(win_timer * 3) * 0.5 + 0.5) * 0.4 * ease_t
         local glow_color = getTileColor(2048)
-        love.graphics.setColor(glow_color[1], glow_color[2], glow_color[3], glow_alpha)
+        if _G.theme == "matrix" then
+            -- Matrix roundedRect paints black wireframes, so draw soft emerald glow directly
+            local matrix_glow = overlay_win or super_tile_color or {0.06, 0.72, 0.50}
+            love.graphics.setColor(matrix_glow[1], matrix_glow[2], matrix_glow[3], glow_alpha * 0.35)
+            for i = 1, 3 do
+                local gw = tw + (40 * _G.scale * i)
+                local gh = th + (40 * _G.scale * i)
+                local gr = math.min(layout.corner_radius * 2, gh / 2)
+                love.graphics.rectangle("fill", textX - gw/2, textY - gh/2, gw, gh, gr, gr)
+            end
+        else
+            love.graphics.setColor(glow_color[1], glow_color[2], glow_color[3], glow_alpha)
 
-        -- Draw soft glow by drawing multiple scaled rounded rectangles
-        for i = 1, 3 do
-            local gw = tw + (40 * _G.scale * i)
-            local gh = th + (40 * _G.scale * i)
-            roundedRect("fill", textX - gw/2, textY - gh/2, gw, gh, layout.corner_radius * 2)
+            -- Draw soft glow by drawing multiple scaled rounded rectangles
+            for i = 1, 3 do
+                local gw = tw + (40 * _G.scale * i)
+                local gh = th + (40 * _G.scale * i)
+                roundedRect("fill", textX - gw/2, textY - gh/2, gw, gh, layout.corner_radius * 2)
+            end
         end
 
         -- Ensure "You Win!" remains readable even when super_tile_color matches overlay_win or glow
-        local br, bg_g, bb = (board_color and board_color[1]) or 0.2, (board_color and board_color[2]) or 0.2, (board_color and board_color[3]) or 0.2
-        local wr, wg, wb = overlay_win[1] or 0.9, overlay_win[2] or 0.76, overlay_win[3] or 0.18
-        local gr, gg, gb = glow_color[1] or wr, glow_color[2] or wg, glow_color[3] or wb
-        local eff_bg = {
-            (br * 0.4 + wr * 0.6) * 0.75 + gr * 0.25,
-            (bg_g * 0.4 + wg * 0.6) * 0.75 + gg * 0.25,
-            (bb * 0.4 + wb * 0.6) * 0.75 + gb * 0.25,
-            1
-        }
-        local eff_lum = 0.299 * eff_bg[1] + 0.587 * eff_bg[2] + 0.114 * eff_bg[3]
-        local sup_r, sup_g, sup_b = super_tile_color[1] or 1, super_tile_color[2] or 1, super_tile_color[3] or 1
-        local sup_lum = 0.299 * sup_r + 0.587 * sup_g + 0.114 * sup_b
-        local win_col = super_tile_color
-        if math.abs(eff_lum - sup_lum) < 0.40 then
-            win_col = renderer.getContrastTextColor(eff_bg, nil, dark_text)
+        local win_col
+        if _G.theme == "matrix" then
+            win_col = light_text or super_tile_color or {0.65, 0.95, 0.82}
+        else
+            local br, bg_g, bb = (board_color and board_color[1]) or 0.2, (board_color and board_color[2]) or 0.2, (board_color and board_color[3]) or 0.2
+            local wr, wg, wb = overlay_win[1] or 0.9, overlay_win[2] or 0.76, overlay_win[3] or 0.18
+            local gr, gg, gb = glow_color[1] or wr, glow_color[2] or wg, glow_color[3] or wb
+            local eff_bg = {
+                (br * 0.4 + wr * 0.6) * 0.75 + gr * 0.25,
+                (bg_g * 0.4 + wg * 0.6) * 0.75 + gg * 0.25,
+                (bb * 0.4 + wb * 0.6) * 0.75 + gb * 0.25,
+                1
+            }
+            local eff_lum = 0.299 * eff_bg[1] + 0.587 * eff_bg[2] + 0.114 * eff_bg[3]
+            local sup_r, sup_g, sup_b = super_tile_color[1] or 1, super_tile_color[2] or 1, super_tile_color[3] or 1
+            local sup_lum = 0.299 * sup_r + 0.587 * sup_g + 0.114 * sup_b
+            win_col = super_tile_color
+            if math.abs(eff_lum - sup_lum) < 0.40 then
+                win_col = renderer.getContrastTextColor(eff_bg, nil, dark_text)
+            end
         end
         local win_lum = 0.299 * (win_col[1] or 0) + 0.587 * (win_col[2] or 0) + 0.114 * (win_col[3] or 0)
 
