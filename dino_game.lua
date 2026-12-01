@@ -8,6 +8,8 @@ local dino_game = {}
 local save = require("save")
 
 local SCREEN_W, SCREEN_H = 640, 480
+local REAL_W, REAL_H = 640, 480
+local WORLD_SCALE = 1.0
 local GROUND_MARGIN_BOTTOM = 100
 local GROUND_Y = SCREEN_H - GROUND_MARGIN_BOTTOM
 local GRAVITY = 2900
@@ -202,15 +204,21 @@ end
 
 local function updateScreenSize()
     if _G.is_console_active and _G.is_console_active() then
-        SCREEN_W = 640
-        SCREEN_H = 480
+        REAL_W, REAL_H = 640, 480
+        WORLD_SCALE = 1.0
     else
-        SCREEN_W, SCREEN_H = love.graphics.getDimensions()
+        REAL_W, REAL_H = love.graphics.getDimensions()
+        WORLD_SCALE = math.max(0.5, (_G.scale and _G.scale > 0) and _G.scale or math.min(REAL_W / 640, REAL_H / 480))
     end
+    SCREEN_W = REAL_W / WORLD_SCALE
+    SCREEN_H = REAL_H / WORLD_SCALE
     GROUND_Y = SCREEN_H - GROUND_MARGIN_BOTTOM
     PTERO_LOW_Y = GROUND_Y - PTERO_LOW_OFFSET
     PTERO_HIGH_Y = GROUND_Y - PTERO_HIGH_OFFSET
     PTERO_GROUND_Y = GROUND_Y - PTERO_GROUND_OFFSET
+    if dino and dino.onGround then
+        dino.y = GROUND_Y - DINO_H
+    end
 end
 
 local function drawPixelText(text, x, y, scale_factor)
@@ -887,6 +895,9 @@ end
 
 function dino_game.resize(w, h)
     updateScreenSize()
+    if ground.segments and #ground.segments > 0 then
+        updateGround(0)
+    end
 end
 
 function dino_game.update(dt)
@@ -990,11 +1001,22 @@ function dino_game.draw()
     updateScreenSize()
 
     love.graphics.setColor(0.97, 0.97, 0.97, 1.0)
-    love.graphics.rectangle("fill", 0, 0, SCREEN_W, SCREEN_H)
+    love.graphics.rectangle("fill", 0, 0, REAL_W, REAL_H)
+
+    love.graphics.push()
+    love.graphics.scale(WORLD_SCALE, WORLD_SCALE)
 
     local clipped = (game.state == "start" or game.state == "intro")
+    local prev_sx, prev_sy, prev_sw, prev_sh
     if clipped then
-        love.graphics.setScissor(DINO_X, 0, currentRevealWidth(), SCREEN_H)
+        prev_sx, prev_sy, prev_sw, prev_sh = love.graphics.getScissor()
+        local rx = math.floor(DINO_X * WORLD_SCALE)
+        local rw = math.ceil(currentRevealWidth() * WORLD_SCALE)
+        if prev_sx then
+            love.graphics.intersectScissor(rx, 0, rw, REAL_H)
+        else
+            love.graphics.setScissor(rx, 0, rw, REAL_H)
+        end
     end
 
     drawClouds()
@@ -1004,14 +1026,20 @@ function dino_game.draw()
     drawHud()
 
     if clipped then
-        love.graphics.setScissor()
+        if prev_sx then
+            love.graphics.setScissor(prev_sx, prev_sy, prev_sw, prev_sh)
+        else
+            love.graphics.setScissor()
+        end
     end
+
+    love.graphics.pop()
 
     local renderer_mod = package.loaded["renderer"] or require("renderer")
     local scale = _G.scale or 1
 
     local badge_h = math.floor(28 * scale)
-    local badge_y = SCREEN_H - badge_h - math.floor(7 * scale)
+    local badge_y = REAL_H - badge_h - math.floor(7 * scale)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
@@ -1084,7 +1112,7 @@ function dino_game.draw()
     local p = 1 - (1 - t_prog) ^ 3
     local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
 
-    local right_x = SCREEN_W - math.floor(16 * scale)
+    local right_x = REAL_W - math.floor(16 * scale)
     if not is_trans then
         for _, action in ipairs(actions) do
             love.graphics.setFont(font_lbl)

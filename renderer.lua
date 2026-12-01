@@ -16355,13 +16355,14 @@ function renderer.drawJukebox(selection, skip_transition)
 
                 local prompt_font = font_bgm or font_help_label
                 love.graphics.setFont(prompt_font)
-                local pref = "Press "
-                local suff = " to Play"
+                local pref = "Press"
+                local suff = "to Play"
                 local pw = prompt_font:getWidth(pref)
                 local sw = prompt_font:getWidth(suff)
                 local base_badge_h = math.floor(28 * scale)
                 local badge_h = base_badge_h
-                local gap_a = math.floor(4 * scale)
+                local prompt_txt = renderer.getButtonPrompt("A")
+                local gap_a = (#prompt_txt == 1) and math.floor(2 * scale) or math.floor(4 * scale)
                 local badge_font = nil
                 local key_w = renderer.getHelpBadgeWidth("A", font_help_key)
                 local max_row_w = qr_box_size - math.floor(10 * scale)
@@ -16369,7 +16370,6 @@ function renderer.drawJukebox(selection, skip_transition)
                 if total_w > max_row_w and font_help_key_small then
                     badge_h = math.floor(22 * scale)
                     badge_font = font_help_key_small
-                    local prompt_txt = renderer.getButtonPrompt("A")
                     key_w = math.max(badge_h, font_help_key_small:getWidth(prompt_txt) + math.floor(10 * scale))
                     total_w = pw + key_w + gap_a * 2 + sw
                 end
