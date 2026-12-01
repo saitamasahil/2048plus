@@ -16567,6 +16567,72 @@ local function drawVectorSparkle(x, y, size, r, g, b, alpha)
     )
 end
 
+function renderer._syncPetToLedge(phys, min_x, max_x, ground_y, scale)
+    local span = math.max(1, max_x - min_x)
+    if not phys.rel_x then
+        phys.rel_x = 0.5
+        phys.x = min_x + phys.rel_x * span
+        phys.y = ground_y
+        phys.prev_min_x = min_x
+        phys.prev_max_x = max_x
+        phys.prev_ground_y = ground_y
+        phys.prev_scale = scale
+        return
+    end
+
+    local old_min = phys.prev_min_x
+    local old_max = phys.prev_max_x
+    local old_ground = phys.prev_ground_y
+    local old_scale = phys.prev_scale or scale
+
+    -- Remap horizontal position, velocity, and particles when board ledge geometry changes
+    if old_min ~= min_x or old_max ~= max_x or old_scale ~= scale then
+        phys.x = min_x + phys.rel_x * span
+        if old_scale > 0 and old_scale ~= scale then
+            local ratio = scale / old_scale
+            phys.vx = (phys.vx or 0) * ratio
+            phys.vy = (phys.vy or 0) * ratio
+        end
+        if phys.particles and old_min and old_max then
+            local old_span = math.max(1, old_max - old_min)
+            local dy = old_ground and (ground_y - old_ground) or 0
+            local p_ratio = (old_scale > 0) and (scale / old_scale) or 1
+            for i = 1, #phys.particles do
+                local p = phys.particles[i]
+                local p_rel = (p.x - old_min) / old_span
+                p.x = min_x + p_rel * span
+                p.y = p.y + dy
+                p.vx = (p.vx or 0) * p_ratio
+                p.vy = (p.vy or 0) * p_ratio
+                p.size = (p.size or 10) * p_ratio
+            end
+        end
+    elseif old_ground and old_ground ~= ground_y and phys.particles then
+        local dy = ground_y - old_ground
+        for i = 1, #phys.particles do
+            phys.particles[i].y = phys.particles[i].y + dy
+        end
+    end
+
+    if old_ground and old_ground ~= ground_y then
+        if phys.is_grounded then
+            phys.y = ground_y
+        else
+            phys.y = (phys.y or ground_y) + (ground_y - old_ground)
+        end
+    end
+
+    phys.prev_min_x = min_x
+    phys.prev_max_x = max_x
+    phys.prev_ground_y = ground_y
+    phys.prev_scale = scale
+end
+
+function renderer._storePetRelX(phys, min_x, max_x)
+    local span = math.max(1, max_x - min_x)
+    phys.rel_x = math.max(0, math.min(1, ((phys.x or min_x) - min_x) / span))
+end
+
 function renderer.drawCatCompanion(cx, cy, scale, game)
     if not _G.active_companion or _G.active_companion ~= "cat" then return end
     if not pet_cat_idle_down_frames or #pet_cat_idle_down_frames == 0 then return end
@@ -16581,9 +16647,7 @@ function renderer.drawCatCompanion(cx, cy, scale, game)
     local min_x = layout.board_x + math.floor(24 * scale)
     local max_x = layout.board_x + bs - math.floor(24 * scale)
 
-    if not cat_phys.x or cat_phys.x < min_x or cat_phys.x > max_x then
-        cat_phys.x = layout.board_x + bs * 0.5
-    end
+    renderer._syncPetToLedge(cat_phys, min_x, max_x, ground_y, scale)
 
     if cat_phys.state ~= "happy" then
         cat_phys.y = ground_y
@@ -16655,6 +16719,7 @@ function renderer.drawCatCompanion(cx, cy, scale, game)
         cat_phys.vx = -math.abs(cat_phys.vx)
         cat_phys.facing = -1
     end
+    renderer._storePetRelX(cat_phys, min_x, max_x)
 
     -- Ground collision
     if cat_phys.y >= ground_y then
@@ -16914,9 +16979,7 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
     local min_x = layout.board_x + math.floor(24 * scale)
     local max_x = layout.board_x + bs - math.floor(24 * scale)
 
-    if not dog_phys.x or dog_phys.x < min_x or dog_phys.x > max_x then
-        dog_phys.x = layout.board_x + bs * 0.5
-    end
+    renderer._syncPetToLedge(dog_phys, min_x, max_x, ground_y, scale)
 
     if dog_phys.state ~= "jump" then
         dog_phys.y = ground_y
@@ -16990,6 +17053,7 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
         dog_phys.vx = -math.abs(dog_phys.vx)
         dog_phys.facing = -1
     end
+    renderer._storePetRelX(dog_phys, min_x, max_x)
 
     -- Ground landing
     if dog_phys.y >= ground_y then
