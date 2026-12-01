@@ -7577,7 +7577,7 @@ function renderer.drawHelp(game)
         end
     end
 
-    local dpad_visible = (game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_WON)
+    local dpad_visible = (game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_WON and game.state ~= Game.STATE_TARGETING_SHIELD)
     local help_state_key = tostring(game.state) .. (game.timesUp and "_timeup" or "")
 
     if help_trans.last_state == nil then
@@ -7627,6 +7627,11 @@ function renderer.drawHelp(game)
             drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size, p, nil, nil, pop, t_prog)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+            love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
+        elseif not dpad_visible and prev_dpad then
+            drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size, 1 - p)
+            love.graphics.setFont(font_help_label)
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
             love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
         end
     end
@@ -9274,24 +9279,50 @@ function renderer.drawTargetingCursor(game)
         local alpha = 0.6 + 0.4 * math.sin(time * 8)
         local idx = math.max(1, math.min(game.size, game.shield_index or 1))
 
+        local tx, ty, tw, th
         if game.shield_mode == "row" then
-            local ry = by + cg + (idx - 1) * (cs + cg)
-            local rw = layout.board_size - cg * 2
-            love.graphics.setColor(1.0, 0.84, 0.0, 0.35)
-            roundedRect("fill", bx + cg, ry, rw, cs, cr)
-            love.graphics.setColor(1.0, 0.9, 0.2, alpha)
-            love.graphics.setLineWidth(4 * scale)
-            roundedRect("line", bx + cg, ry, rw, cs, cr)
+            tx = bx + cg
+            ty = by + cg + (idx - 1) * (cs + cg)
+            tw = layout.board_size - cg * 2
+            th = cs
         else
-            local rx = bx + cg + (idx - 1) * (cs + cg)
-            local rh = layout.board_size - cg * 2
-            love.graphics.setColor(1.0, 0.84, 0.0, 0.35)
-            roundedRect("fill", rx, by + cg, cs, rh, cr)
-            love.graphics.setColor(1.0, 0.9, 0.2, alpha)
-            love.graphics.setLineWidth(4 * scale)
-            roundedRect("line", rx, by + cg, cs, rh, cr)
+            tx = bx + cg + (idx - 1) * (cs + cg)
+            ty = by + cg
+            tw = cs
+            th = layout.board_size - cg * 2
         end
+
+        local anim = renderer._shield_anim
+        if not anim then
+            anim = {}
+            renderer._shield_anim = anim
+        end
+        if not anim.active or not _G.screen_transitions then
+            anim.x, anim.y, anim.w, anim.h = tx, ty, tw, th
+            anim.active = true
+        else
+            local dt = math.min(love.timer.getDelta(), 0.05)
+            local k = 1 - math.exp(-22 * dt)
+            anim.x = anim.x + (tx - anim.x) * k
+            anim.y = anim.y + (ty - anim.y) * k
+            anim.w = anim.w + (tw - anim.w) * k
+            anim.h = anim.h + (th - anim.h) * k
+            if math.abs(tx - anim.x) < 0.25 then anim.x = tx end
+            if math.abs(ty - anim.y) < 0.25 then anim.y = ty end
+            if math.abs(tw - anim.w) < 0.25 then anim.w = tw end
+            if math.abs(th - anim.h) < 0.25 then anim.h = th end
+        end
+
+        love.graphics.setColor(1.0, 0.84, 0.0, 0.35)
+        roundedRect("fill", anim.x, anim.y, anim.w, anim.h, cr)
+        love.graphics.setColor(1.0, 0.9, 0.2, alpha)
+        love.graphics.setLineWidth(4 * scale)
+        roundedRect("line", anim.x, anim.y, anim.w, anim.h, cr)
         return
+    end
+
+    if renderer._shield_anim then
+        renderer._shield_anim.active = false
     end
 
     if game.state ~= Game.STATE_TARGETING_BOMB and

@@ -128,7 +128,7 @@ index 6db39bf..d20c0c5 100644
                          sound.playMenuBack()
                          queueTransitionAction(event, 0.08, function()
 diff --git a/renderer.lua b/renderer.lua
-index cf2bc4a..cf6fa04 100644
+index 2c5a751..9a28a91 100644
 --- a/renderer.lua
 +++ b/renderer.lua
 @@ -417,7 +417,7 @@ end
@@ -195,7 +195,7 @@ index cf2bc4a..cf6fa04 100644
      end
      return text
  end
-@@ -9793,7 +9825,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -9824,7 +9856,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Capture the new page to tutorial_new_canvas ONCE at the start of transition
          if not _G.tutorial_slide_ready then
@@ -204,7 +204,7 @@ index cf2bc4a..cf6fa04 100644
                  tutorial_new_canvas = love.graphics.newCanvas(w, h)
                  tutorial_new_canvas:setFilter("linear", "linear")
              end
-@@ -9939,7 +9971,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -9970,7 +10002,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
              -- Badge
              right_x = right_x - label_gap
@@ -213,7 +213,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -10014,6 +10046,8 @@ function renderer.getSettingsOptions()
+@@ -10045,6 +10077,8 @@ function renderer.getSettingsOptions()
      local undo_lbl = "Undo Limit (Classic/Huge): " .. undo_val
      local ta_lbl = "Time Attack Max Limit: " .. _G.time_attack_time .. "s"
      local crt_lbl = "CRT Shader: " .. (_G.crt_filter and "On" or "Off")
@@ -222,7 +222,7 @@ index cf2bc4a..cf6fa04 100644
  
      return {
          "Audio & Haptics",
-@@ -10023,6 +10057,7 @@ function renderer.getSettingsOptions()
+@@ -10054,6 +10088,7 @@ function renderer.getSettingsOptions()
          undo_lbl,
          ta_lbl,
          crt_lbl,
@@ -230,7 +230,7 @@ index cf2bc4a..cf6fa04 100644
          "Back"
      }
  end
-@@ -10057,6 +10092,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
+@@ -10088,6 +10123,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
          "Undo Limit (Classic/Huge): Unlimited",
          "Time Attack Max Limit: 90s",
          "CRT Shader: Off",
@@ -238,7 +238,7 @@ index cf2bc4a..cf6fa04 100644
          "Back"
      }
      local max_ow = 0
-@@ -10153,7 +10189,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
+@@ -10184,7 +10220,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
              love.graphics.print(action.label, right_x, lbl_y)
  
              right_x = right_x - label_gap
@@ -247,7 +247,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
  
-@@ -10465,7 +10501,7 @@ function renderer.drawMainMenu(selection, skip_transition)
+@@ -10496,7 +10532,7 @@ function renderer.drawMainMenu(selection, skip_transition)
  
              -- Badge
              right_x = right_x - label_gap
@@ -256,7 +256,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -10936,7 +10972,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -10967,7 +11003,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
              love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
              love.graphics.print(action.label, right_x0, lbl_y)
              right_x0 = right_x0 - label_gap
@@ -265,7 +265,7 @@ index cf2bc4a..cf6fa04 100644
              right_x0 = right_x0 - key_w
              drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
              right_x0 = right_x0 - item_gap
-@@ -11214,7 +11250,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -11245,7 +11281,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
              love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
              love.graphics.print(action.label, right_x1, lbl_y)
              right_x1 = right_x1 - label_gap
@@ -274,7 +274,7 @@ index cf2bc4a..cf6fa04 100644
              right_x1 = right_x1 - key_w
              drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
              right_x1 = right_x1 - item_gap
-@@ -11366,7 +11402,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -11397,7 +11433,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
              -- Badge
              right_x = right_x - label_gap
@@ -283,7 +283,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -12743,8 +12779,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
+@@ -12774,8 +12810,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, lbl_y)
  
@@ -294,7 +294,7 @@ index cf2bc4a..cf6fa04 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -13896,7 +13933,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
+@@ -13927,7 +13964,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
  
              -- Badge
              right_x = right_x - label_gap
@@ -303,7 +303,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -14138,7 +14175,7 @@ function renderer.drawAbout(skip_transition)
+@@ -14169,7 +14206,7 @@ function renderer.drawAbout(skip_transition)
  
              -- Badge
              right_x = right_x - label_gap
@@ -312,7 +312,7 @@ index cf2bc4a..cf6fa04 100644
              right_x = right_x - key_w
              drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -15238,7 +15275,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -15269,7 +15306,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -321,7 +321,7 @@ index cf2bc4a..cf6fa04 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -16067,7 +16104,7 @@ function renderer.drawJukebox(selection, skip_transition)
+@@ -16098,7 +16135,7 @@ function renderer.drawJukebox(selection, skip_transition)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, getFooterLabelY(badge_y, badge_h, font_help_label))
          right_x = right_x - label_gap
