@@ -5075,6 +5075,13 @@ local function drawSelectionPill(x, y, w, h, cr)
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
+-- Fit pill snugly around actual glyph ink so descenders on adjacent rows never clip it
+function renderer._getSelectionPillBounds(oy, fh, scale)
+    local top_off = math.floor(fh * 0.14)
+    local pill_h = fh - top_off
+    return oy + top_off, pill_h
+end
+
 -- ============================================================================
 -- Get tile color / text color
 -- ============================================================================
@@ -10115,13 +10122,14 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
     end
     local block_x = math.max(margin, (w - max_ow) / 2)
 
-    local target_oy = menu_start_y + (selection - 1) * gap
+    local pill_y, pill_h = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, font_message:getHeight(), scale)
+    local target_oy = pill_y
     local sel_opt = options[selection]
     local sel_ow = font_message:getWidth(sel_opt)
 
     local target_ox = block_x - 12 * scale
     local target_ow = sel_ow + 24 * scale
-    local target_oh = font_message:getHeight() + 2 * scale
+    local target_oh = pill_h
 
     return {
         options = options,
@@ -10267,13 +10275,13 @@ function renderer.drawSettings(selection, skip_transition)
         menu_anim_target_h = text_size_pill_to_h
 
         love.graphics.setColor(help_key_color)
-        drawSelectionPill(px, py - 1 * scale, pw, ph, 6 * scale)
+        drawSelectionPill(px, py, pw, ph, 6 * scale)
 
         local pill_pulse = math.sin(t_progress * math.pi)
         if pill_pulse > 0 then
             love.graphics.setColor(1, 1, 1, 0.40 * pill_pulse)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", px, py - 1 * scale, pw, ph, 6 * scale)
+            roundedRect("line", px, py, pw, ph, 6 * scale)
         end
 
         -- Dissolve old layout into new layout
@@ -10310,7 +10318,7 @@ function renderer.drawSettings(selection, skip_transition)
         end
 
         love.graphics.setColor(help_key_color)
-        drawSelectionPill(menu_anim_x, menu_anim_y - 1 * scale, menu_anim_w, menu_anim_h, 6 * scale)
+        drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h, 6 * scale)
 
         renderer.drawSettingsElements(selection, w, h, scale, layout)
     end
@@ -10338,13 +10346,13 @@ function renderer.drawMainMenu(selection, skip_transition)
     local options = renderer.getMainMenuOptions()
     selection = math.max(1, math.min(#options, selection or 1))
     love.graphics.setFont(font_message)
-    local gap = (_G.text_size == "large" and 35 or 31) * scale
+    local gap = (_G.text_size == "large" and 36 or 33) * scale
     local menu_h = (#options - 1) * gap + font_message:getHeight()
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
 
     -- Space theme-colored 2048 tile logo header
-    local header_h = math.floor((_G.text_size == "large" and 100 or 120) * scale)
+    local header_h = math.floor((_G.text_size == "large" and 92 or 108) * scale)
 
     local total_h = header_h + math.floor(8 * scale) + menu_h
     local available_h = badge_y - math.floor(10 * scale)
@@ -10447,7 +10455,7 @@ function renderer.drawMainMenu(selection, skip_transition)
     end
     local block_x = (w - max_ow) / 2
 
-    local target_oy = menu_start_y + (selection - 1) * gap
+    local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, font_message:getHeight(), scale)
     local sel_opt = options[selection]
     local display_sel_opt = sel_opt
     local sel_ow = font_message:getWidth(display_sel_opt)
@@ -10464,7 +10472,7 @@ function renderer.drawMainMenu(selection, skip_transition)
     if not menu_anim_w then menu_anim_w = target_ow end
 
     love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y - 1 * scale, menu_anim_w, font_message:getHeight() + 2 * scale, 6 * scale)
+    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, 6 * scale)
 
     for i, opt in ipairs(options) do
         local oy = menu_start_y + (i - 1) * gap
@@ -11334,7 +11342,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
     end
     local block_x = math.max(margin, (w - max_ow) / 2)
 
-    local target_oy = start_y + (selection - 1) * gap
+    local target_oy, target_oh = renderer._getSelectionPillBounds(start_y + (selection - 1) * gap, font_message:getHeight(), scale)
     local sel_opt = options[selection]
     local sel_ow = font_message:getWidth(sel_opt)
 
@@ -11350,7 +11358,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
     if not menu_anim_w then menu_anim_w = target_ow end
 
     love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y - 1 * scale, menu_anim_w, font_message:getHeight() + 2 * scale, 6 * scale)
+    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, 6 * scale)
 
     local max_text_w = w - block_x - margin
     for i, opt in ipairs(options) do
