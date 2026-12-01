@@ -9264,7 +9264,34 @@ end
 -- Draw targeting cursor
 -- ============================================================================
 function renderer.drawTargetingCursor(game)
+    local function stepTargetBox(key, tx, ty, tw, th)
+        local anim = renderer[key]
+        if not anim then
+            anim = {}
+            renderer[key] = anim
+        end
+        if not anim.active or not _G.screen_transitions then
+            anim.x, anim.y, anim.w, anim.h = tx, ty, tw, th
+            anim.active = true
+        else
+            local dt = math.min(love.timer.getDelta(), 0.05)
+            local k = 1 - math.exp(-22 * dt)
+            anim.x = anim.x + (tx - anim.x) * k
+            anim.y = anim.y + (ty - anim.y) * k
+            anim.w = anim.w + (tw - anim.w) * k
+            anim.h = anim.h + (th - anim.h) * k
+            if math.abs(tx - anim.x) < 0.25 then anim.x = tx end
+            if math.abs(ty - anim.y) < 0.25 then anim.y = ty end
+            if math.abs(tw - anim.w) < 0.25 then anim.w = tw end
+            if math.abs(th - anim.h) < 0.25 then anim.h = th end
+        end
+        return anim.x, anim.y, anim.w, anim.h
+    end
+
     if game.state == Game.STATE_TARGETING_SHIELD then
+        if renderer._cursor_anim then
+            renderer._cursor_anim.active = false
+        end
         local bx, by = layout.board_x, layout.board_y
         local cs = layout.cell_size
         local cg = layout.cell_gap
@@ -9292,32 +9319,12 @@ function renderer.drawTargetingCursor(game)
             th = layout.board_size - cg * 2
         end
 
-        local anim = renderer._shield_anim
-        if not anim then
-            anim = {}
-            renderer._shield_anim = anim
-        end
-        if not anim.active or not _G.screen_transitions then
-            anim.x, anim.y, anim.w, anim.h = tx, ty, tw, th
-            anim.active = true
-        else
-            local dt = math.min(love.timer.getDelta(), 0.05)
-            local k = 1 - math.exp(-22 * dt)
-            anim.x = anim.x + (tx - anim.x) * k
-            anim.y = anim.y + (ty - anim.y) * k
-            anim.w = anim.w + (tw - anim.w) * k
-            anim.h = anim.h + (th - anim.h) * k
-            if math.abs(tx - anim.x) < 0.25 then anim.x = tx end
-            if math.abs(ty - anim.y) < 0.25 then anim.y = ty end
-            if math.abs(tw - anim.w) < 0.25 then anim.w = tw end
-            if math.abs(th - anim.h) < 0.25 then anim.h = th end
-        end
-
+        local ax, ay, aw, ah = stepTargetBox("_shield_anim", tx, ty, tw, th)
         love.graphics.setColor(1.0, 0.84, 0.0, 0.35)
-        roundedRect("fill", anim.x, anim.y, anim.w, anim.h, cr)
+        roundedRect("fill", ax, ay, aw, ah, cr)
         love.graphics.setColor(1.0, 0.9, 0.2, alpha)
         love.graphics.setLineWidth(4 * scale)
-        roundedRect("line", anim.x, anim.y, anim.w, anim.h, cr)
+        roundedRect("line", ax, ay, aw, ah, cr)
         return
     end
 
@@ -9328,6 +9335,9 @@ function renderer.drawTargetingCursor(game)
     if game.state ~= Game.STATE_TARGETING_BOMB and
        game.state ~= Game.STATE_TARGETING_SWAP_1 and
        game.state ~= Game.STATE_TARGETING_SWAP_2 then
+        if renderer._cursor_anim then
+            renderer._cursor_anim.active = false
+        end
         return
     end
 
@@ -9354,6 +9364,7 @@ function renderer.drawTargetingCursor(game)
     -- Draw cursor
     local tx = bx + cg + (game.cursorX - 1) * (cs + cg)
     local ty = by + cg + (game.cursorY - 1) * (cs + cg)
+    local ax, ay, aw, ah = stepTargetBox("_cursor_anim", tx, ty, cs, cs)
 
     -- Blink effect
     local time = love.timer.getTime()
@@ -9366,7 +9377,7 @@ function renderer.drawTargetingCursor(game)
     end
 
     love.graphics.setLineWidth(6 * _G.scale)
-    roundedRect("line", tx, ty, cs, cs, cr)
+    roundedRect("line", ax, ay, aw, ah, cr)
 end
 
 -- ============================================================================
