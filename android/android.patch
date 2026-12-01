@@ -43,7 +43,7 @@ index 6db39bf..c7003b5 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -2605,6 +2611,9 @@ function love.draw()
+@@ -2607,6 +2613,9 @@ function love.draw()
  end
  
  function love.mousereleased(x, y, button, istouch, presses)
@@ -53,7 +53,7 @@ index 6db39bf..c7003b5 100644
      if button == 1 and not istouch and not (_G.is_console_active and _G.is_console_active()) then
          -- Customization tab click
          if _G.appState == "THEME_SELECT" then
-@@ -2910,6 +2919,18 @@ function love.wheelmoved(x, y)
+@@ -2912,6 +2921,18 @@ function love.wheelmoved(x, y)
      end
  end
  

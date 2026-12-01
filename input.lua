@@ -575,8 +575,29 @@ function love.touchreleased(id, x, y, dx, dy, pressure)
     end
 end
 
+function input.clearQueue()
+    event_queue = {}
+end
+
 function input.resetTouch()
     active_touch_id = nil
+end
+
+function input.resetAll()
+    event_queue = {}
+    holding.dir = nil
+    holding.started = false
+    holding.start_time = 0
+    holding.last_fire = 0
+    active_touch_id = nil
+    for k in pairs(input.state) do
+        input.state[k] = false
+    end
+    for _, st in pairs(stick_states) do
+        st.x = 0
+        st.y = 0
+        st.dir = nil
+    end
 end
 
 function love.touchcancelled(id, x, y, dx, dy, pressure)

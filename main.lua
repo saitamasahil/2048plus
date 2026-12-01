@@ -715,7 +715,9 @@ function love.update(dt)
             dino_game.update(dt)
         end
         renderer.updateTransition(dt)
-        input.update(dt)
+        if input.clearQueue then
+            input.clearQueue()
+        end
         return
     end
 
@@ -2957,18 +2959,25 @@ function love.quit()
     os.exit()
 end
 
+local function handleFocusLost()
+    if input and input.resetAll then
+        pcall(input.resetAll)
+    end
+    if sound and sound.onPause then
+        pcall(sound.onPause)
+    end
+    if game then
+        if game.flushSaveState then
+            pcall(function() game:flushSaveState() end)
+        elseif game.saveGameState then
+            pcall(function() game:saveGameState(true) end)
+        end
+    end
+end
+
 function love.focus(f)
     if not f then
-        if sound and sound.onPause then
-            pcall(sound.onPause)
-        end
-        if game then
-            if game.flushSaveState then
-                pcall(function() game:flushSaveState() end)
-            elseif game.saveGameState then
-                pcall(function() game:saveGameState(true) end)
-            end
-        end
+        handleFocusLost()
     else
         if sound and sound.onResume then
             pcall(sound.onResume)
@@ -2978,16 +2987,7 @@ end
 
 function love.visible(v)
     if not v then
-        if sound and sound.onPause then
-            pcall(sound.onPause)
-        end
-        if game then
-            if game.flushSaveState then
-                pcall(function() game:flushSaveState() end)
-            elseif game.saveGameState then
-                pcall(function() game:saveGameState(true) end)
-            end
-        end
+        handleFocusLost()
     else
         if sound and sound.onResume then
             pcall(sound.onResume)
