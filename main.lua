@@ -936,6 +936,9 @@ function love.update(dt)
                                 end
                             end
                         end
+                        if _G.customization_tab == 4 and renderer.applyStudioPreview then
+                            renderer.applyStudioPreview(false)
+                        end
                         _G.appState = "THEME_SELECT"
                     elseif sel == "Achievements" or sel == "Achievements & Stats" then
                         _G.appState = "ACHIEVEMENTS"
@@ -1033,6 +1036,9 @@ function love.update(dt)
                 queueTransitionAction(event, 0.08, function()
                     _G.appState = _G.store_prev_state or "MENU"
                     _G.store_prev_state = nil
+                    if _G.appState == "THEME_SELECT" and (_G.customization_tab or 1) == 4 and renderer.applyStudioPreview then
+                        renderer.applyStudioPreview(true)
+                    end
                 end)
             elseif event == input.events.CONFIRM then
                 sound.playMenuSelect()
@@ -1598,34 +1604,16 @@ function love.update(dt)
                 local next_tab = (tab > 1) and (tab - 1) or 4
                 if next_tab ~= tab then
                     sound.playMenuMove()
-                    if tab == 1 then
-                        _G.theme = _G.themeSelectInitialTheme or "light"
-                        if renderer.applyTheme then renderer.applyTheme(true) end
-                    end
-                    if next_tab == 1 and renderer.syncCustomThemeIndex then
-                        renderer.syncCustomThemeIndex()
-                    end
-                    if _G.screen_transitions and renderer.startCustomizationTabTransition then
-                        renderer.startCustomizationTabTransition(tab, next_tab, -1)
-                    else
-                        _G.customization_tab = next_tab
+                    if renderer.switchCustomizationTab then
+                        renderer.switchCustomizationTab(tab, next_tab, -1)
                     end
                 end
             elseif event == input.events.R1 then
                 local next_tab = (tab < 4) and (tab + 1) or 1
                 if next_tab ~= tab then
                     sound.playMenuMove()
-                    if tab == 1 then
-                        _G.theme = _G.themeSelectInitialTheme or "light"
-                        if renderer.applyTheme then renderer.applyTheme(true) end
-                    end
-                    if next_tab == 1 and renderer.syncCustomThemeIndex then
-                        renderer.syncCustomThemeIndex()
-                    end
-                    if _G.screen_transitions and renderer.startCustomizationTabTransition then
-                        renderer.startCustomizationTabTransition(tab, next_tab, 1)
-                    else
-                        _G.customization_tab = next_tab
+                    if renderer.switchCustomizationTab then
+                        renderer.switchCustomizationTab(tab, next_tab, 1)
                     end
                 end
             elseif event == input.events.BACK then
@@ -1639,6 +1627,10 @@ function love.update(dt)
                 local function openStoreForTarget(target_id)
                     sound.playMenuSelect()
                     queueTransitionAction(event, 0.08, function()
+                        if _G.themeSelectInitialTheme and _G.theme ~= _G.themeSelectInitialTheme then
+                            _G.theme = _G.themeSelectInitialTheme
+                            if renderer.applyTheme then renderer.applyTheme(false) end
+                        end
                         _G.store_prev_state = "THEME_SELECT"
                         _G.appState = "STORE"
                         _G.store_sort_mode = 0
@@ -2623,18 +2615,9 @@ function love.mousereleased(x, y, button, istouch, presses)
                         if idx ~= cur_tab then
                             local sound = require("sound")
                             if sound and sound.playMenuMove then sound.playMenuMove() end
-                            if cur_tab == 1 then
-                                _G.theme = _G.themeSelectInitialTheme or "light"
-                                if renderer.applyTheme then renderer.applyTheme(true) end
-                            end
-                            if idx == 1 and renderer.syncCustomThemeIndex then
-                                renderer.syncCustomThemeIndex()
-                            end
                             local dir = (idx > cur_tab) and 1 or -1
-                            if _G.screen_transitions and renderer.startCustomizationTabTransition then
-                                renderer.startCustomizationTabTransition(cur_tab, idx, dir)
-                            else
-                                _G.customization_tab = idx
+                            if renderer.switchCustomizationTab then
+                                renderer.switchCustomizationTab(cur_tab, idx, dir)
                             end
                         end
                         return

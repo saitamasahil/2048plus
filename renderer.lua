@@ -2172,6 +2172,7 @@ function renderer.adjustStudioParameter(delta)
 
     if cur == 1 then
         _G.studio_slot = ((slot - 1 + delta) % 3) + 1
+        renderer.applyStudioPreview(true)
     elseif cur == 2 then
         s_data.base_tone = ((s_data.base_tone - 1 + delta) % 3) + 1
     elseif cur == 3 then
@@ -2201,7 +2202,7 @@ function renderer.adjustStudioParameter(delta)
 
     if cur >= 2 then
         themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
-        if _G.theme == "custom_" .. slot then renderer.applyTheme(false) end
+        renderer.applyStudioPreview(false)
     end
 
     local save_mod = require("save")
@@ -2229,7 +2230,7 @@ function renderer.randomizeStudioSlot()
     s_data.ui_accent = love.math.random(1, 3)
 
     themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
-    if _G.theme == "custom_" .. slot then renderer.applyTheme(false) end
+    renderer.applyStudioPreview(true)
 
     local save_mod = require("save")
     if save_mod.saveCustomThemes then
@@ -2298,6 +2299,48 @@ function renderer.saveAndEquipCustomTheme(slot)
     _G.themeSelectInitialTheme = _G.theme
     save_mod.saveTheme(_G.theme)
     renderer.applyTheme(true)
+end
+
+function renderer.isThemeStudioUnlocked()
+    return (_G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)) or false
+end
+
+-- Apply live preview of the selected studio slot without persisting or equipping it
+function renderer.applyStudioPreview(show_morph)
+    if not renderer.isThemeStudioUnlocked() then return false end
+    if not renderer._studio.slots then renderer.initCustomThemes() end
+    local slot = _G.studio_slot or 1
+    _G.theme = "custom_" .. slot
+    if renderer.applyTheme then
+        renderer.applyTheme(show_morph == true)
+    end
+    return true
+end
+
+function renderer.switchCustomizationTab(from_tab, to_tab, dir)
+    if not to_tab or to_tab == from_tab then return end
+    local prev_tab = from_tab or 1
+    local restored = false
+    if prev_tab == 1 or prev_tab == 4 then
+        _G.theme = _G.themeSelectInitialTheme or "light"
+        restored = true
+    end
+    if to_tab == 4 and renderer.applyStudioPreview then
+        if not renderer.applyStudioPreview(true) and restored and renderer.applyTheme then
+            renderer.applyTheme(true)
+        end
+    elseif restored and renderer.applyTheme then
+        renderer.applyTheme(true)
+    end
+    if to_tab == 1 and renderer.syncCustomThemeIndex then
+        renderer.syncCustomThemeIndex()
+    end
+    local slide_dir = dir or ((to_tab > prev_tab) and 1 or -1)
+    if _G.screen_transitions and renderer.startCustomizationTabTransition then
+        renderer.startCustomizationTabTransition(prev_tab, to_tab, slide_dir)
+    else
+        _G.customization_tab = to_tab
+    end
 end
 
 
@@ -12308,7 +12351,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             end
 
             drawStudioBoard(slot, 0, 1.0)
-            local is_slot_equipped = (_G.theme == "custom_" .. slot)
+            local equipped_theme = _G.themeSelectInitialTheme or _G.theme
+            local is_slot_equipped = (equipped_theme == "custom_" .. slot)
             local badge_py = board_py + actual_board_sz + math.floor(14 * scale)
             local badge_center_x = board_px + math.floor(actual_board_sz / 2)
             drawStatusBadge(is_slot_equipped, true, 0, 1.0, "ACTIVE", "PRESS A TO EQUIP", badge_py, badge_center_x)
@@ -12654,12 +12698,13 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
             or (pet.type == "dog" and _G.active_companion == "dog" and (_G.active_dog_breed or "roxy") == pet.breed_id))
         action_a_label = is_equipped and "Unequip" or (is_owned and "Equip" or "Store")
     elseif tab == 4 then
-        local is_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)
+        local is_unlocked = renderer.isThemeStudioUnlocked()
         if not is_unlocked then
             action_a_label = "Store"
         else
             local cur_slot = _G.studio_slot or 1
-            local is_equipped = (_G.theme == "custom_" .. cur_slot)
+            local equipped_theme = _G.themeSelectInitialTheme or _G.theme
+            local is_equipped = (equipped_theme == "custom_" .. cur_slot)
             action_a_label = is_equipped and "Active" or "Equip"
         end
     end
