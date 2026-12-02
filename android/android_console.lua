@@ -3185,29 +3185,29 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
         local bh = geo.swipe_box.h
         local br = geo.swipe_box.r or 18
 
-        -- Adapt styling to chassis luminance
-        local lum = cr * 0.299 + cg * 0.587 + cb * 0.114
-        local is_dark = (lum < 0.45)
-        local border_r = is_dark and 1.0 or bzr
-        local border_g = is_dark and 1.0 or bzg
-        local border_b = is_dark and 1.0 or bzb
-        local border_a = (is_dark and 0.22 or 0.35) * box_alpha
+        -- Adapt styling smoothly to chassis luminance using the speaker dark factor
+        local light_factor = 1.0 - dark_factor
+        local border_r = bzr * light_factor + 1.0 * dark_factor
+        local border_g = bzg * light_factor + 1.0 * dark_factor
+        local border_b = bzb * light_factor + 1.0 * dark_factor
+        local border_a = (0.35 * light_factor + 0.22 * dark_factor) * box_alpha
 
-        local hint_r = is_dark and 0.88 or bzr
-        local hint_g = is_dark and 0.88 or bzg
-        local hint_b = is_dark and 0.92 or bzb
+        local hint_r = bzr * light_factor + 0.88 * dark_factor
+        local hint_g = bzg * light_factor + 0.88 * dark_factor
+        local hint_b = bzb * light_factor + 0.92 * dark_factor
 
         -- Recessed trackpad fill
-        if is_dark then
-            love.graphics.setColor(0, 0, 0, 0.35 * box_alpha)
-        else
-            love.graphics.setColor(cr * 0.86, cg * 0.86, cb * 0.86, 0.60 * box_alpha)
-        end
+        love.graphics.setColor(
+            (cr * 0.86) * light_factor,
+            (cg * 0.86) * light_factor,
+            (cb * 0.86) * light_factor,
+            (0.60 * light_factor + 0.35 * dark_factor) * box_alpha
+        )
         love.graphics.rectangle("fill", bx, by, bw, bh, br, br)
 
 
         -- Micropattern stipple texture
-        local dot_alpha = (is_dark and 0.07 or 0.11) * box_alpha
+        local dot_alpha = (0.11 * light_factor + 0.07 * dark_factor) * box_alpha
         love.graphics.setColor(hint_r, hint_g, hint_b, dot_alpha)
         for px = bx + 24, bx + bw - 24, 22 do
             for py = by + 24, by + bh - 24, 22 do
@@ -3223,7 +3223,7 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
         -- Corner accent tick marks
         local m_sz = 10
         local m_ins = 12
-        love.graphics.setColor(border_r, border_g, border_b, (is_dark and 0.28 or 0.30) * box_alpha)
+        love.graphics.setColor(border_r, border_g, border_b, (0.30 * light_factor + 0.28 * dark_factor) * box_alpha)
         love.graphics.setLineWidth(1.4)
         love.graphics.line(bx + m_ins, by + m_ins + m_sz, bx + m_ins, by + m_ins, bx + m_ins + m_sz, by + m_ins)
         love.graphics.line(bx + bw - m_ins - m_sz, by + m_ins, bx + bw - m_ins, by + m_ins, bx + bw - m_ins, by + m_ins + m_sz)
@@ -3236,7 +3236,7 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
             local cx = bx + bw / 2
             local cy = by + bh / 2
 
-            local glyph_alpha = (is_dark and 0.78 or 0.72) * t_alpha
+            local glyph_alpha = (0.72 * light_factor + 0.78 * dark_factor) * t_alpha
             love.graphics.setColor(hint_r, hint_g, hint_b, glyph_alpha)
 
             -- Center touch ring
@@ -3262,7 +3262,7 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
             if f then
                 love.graphics.setFont(f)
                 local tw = f:getWidth(str)
-                love.graphics.setColor(hint_r, hint_g, hint_b, (is_dark and 0.85 or 0.78) * t_alpha)
+                love.graphics.setColor(hint_r, hint_g, hint_b, (0.78 * light_factor + 0.85 * dark_factor) * t_alpha)
                 love.graphics.print(str, math.floor(cx - tw / 2), math.floor(cy + 16))
             end
         end
