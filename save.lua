@@ -228,6 +228,20 @@ end
 
 -- Save protection and integrity
 local SAVE_SECRET = "2048plus_k9$w8#m2!v7x4_sec"
+local SAVE_KEY_LEN = #SAVE_SECRET
+local SAVE_KEY_BYTES = { SAVE_SECRET:byte(1, SAVE_KEY_LEN) }
+
+local HEX_BYTE = {}
+local HEX_PAIR = {}
+for i = 0, 255 do
+    local hx = string.format("%02x", i)
+    HEX_BYTE[i] = hx
+    HEX_PAIR[hx] = string.char(i)
+    local hxu = hx:upper()
+    if hxu ~= hx then
+        HEX_PAIR[hxu] = string.char(i)
+    end
+end
 
 local bit_mod = nil
 pcall(function() bit_mod = require("bit") end)
@@ -253,12 +267,11 @@ local function computeHash(data, salt)
     local h1 = 0x811c9dc5
     local h2 = 0x537f3a8b
     if bit_mod and bit_mod.bxor and bit_mod.tobit and bit_mod.tohex then
+        local bxor, tobit = bit_mod.bxor, bit_mod.tobit
         for i = 1, len do
             local b = s:byte(i)
-            h1 = bit_mod.bxor(h1, b)
-            h1 = bit_mod.tobit(h1 * 0x01000193)
-            h2 = bit_mod.bxor(h2, b * 31)
-            h2 = bit_mod.tobit(h2 * 33 + b)
+            h1 = tobit(bxor(h1, b) * 0x01000193)
+            h2 = tobit(bxor(h2, b * 31) * 33 + b)
         end
         return bit_mod.tohex(h1) .. bit_mod.tohex(h2)
     else
@@ -271,53 +284,39 @@ local function computeHash(data, salt)
     end
 end
 
-local function cipher(data, key)
-    local key_len = #key
-    local out = {}
-    for i = 1, #data do
-        local b = data:byte(i)
-        local kb = key:byte(((i - 1) % key_len) + 1)
-        local shift = (i * 7) % 256
-        local enc = bit_bxor(b, bit_bxor(kb, shift))
-        out[i] = string.char(enc)
-    end
-    return table.concat(out)
-end
-
-local function toHex(str)
-    return (str:gsub(".", function(c)
-        return string.format("%02x", string.byte(c))
-    end))
-end
-
-local function fromHex(hex)
-    if #hex % 2 ~= 0 then return nil end
-    local ok, res = pcall(function()
-        return (hex:gsub("..", function(cc)
-            local n = tonumber(cc, 16)
-            if not n then error("invalid hex") end
-            return string.char(n)
-        end))
-    end)
-    return ok and res or nil
-end
-
 local function packProtected(plain)
     local hash = computeHash(plain, SAVE_SECRET)
-    local enc = cipher(plain, SAVE_SECRET)
-    return "SEC1:" .. hash .. ":" .. toHex(enc)
+    local n = #plain
+    local out = {}
+    local bxor = (bit_mod and bit_mod.bxor) or bit_bxor
+    for i = 1, n do
+        local b = plain:byte(i)
+        local kb = SAVE_KEY_BYTES[((i - 1) % SAVE_KEY_LEN) + 1]
+        local shift = (i * 7) % 256
+        out[i] = HEX_BYTE[bxor(b, bxor(kb, shift))]
+    end
+    return "SEC1:" .. hash .. ":" .. table.concat(out)
 end
 
 local function unpackProtected(content)
     if not content or content == "" then return nil, false end
     if content:sub(1, 5) == "SEC1:" then
         local hash_stored, hex_payload = content:match("^SEC1:([0-9a-fA-F]+):([0-9a-fA-F]+)$")
-        if not hash_stored or not hex_payload then
+        if not hash_stored or not hex_payload or (#hex_payload % 2 ~= 0) then
             return nil, false
         end
-        local enc = fromHex(hex_payload)
-        if not enc then return nil, false end
-        local plain = cipher(enc, SAVE_SECRET)
+        local plain_parts = {}
+        local bxor = (bit_mod and bit_mod.bxor) or bit_bxor
+        local plen = #hex_payload / 2
+        for i = 1, plen do
+            local pos = i * 2 - 1
+            local ch = HEX_PAIR[hex_payload:sub(pos, pos + 1)]
+            if not ch then return nil, false end
+            local kb = SAVE_KEY_BYTES[((i - 1) % SAVE_KEY_LEN) + 1]
+            local shift = (i * 7) % 256
+            plain_parts[i] = string.char(bxor(ch:byte(1), bxor(kb, shift)))
+        end
+        local plain = table.concat(plain_parts)
         local expected = computeHash(plain, SAVE_SECRET)
         if hash_stored ~= expected then
             return nil, false

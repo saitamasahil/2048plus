@@ -23,7 +23,7 @@ index 8b3ce51..94814dd 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/globals.lua b/globals.lua
-index bde4524..6e9d5e4 100644
+index 4d935af..7392eee 100644
 --- a/globals.lua
 +++ b/globals.lua
 @@ -79,6 +79,8 @@ _G.time_attack_time = 60
@@ -36,7 +36,7 @@ index bde4524..6e9d5e4 100644
  -- Achievements and Unlockables
  _G.achievements = {
 diff --git a/input.lua b/input.lua
-index 1a0e585..4df4578 100644
+index 4c5d5af..db3eb2e 100644
 --- a/input.lua
 +++ b/input.lua
 @@ -164,6 +164,19 @@ local function is_directional(event)
@@ -74,7 +74,7 @@ index 1a0e585..4df4578 100644
      if event then
          input.state[event] = true
 diff --git a/main.lua b/main.lua
-index 6db39bf..d20c0c5 100644
+index 40c9725..0bd67b3 100644
 --- a/main.lua
 +++ b/main.lua
 @@ -132,6 +132,9 @@ local function queueTransitionAction(key, delay, action, direction)
@@ -98,7 +98,7 @@ index 6db39bf..d20c0c5 100644
      end
  
      sound.init()
-@@ -519,6 +522,7 @@ function love.load(args)
+@@ -521,6 +524,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -106,7 +106,7 @@ index 6db39bf..d20c0c5 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -1986,7 +1990,19 @@ function love.update(dt)
+@@ -1988,7 +1992,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -128,10 +128,10 @@ index 6db39bf..d20c0c5 100644
                          sound.playMenuBack()
                          queueTransitionAction(event, 0.08, function()
 diff --git a/renderer.lua b/renderer.lua
-index d2a9fdc..56d8a75 100644
+index 7ec2138..7ab0963 100644
 --- a/renderer.lua
 +++ b/renderer.lua
-@@ -417,7 +417,7 @@ end
+@@ -454,7 +454,7 @@ end
  
  function renderer.captureOldAchievementsSlide(tab)
      local w, h = love.graphics.getDimensions()
@@ -140,7 +140,7 @@ index d2a9fdc..56d8a75 100644
          achievements_old_canvas = love.graphics.newCanvas(w, h)
      end
      love.graphics.setCanvas({achievements_old_canvas, stencil = true})
-@@ -6802,11 +6802,45 @@ end
+@@ -7060,11 +7060,45 @@ end
  -- ============================================================================
  -- Get proper text for button prompts based on OS
  -- ============================================================================
@@ -187,7 +187,7 @@ index d2a9fdc..56d8a75 100644
      return text
  end
  
-@@ -9856,7 +9890,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -10209,7 +10243,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Capture the new page to tutorial_new_canvas ONCE at the start of transition
          if not _G.tutorial_slide_ready then
@@ -196,7 +196,7 @@ index d2a9fdc..56d8a75 100644
                  tutorial_new_canvas = love.graphics.newCanvas(w, h)
                  tutorial_new_canvas:setFilter("linear", "linear")
              end
-@@ -9998,7 +10032,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -10351,7 +10385,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Badge
          right_x = right_x - label_gap
@@ -205,7 +205,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -10068,6 +10102,8 @@ function renderer.getSettingsOptions()
+@@ -10421,6 +10455,8 @@ function renderer.getSettingsOptions()
      local undo_lbl = "Undo Limit (Classic/Huge): " .. undo_val
      local ta_lbl = "Time Attack Max Limit: " .. _G.time_attack_time .. "s"
      local crt_lbl = "CRT Shader: " .. (_G.crt_filter and "On" or "Off")
@@ -214,7 +214,7 @@ index d2a9fdc..56d8a75 100644
  
      return {
          "Audio & Haptics",
-@@ -10077,6 +10113,7 @@ function renderer.getSettingsOptions()
+@@ -10430,6 +10466,7 @@ function renderer.getSettingsOptions()
          undo_lbl,
          ta_lbl,
          crt_lbl,
@@ -222,7 +222,7 @@ index d2a9fdc..56d8a75 100644
          "Back"
      }
  end
-@@ -10111,6 +10148,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
+@@ -10464,6 +10501,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
          "Undo Limit (Classic/Huge): Unlimited",
          "Time Attack Max Limit: 90s",
          "CRT Shader: Off",
@@ -230,7 +230,7 @@ index d2a9fdc..56d8a75 100644
          "Back"
      }
      local max_ow = 0
-@@ -10207,7 +10245,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
+@@ -10560,7 +10598,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -239,7 +239,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
  
-@@ -10517,7 +10555,7 @@ function renderer.drawMainMenu(selection, skip_transition)
+@@ -10894,7 +10932,7 @@ function renderer.drawMainMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -248,7 +248,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -10986,7 +11024,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -11363,7 +11401,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x0, lbl_y)
          right_x0 = right_x0 - label_gap
@@ -257,7 +257,7 @@ index d2a9fdc..56d8a75 100644
          right_x0 = right_x0 - key_w
          drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
          right_x0 = right_x0 - item_gap
-@@ -11262,7 +11300,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -11639,7 +11677,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x1, lbl_y)
          right_x1 = right_x1 - label_gap
@@ -266,7 +266,7 @@ index d2a9fdc..56d8a75 100644
          right_x1 = right_x1 - key_w
          drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
          right_x1 = right_x1 - item_gap
-@@ -11412,7 +11450,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -11789,7 +11827,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -275,7 +275,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -12789,8 +12827,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
+@@ -13166,8 +13204,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, lbl_y)
  
@@ -286,7 +286,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -13941,7 +13980,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
+@@ -14326,7 +14365,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
  
          -- Badge
          right_x = right_x - label_gap
@@ -295,7 +295,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -14181,7 +14220,7 @@ function renderer.drawAbout(skip_transition)
+@@ -14566,7 +14605,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -304,7 +304,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -15280,7 +15319,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -15665,7 +15704,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -313,7 +313,7 @@ index d2a9fdc..56d8a75 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -16109,7 +16148,7 @@ function renderer.drawJukebox(selection, skip_transition)
+@@ -16494,7 +16533,7 @@ function renderer.drawJukebox(selection, skip_transition)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, getFooterLabelY(badge_y, badge_h, font_help_label))
          right_x = right_x - label_gap
@@ -323,7 +323,7 @@ index d2a9fdc..56d8a75 100644
          if action.key == "Y" then
              renderer.theme_button_x = right_x + key_w / 2
 diff --git a/save.lua b/save.lua
-index c5d7349..de08c0c 100644
+index b53adc8..b87e02b 100644
 --- a/save.lua
 +++ b/save.lua
 @@ -125,6 +125,10 @@ local function getFilePath(filename)
@@ -337,7 +337,7 @@ index c5d7349..de08c0c 100644
  function save.init(dir)
      high_score_cache = {}
      local is_android = love and love.system and love.system.getOS and love.system.getOS() == "Android"
-@@ -1009,4 +1013,28 @@ function save.loadFullscreenTutorialSeen()
+@@ -1008,4 +1012,28 @@ function save.loadFullscreenTutorialSeen()
      return false
  end
  

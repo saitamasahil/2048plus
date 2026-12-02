@@ -299,6 +299,7 @@ function Game:saveGameState(force)
         return
     end
     self.savePending = false
+    self.lastFlushTime = love.timer and love.timer.getTime and love.timer.getTime() or 0
 
     if _G.stats then
         local maxVal = 0
@@ -798,7 +799,8 @@ function Game:move(direction)
 
             self.timeAttackBonus = 0
         end
-        local undoTransitions = {}
+        local tr_parts = {}
+        local tr_len = 0
         for x = 1, self.size do
             for y = 1, self.size do
                 local c_tile = self.grid.cells[x][y]
@@ -809,15 +811,18 @@ function Game:move(direction)
                         local p1 = t1.previousPosition or (t1.x and t1.y and {x = t1.x, y = t1.y})
                         local p2 = t2.previousPosition or (t2.x and t2.y and {x = t2.x, y = t2.y})
                         if p1 then
-                            table.insert(undoTransitions, {px = p1.x, py = p1.y, sx = x, sy = y})
+                            tr_len = tr_len + 1
+                            tr_parts[tr_len] = p1.x .. "," .. p1.y .. "," .. x .. "," .. y
                         end
                         if p2 then
-                            table.insert(undoTransitions, {px = p2.x, py = p2.y, sx = x, sy = y})
+                            tr_len = tr_len + 1
+                            tr_parts[tr_len] = p2.x .. "," .. p2.y .. "," .. x .. "," .. y
                         end
                     elseif not c_tile.isNew then
                         local p = c_tile.previousPosition or (c_tile.x and c_tile.y and {x = c_tile.x, y = c_tile.y})
                         if p and (p.x ~= x or p.y ~= y) then
-                            table.insert(undoTransitions, {px = p.x, py = p.y, sx = x, sy = y})
+                            tr_len = tr_len + 1
+                            tr_parts[tr_len] = p.x .. "," .. p.y .. "," .. x .. "," .. y
                         end
                     end
                 end
@@ -825,12 +830,12 @@ function Game:move(direction)
         end
 
         local pending = {
-            gridState = pendingUndoState,
+            gridState = self.grid:compactState(pendingUndoState),
             score = pendingUndoScore,
             rng = pendingUndoRNG,
             won = pendingUndoWon,
             gameState = pendingUndoGameState,
-            undoTransitions = undoTransitions
+            undoTransitions = tr_len > 0 and table.concat(tr_parts, ",") or nil
         }
         if _G.undo_mode == "unlimited" or self.mode == "plus" then
             table.insert(self.undoHistory, pending)
@@ -890,6 +895,7 @@ function Game:move(direction)
             sound.playGameOver()
             self:flushSaveState()
         else
+            self.lastMoveTime = love.timer and love.timer.getTime and love.timer.getTime() or 0
             self.savePending = true
         end
     else
@@ -1060,7 +1066,14 @@ function Game:undo()
     end)
 
     -- Apply reverse animation transitions
-    if state.undoTransitions and #state.undoTransitions > 0 then
+    if type(state.undoTransitions) == "string" and state.undoTransitions ~= "" then
+        for px, py, sx, sy in state.undoTransitions:gmatch("(%d+),(%d+),(%d+),(%d+)") do
+            local r_t = self.grid:cellContent(tonumber(px), tonumber(py))
+            if r_t then
+                r_t.undoSourcePosition = {x = tonumber(sx), y = tonumber(sy)}
+            end
+        end
+    elseif state.undoTransitions and #state.undoTransitions > 0 then
         for _, trans in ipairs(state.undoTransitions) do
             local r_t = self.grid:cellContent(trans.px, trans.py)
             if r_t then
@@ -1109,14 +1122,14 @@ function Game:undo()
     -- Trigger animation timer
     self.animationTimer = self.animationDuration
 
-    self:saveGameState()
+    self:flushSaveState()
 end
 
 function Game:continueGame()
     -- Endless mode continuation
     if self.state == Game.STATE_WON then
         self.state = Game.STATE_ENDLESS
-        self:saveGameState()
+        self:flushSaveState()
     end
 end
 
@@ -1199,7 +1212,7 @@ function Game:restart()
         end
         save.saveStats(_G.stats)
     end
-    self:saveGameState()
+    self:flushSaveState()
 end
 
 function Game:togglePause()
@@ -1260,7 +1273,7 @@ function Game:confirmTarget()
         if self.grid.cells[cx][cy] then
             -- Delete the tile
             local pending = {
-                gridState = self.grid:saveState(),
+                gridState = self.grid:saveUndoState(),
                 score = self.score,
                 rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
                 won = self.won,
@@ -1310,7 +1323,7 @@ function Game:confirmTarget()
             end
 
             self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
-            self:saveGameState()
+            self:flushSaveState()
         end
     elseif self.state == Game.STATE_TARGETING_SWAP_1 then
         if self.grid.cells[cx][cy] then
@@ -1320,15 +1333,14 @@ function Game:confirmTarget()
     elseif self.state == Game.STATE_TARGETING_SWAP_2 then
         if (self.swapTarget.x ~= cx or self.swapTarget.y ~= cy) then
             local pending = {
-                gridState = self.grid:saveState(),
+                gridState = self.grid:saveUndoState(),
                 score = self.score,
                 rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
                 won = self.won,
                 gameState = self.state,
-                undoTransitions = {
-                    {px = self.swapTarget.x, py = self.swapTarget.y, sx = cx, sy = cy},
-                    {px = cx, py = cy, sx = self.swapTarget.x, sy = self.swapTarget.y}
-                }
+                undoTransitions = string.format("%d,%d,%d,%d,%d,%d,%d,%d",
+                    self.swapTarget.x, self.swapTarget.y, cx, cy,
+                    cx, cy, self.swapTarget.x, self.swapTarget.y)
             }
             if _G.undo_mode == "unlimited" or self.mode == "plus" then
                 table.insert(self.undoHistory, pending)
@@ -1412,9 +1424,16 @@ function Game:update(dt)
         self.animationTimer = self.animationTimer - dt
         if self.animationTimer <= 0 then
             self.animationTimer = 0
-            if self.savePending then
-                self:flushSaveState()
-            end
+        end
+    end
+
+    -- Coalesce rapid move saves until brief idle pause or periodic interval
+    if self.savePending and self.animationTimer <= 0 then
+        local now = love.timer and love.timer.getTime and love.timer.getTime() or 0
+        local idle_ready = (not self.lastMoveTime) or (now - self.lastMoveTime >= 0.45)
+        local max_age = (not self.lastFlushTime) or (now - self.lastFlushTime >= 3.0)
+        if idle_ready or max_age then
+            self:flushSaveState()
         end
     end
 
@@ -1598,7 +1617,7 @@ function Game:confirmShieldTarget()
 
     -- Save undo snapshot
     local pending = {
-        gridState = self.grid:saveState(),
+        gridState = self.grid:saveUndoState(),
         score = self.score,
         rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
         won = self.won,

@@ -393,8 +393,10 @@ function love.load(args)
         _G.stats.played_dog_breeds = _G.stats.played_dog_breeds or {}
 
         if _G.active_companion == "dog" and breed_id then
-            _G.stats.played_dog_breeds[breed_id] = true
-            save.saveStats(_G.stats)
+            if not _G.stats.played_dog_breeds[breed_id] then
+                _G.stats.played_dog_breeds[breed_id] = true
+                save.saveStats(_G.stats)
+            end
         end
 
         if _G.achievements and not _G.achievements["ach_best_friend"] then
@@ -2172,7 +2174,7 @@ function love.update(dt)
                         if game.mode == "huge" then arcade_idx = 2
                         elseif game.mode == "nomercy" then arcade_idx = 3
                         elseif game.mode == "goose" then arcade_idx = 4 end
-                        game:saveGameState()
+                        game:flushSaveState()
                     end
                     if is_arcade then
                         _G.appState = "ARCADE_MENU"
@@ -2221,7 +2223,7 @@ function love.update(dt)
                         if game.mode == "huge" then arcade_idx = 2
                         elseif game.mode == "nomercy" then arcade_idx = 3
                         elseif game.mode == "goose" then arcade_idx = 4 end
-                        game:saveGameState()
+                        game:flushSaveState()
                     end
                     if is_arcade then
                         _G.appState = "ARCADE_MENU"
@@ -2300,7 +2302,7 @@ function love.update(dt)
                         if game.mode == "huge" then arcade_idx = 2
                         elseif game.mode == "nomercy" then arcade_idx = 3
                         elseif game.mode == "goose" then arcade_idx = 4 end
-                        game:saveGameState()
+                        game:flushSaveState()
                     end
                     if is_arcade then
                         _G.appState = "ARCADE_MENU"

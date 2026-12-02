@@ -101,8 +101,45 @@ local badge_canvas = nil
 local badge_quad = nil
 local menu_logo_canvas = nil
 local menu_logo_quad = nil
-local selection_canvas = nil
-local selection_quad = nil
+
+renderer._cache = {
+    BADGE_MAX = 24,
+    badges = {},
+    badge_tick = 0,
+    PILL_MAX = 8,
+    pills = {},
+    pill_tick = 0,
+    BOARD_MAX = 2,
+    boards = {},
+    board_tick = 0,
+    pickLru = function(pool, max_slots)
+        if #pool < max_slots then
+            local slot = { last_used = 0, valid = false }
+            pool[#pool + 1] = slot
+            return slot
+        end
+        local oldest = pool[1]
+        for i = 2, #pool do
+            if pool[i].last_used < oldest.last_used then
+                oldest = pool[i]
+            end
+        end
+        return oldest
+    end,
+    prepareCanvas = function(slot, cw, ch)
+        if not slot.canvas or slot.canvas:getWidth() < cw or slot.canvas:getHeight() < ch then
+            local new_w = slot.canvas and math.max(slot.canvas:getWidth(), cw) or cw
+            local new_h = slot.canvas and math.max(slot.canvas:getHeight(), ch) or ch
+            slot.canvas = love.graphics.newCanvas(new_w, new_h)
+            slot.canvas:setFilter("linear", "linear")
+        end
+        if not slot.quad then
+            slot.quad = love.graphics.newQuad(0, 0, cw, ch, slot.canvas:getDimensions())
+        else
+            slot.quad:setViewport(0, 0, cw, ch, slot.canvas:getDimensions())
+        end
+    end,
+}
 
 -- Win animation state
 local win_timer = 0
@@ -2622,6 +2659,72 @@ renderer._bg = {
     pts_buffer = {},
     rng1 = love.math and love.math.newRandomGenerator and love.math.newRandomGenerator(1),
     rng2 = love.math and love.math.newRandomGenerator and love.math.newRandomGenerator(2),
+    aurora_segs = 40,
+    aurora_verts = nil,
+    aurora_mesh = nil,
+    dot_img = nil,
+    dot_batch = nil,
+    cherry_petal_img = nil,
+    cherry_petal_batch = nil,
+    ensureSprites = function(self)
+        if not self.dot_img and love.image and love.image.newImageData then
+            local sz = 32
+            local id = love.image.newImageData(sz, sz)
+            local half = (sz - 1) * 0.5
+            id:mapPixel(function(x, y)
+                local dx = (x - half) / half
+                local dy = (y - half) / half
+                local d2 = dx * dx + dy * dy
+                if d2 >= 1 then return 1, 1, 1, 0 end
+                local a = 1 - d2
+                return 1, 1, 1, a * a
+            end)
+            self.dot_img = love.graphics.newImage(id)
+            self.dot_img:setFilter("linear", "linear")
+            self.dot_batch = love.graphics.newSpriteBatch(self.dot_img, 160, "stream")
+        end
+
+        if not self.cherry_petal_img and love.graphics and love.graphics.newCanvas then
+            local cw, ch = 48, 32
+            local c = love.graphics.newCanvas(cw, ch)
+            c:setFilter("linear", "linear")
+            local prev_canvas = love.graphics.getCanvas()
+            local sx, sy, sw, sh = love.graphics.getScissor()
+            love.graphics.setScissor()
+            love.graphics.setCanvas(c)
+            love.graphics.clear(0, 0, 0, 0)
+            love.graphics.push("all")
+            love.graphics.origin()
+            love.graphics.setBlendMode("alpha", "alphamultiply")
+            local rx = 16
+            love.graphics.setColor(0.96, 0.52, 0.68, 0.75)
+            love.graphics.ellipse("fill", cw * 0.5, ch * 0.5, rx, rx * 0.55)
+            love.graphics.setColor(0.92, 0.35, 0.55, 0.45)
+            love.graphics.circle("fill", cw * 0.5 - rx * 0.3, ch * 0.5, rx * 0.35, 24)
+            love.graphics.pop()
+            if prev_canvas then
+                love.graphics.setCanvas({prev_canvas, stencil = true})
+            else
+                love.graphics.setCanvas()
+            end
+            if sx then
+                love.graphics.setScissor(sx, sy, sw, sh)
+            end
+            self.cherry_petal_img = c
+            self.cherry_petal_batch = love.graphics.newSpriteBatch(c, 36, "stream")
+        end
+    end,
+    ensureAuroraMesh = function(self)
+        if not self.aurora_mesh and love.graphics and love.graphics.newMesh then
+            local count = (self.aurora_segs + 1) * 2
+            local verts = {}
+            for i = 1, count do
+                verts[i] = {0, 0, 0, 0, 1, 1, 1, 0}
+            end
+            self.aurora_verts = verts
+            self.aurora_mesh = love.graphics.newMesh(count, "strip", "stream")
+        end
+    end,
     cosmic_dust_clouds = {
         {0.2, 0.25, 0.45, 0.15, 0.70, 260, 0.08},
         {0.7, 0.65, 0.85, 0.10, 0.40, 290, 0.06},
@@ -3057,6 +3160,7 @@ end
 
 function renderer.drawDynamicBackground(themeName)
     local w, h = love.graphics.getDimensions()
+    if w <= 0 or h <= 0 then return end
     local scale = _G.scale
 
     if type(themeName) == "string" and themeName:match("^custom_%d+$") then
@@ -3071,6 +3175,7 @@ function renderer.drawDynamicBackground(themeName)
 
     if themeName == "cosmic" then
         local t = love.timer.getTime()
+        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
         -- Layer 1: Soft deep-space nebula dust clouds
@@ -3078,28 +3183,36 @@ function renderer.drawDynamicBackground(themeName)
             local cx = w * cloud[1] + math.sin(t * 0.12 + idx * 1.8) * 75 * scale
             local cy = h * cloud[2] + math.cos(t * 0.10 + idx * 2.2) * 55 * scale
             love.graphics.setColor(cloud[3], cloud[4], cloud[5], cloud[7] * 0.6)
-            love.graphics.circle("fill", cx, cy, cloud[6] * 1.4 * scale)
+            love.graphics.circle("fill", cx, cy, cloud[6] * 1.4 * scale, 40)
             love.graphics.setColor(cloud[3] + 0.1, cloud[4] + 0.1, cloud[5] + 0.1, cloud[7])
-            love.graphics.circle("fill", cx, cy, cloud[6] * scale)
+            love.graphics.circle("fill", cx, cy, cloud[6] * scale, 40)
         end
 
-        -- Layer 2: Floating Cosmic Stars with gentle twinkle
+        -- Layer 2: Floating Cosmic Stars batched into a single draw call
         local star_pad = math.max(8 * scale, 8)
         local max_star_y = h - math.floor(70 * scale)
-        for i = 1, 45 do
-            local golden = 0.6180339887
-            local sx_pos = star_pad + (((i * golden * 1.2) % 1.0) * (w - star_pad * 2))
-            local sy_pos = star_pad + (((i * golden * 1.7) % 1.0) * (max_star_y - star_pad * 2))
-            local speed = 0.8 + (i % 6) * 0.3
-            local twinkle = math.sin(t * speed + i * 2.5) * 0.5 + 0.5
-            local size_base = 0.7 + (i % 3) * 0.4
-            
-            love.graphics.setColor(0.9, 0.85, 1.0, twinkle * 0.5)
-            love.graphics.circle("fill", sx_pos, sy_pos, size_base * scale)
-            if twinkle > 0.75 and i % 3 == 0 then
-                love.graphics.setColor(0.95, 0.8, 1.0, (twinkle - 0.75) * 0.4)
-                love.graphics.circle("fill", sx_pos, sy_pos, size_base * 3.2 * scale)
+        local dot_batch = renderer._bg.dot_batch
+        if dot_batch then
+            dot_batch:clear()
+            local inv_r = 1 / 14
+            for i = 1, 45 do
+                local golden = 0.6180339887
+                local sx_pos = star_pad + (((i * golden * 1.2) % 1.0) * (w - star_pad * 2))
+                local sy_pos = star_pad + (((i * golden * 1.7) % 1.0) * (max_star_y - star_pad * 2))
+                local speed = 0.8 + (i % 6) * 0.3
+                local twinkle = math.sin(t * speed + i * 2.5) * 0.5 + 0.5
+                local size_base = 0.7 + (i % 3) * 0.4
+                local sr = size_base * scale * inv_r
+
+                dot_batch:setColor(0.9, 0.85, 1.0, twinkle * 0.5)
+                dot_batch:add(sx_pos, sy_pos, 0, sr, sr, 16, 16)
+                if twinkle > 0.75 and i % 3 == 0 then
+                    dot_batch:setColor(0.95, 0.8, 1.0, (twinkle - 0.75) * 0.4)
+                    dot_batch:add(sx_pos, sy_pos, 0, sr * 3.2, sr * 3.2, 16, 16)
+                end
             end
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(dot_batch)
         end
 
         -- Layer 3: Cosmic shooting star streak
@@ -3114,7 +3227,7 @@ function renderer.drawDynamicBackground(themeName)
             local cx = sx_start + (sx_end - sx_start) * progress
             local cy = sy_start + (sy_end - sy_start) * progress
             love.graphics.setColor(1.0, 0.9, 0.6, 0.65 * (1.0 - progress))
-            love.graphics.circle("fill", cx, cy, 2.5 * scale)
+            love.graphics.circle("fill", cx, cy, 2.5 * scale, 16)
             love.graphics.setColor(0.95, 0.7, 0.3, 0.35 * (1.0 - progress))
             love.graphics.line(cx, cy, cx - (sx_end - sx_start) * 0.12, cy - (sy_end - sy_start) * 0.12)
         end
@@ -3123,97 +3236,117 @@ function renderer.drawDynamicBackground(themeName)
 
     elseif themeName == "cherry" or themeName == "cherry_blossom" then
         local t = love.timer.getTime()
+        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
         -- Layer 1: Soft radiant pink glow aura
         love.graphics.setColor(0.98, 0.75, 0.85, 0.18 + math.sin(t * 0.6) * 0.04)
-        love.graphics.circle("fill", w * 0.2, h * 0.25, 240 * scale)
+        love.graphics.circle("fill", w * 0.2, h * 0.25, 240 * scale, 48)
         love.graphics.setColor(0.95, 0.65, 0.80, 0.14 + math.cos(t * 0.5) * 0.03)
-        love.graphics.circle("fill", w * 0.8, h * 0.75, 280 * scale)
+        love.graphics.circle("fill", w * 0.8, h * 0.75, 280 * scale, 48)
 
-        -- Layer 2: Drifting Sakura Petals
-        local petal_count = 28
-        for i = 1, petal_count do
+        -- Layer 2: Drifting Sakura Petals in a single batched draw call
+        local batch = renderer._bg.cherry_petal_batch
+        if batch then
+            batch:clear()
+            local petal_count = 28
             local golden = 0.6180339887
-            local seed = i * golden * 3.7
-            local speed = 25 * scale + ((i % 5) * 8 * scale)
-            local drift = math.sin(t * 0.8 + i * 1.3) * (20 * scale)
-            
-            local py = ((t * speed + seed * h) % (h + 40 * scale)) - 20 * scale
-            local px = (((seed * w * 1.5 + drift) % w))
-            local rot = (t * 0.4 + i) % (math.pi * 2)
-            local petal_sz = (4.5 + (i % 4) * 1.5) * scale
+            local h_span = h + 40 * scale
+            local inv_rx = 1 / 16
+            for i = 1, petal_count do
+                local seed = i * golden * 3.7
+                local speed = 25 * scale + ((i % 5) * 8 * scale)
+                local drift = math.sin(t * 0.8 + i * 1.3) * (20 * scale)
 
-            love.graphics.push()
-            love.graphics.translate(px, py)
-            love.graphics.rotate(rot)
-
-            love.graphics.setColor(0.96, 0.52, 0.68, 0.45 + math.sin(t + i) * 0.15)
-            love.graphics.ellipse("fill", 0, 0, petal_sz, petal_sz * 0.55)
-            love.graphics.setColor(0.92, 0.35, 0.55, 0.3)
-            love.graphics.circle("fill", -petal_sz * 0.3, 0, petal_sz * 0.35)
-
-            love.graphics.pop()
+                local py = ((t * speed + seed * h) % h_span) - 20 * scale
+                local px = (seed * w * 1.5 + drift) % w
+                local rot = (t * 0.4 + i) % (math.pi * 2)
+                local petal_sz = (4.5 + (i % 4) * 1.5) * scale
+                local s = petal_sz * inv_rx
+                local a = (0.45 + math.sin(t + i) * 0.15) / 0.75
+                batch:setColor(a, a, a, a)
+                batch:add(px, py, rot, s, s, 24, 16)
+            end
+            love.graphics.setBlendMode("alpha", "premultiplied")
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(batch)
+            love.graphics.setBlendMode("alpha", "alphamultiply")
         end
 
         love.graphics.pop()
 
     elseif themeName == "aurora" then
         local t = love.timer.getTime()
+        renderer._bg:ensureAuroraMesh()
+        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
-        -- Layer 1: Wide layered curtain bands
+        -- Layer 1: Wide layered curtain bands drawn via reusable triangle strip mesh
         local aurora_colors = renderer._bg.aurora_palette
-        local seg_count = 60
-        for band = 1, 5 do
-            local c = aurora_colors[band]
-            local band_offset = (band - 1) * 0.18
-            -- Each band sways at a slightly different frequency
-            local sway_freq = 0.18 + band * 0.04
-            local sway_amp = (55 + band * 18) * scale
-            for seg = 0, seg_count do
-                local frac = seg / seg_count
-                local x = w * frac
-                -- Top edge stays fixed near top, bottom edge waves dramatically
-                local top_y = h * 0.0
-                local bot_wave = math.sin(frac * math.pi * 2.5 + t * sway_freq + band * 1.3) * sway_amp
-                             + math.sin(frac * math.pi * 4.0 + t * (sway_freq * 1.7) - band * 0.8) * (sway_amp * 0.5)
-                local bot_y = h * (0.45 + band_offset) + bot_wave
+        local mesh = renderer._bg.aurora_mesh
+        local verts = renderer._bg.aurora_verts
+        if mesh and verts then
+            local seg_count = renderer._bg.aurora_segs
+            love.graphics.setColor(1, 1, 1, 1)
+            for band = 1, 5 do
+                local c = aurora_colors[band]
+                local band_offset = (band - 1) * 0.18
+                local sway_freq = 0.18 + band * 0.04
+                local sway_amp = (55 + band * 18) * scale
+                local vi = 1
+                for seg = 0, seg_count do
+                    local frac = seg / seg_count
+                    local x = w * frac
+                    local bot_wave = math.sin(frac * math.pi * 2.5 + t * sway_freq + band * 1.3) * sway_amp
+                                 + math.sin(frac * math.pi * 4.0 + t * (sway_freq * 1.7) - band * 0.8) * (sway_amp * 0.5)
+                    local bot_y = h * (0.45 + band_offset) + bot_wave
+                    local brightness = 0.4 + 0.6 * math.sin(frac * math.pi * 3 + t * 0.25 + band * 0.7)
+                    local alpha = (0.05 + brightness * 0.09) * (1.0 - frac * 0.15)
 
-                -- Brightness pulses along the length
-                local brightness = 0.4 + 0.6 * math.sin(frac * math.pi * 3 + t * 0.25 + band * 0.7)
-                local alpha = (0.05 + brightness * 0.09) * (1.0 - frac * 0.15)
+                    local top_v = verts[vi]
+                    top_v[1] = x; top_v[2] = 0
+                    top_v[5] = c[1]; top_v[6] = c[2]; top_v[7] = c[3]; top_v[8] = alpha
 
-                -- Draw tall thin rectangle for this segment
-                local seg_w = (w / seg_count) + 1
-                love.graphics.setColor(c[1], c[2], c[3], alpha)
-                love.graphics.rectangle("fill", x, top_y, seg_w, bot_y - top_y)
+                    local bot_v = verts[vi + 1]
+                    bot_v[1] = x; bot_v[2] = bot_y
+                    bot_v[5] = c[1]; bot_v[6] = c[2]; bot_v[7] = c[3]; bot_v[8] = alpha
+                    vi = vi + 2
+                end
+                mesh:setVertices(verts)
+                love.graphics.draw(mesh)
             end
         end
 
-        -- Layer 2: Soft glow fringe at curtain bottom edges
-        for band = 1, 5 do
-            local c = aurora_colors[band]
-            local band_offset = (band - 1) * 0.18
-            for glow = 1, 16 do
-                local gx = w * (glow / 17)
-                local sway = math.sin(gx / w * math.pi * 2.5 + t * (0.18 + band * 0.04) + band * 1.3) * (55 + band * 18) * scale
-                local gy = h * (0.45 + band_offset) + sway
-                local pulse = 0.5 + 0.5 * math.sin(t * 1.1 + glow * 0.5 + band)
-                love.graphics.setColor(c[1], c[2], c[3], 0.12 + pulse * 0.10)
-                love.graphics.circle("fill", gx, gy, (20 + pulse * 15) * scale)
+        -- Layer 2 and 3: Soft curtain fringe glows and shimmer stars batched together
+        local dot_batch = renderer._bg.dot_batch
+        if dot_batch then
+            dot_batch:clear()
+            local inv_r = 1 / 14
+            for band = 1, 5 do
+                local c = aurora_colors[band]
+                local band_offset = (band - 1) * 0.18
+                for glow = 1, 16 do
+                    local gx = w * (glow / 17)
+                    local sway = math.sin(gx / w * math.pi * 2.5 + t * (0.18 + band * 0.04) + band * 1.3) * (55 + band * 18) * scale
+                    local gy = h * (0.45 + band_offset) + sway
+                    local pulse = 0.5 + 0.5 * math.sin(t * 1.1 + glow * 0.5 + band)
+                    local s = (20 + pulse * 15) * scale * inv_r
+                    dot_batch:setColor(c[1], c[2], c[3], 0.12 + pulse * 0.10)
+                    dot_batch:add(gx, gy, 0, s, s, 16, 16)
+                end
             end
-        end
-
-        -- Layer 3: Drifting shimmer stars
-        for i = 1, 35 do
             local golden = 0.6180339887
-            local sx = ((i * golden) % 1.0) * w
-            local sy = ((i * golden * 1.41) % 1.0) * (h * 0.55)
-            local twinkle = math.sin(t * (1.5 + (i % 5) * 0.4) + i * 2.3) * 0.5 + 0.5
-            local c = aurora_colors[(i % 5) + 1]
-            love.graphics.setColor(c[1], c[2], c[3], twinkle * 0.4)
-            love.graphics.circle("fill", sx + math.sin(t * 0.2 + i) * 8 * scale, sy, (0.8 + twinkle * 1.8) * scale)
+            for i = 1, 35 do
+                local sx = ((i * golden) % 1.0) * w
+                local sy = ((i * golden * 1.41) % 1.0) * (h * 0.55)
+                local twinkle = math.sin(t * (1.5 + (i % 5) * 0.4) + i * 2.3) * 0.5 + 0.5
+                local c = aurora_colors[(i % 5) + 1]
+                local s = (0.8 + twinkle * 1.8) * scale * inv_r
+                dot_batch:setColor(c[1], c[2], c[3], twinkle * 0.4)
+                dot_batch:add(sx + math.sin(t * 0.2 + i) * 8 * scale, sy, 0, s, s, 16, 16)
+            end
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(dot_batch)
         end
 
         love.graphics.pop()
@@ -4699,9 +4832,9 @@ function renderer.updateLayout(size)
 
     local cache_key = tostring(size) .. "_" .. _G.text_size .. "_" .. tostring(cell_size)
     if not font_cache[cache_key] then
-        local tile_font_size = math.floor(cell_size * 0.45 * tile_scale)
-        local tile_small_size = math.floor(cell_size * 0.35 * tile_scale)
-        local tile_tiny_size = math.floor(cell_size * 0.28 * tile_scale)
+        local tile_font_size = math.max(1, math.floor(cell_size * 0.45 * tile_scale))
+        local tile_small_size = math.max(1, math.floor(cell_size * 0.35 * tile_scale))
+        local tile_tiny_size = math.max(1, math.floor(cell_size * 0.28 * tile_scale))
         font_cache[cache_key] = {
             large = love.graphics.newFont(font_path, tile_font_size),
             small = love.graphics.newFont(font_path, tile_small_size),
@@ -4944,6 +5077,15 @@ end
 function renderer.init()
     local scale = _G.scale
 
+    -- Drop resolution-dependent canvas caches on re-init
+    renderer._cache.badges = {}
+    renderer._cache.badge_tick = 0
+    renderer._cache.pills = {}
+    renderer._cache.pill_tick = 0
+    renderer._cache.boards = {}
+    renderer._cache.board_tick = 0
+    renderer._cache.menu_logo = nil
+
     renderer.updateLayout(4)
 
     -- Load fonts — sizes relative to cell size for proper scaling
@@ -4952,22 +5094,22 @@ function renderer.init()
         text_scale = 1.15
     end
 
-    font_score      = love.graphics.newFont(font_path, math.floor(20 * scale * text_scale))
-    font_title      = love.graphics.newFont(font_path, math.floor(36 * scale * text_scale))
+    font_score      = love.graphics.newFont(font_path, math.max(1, math.floor(20 * scale * text_scale)))
+    font_title      = love.graphics.newFont(font_path, math.max(1, math.floor(36 * scale * text_scale)))
 
     local header_text_scale = (_G.text_size == "large") and 1.0 or 1.0
-    font_header_2048 = love.graphics.newFont(font_path, math.floor(36 * scale * header_text_scale))
-    font_main_menu_title = love.graphics.newFont(font_path, math.floor(72 * scale))
-    font_main_menu_plus = love.graphics.newFont(font_path, math.floor(30 * scale))
-    font_header_plus = love.graphics.newFont(font_path, math.floor(13 * scale))
-    font_cheats_title = love.graphics.newFont(font_path, math.floor(56 * scale))
-    font_label      = love.graphics.newFont(font_path, math.floor(16 * scale * text_scale))
-    font_message    = love.graphics.newFont(font_path, math.floor(28 * scale * text_scale))
-    font_toast      = love.graphics.newFont(font_path, math.floor(17 * scale * text_scale))
-    local fsz_key = math.floor(16 * scale * text_scale)
-    local fsz_small = math.floor(12 * scale * text_scale)
-    local fsz_key_2x = math.floor(32 * scale * text_scale)
-    local fsz_small_2x = math.floor(24 * scale * text_scale)
+    font_header_2048 = love.graphics.newFont(font_path, math.max(1, math.floor(36 * scale * header_text_scale)))
+    font_main_menu_title = love.graphics.newFont(font_path, math.max(1, math.floor(72 * scale)))
+    font_main_menu_plus = love.graphics.newFont(font_path, math.max(1, math.floor(30 * scale)))
+    font_header_plus = love.graphics.newFont(font_path, math.max(1, math.floor(13 * scale)))
+    font_cheats_title = love.graphics.newFont(font_path, math.max(1, math.floor(56 * scale)))
+    font_label      = love.graphics.newFont(font_path, math.max(1, math.floor(16 * scale * text_scale)))
+    font_message    = love.graphics.newFont(font_path, math.max(1, math.floor(28 * scale * text_scale)))
+    font_toast      = love.graphics.newFont(font_path, math.max(1, math.floor(17 * scale * text_scale)))
+    local fsz_key = math.max(1, math.floor(16 * scale * text_scale))
+    local fsz_small = math.max(1, math.floor(12 * scale * text_scale))
+    local fsz_key_2x = math.max(1, math.floor(32 * scale * text_scale))
+    local fsz_small_2x = math.max(1, math.floor(24 * scale * text_scale))
     font_help_key   = love.graphics.newFont(font_path, fsz_key)
     font_help_key_small = love.graphics.newFont(font_path, fsz_small)
     renderer._badge_ink.font_key_2x = love.graphics.newFont(font_path, fsz_key_2x)
@@ -4979,8 +5121,8 @@ function renderer.init()
         [renderer._badge_ink.font_key_small_2x] = fsz_small_2x,
     }
     renderer._badge_ink.cache = {}
-    font_help_label = love.graphics.newFont(font_path, math.floor(16 * scale * text_scale))
-    font_bgm        = love.graphics.newFont(font_path, math.floor(13 * scale))
+    font_help_label = love.graphics.newFont(font_path, math.max(1, math.floor(16 * scale * text_scale)))
+    font_bgm        = love.graphics.newFont(font_path, math.max(1, math.floor(13 * scale)))
     renderer.font_help_key   = font_help_key
     renderer.font_help_key_small = font_help_key_small
     renderer.font_help_label = font_help_label
@@ -5029,49 +5171,78 @@ local function roundedRect(mode, x, y, w, h, r)
 end
 
 local function drawSelectionPill(x, y, w, h, cr)
+    if w <= 0 or h <= 0 then return end
     local scale = _G.scale or 1
     local pad = math.ceil(4 * scale)
-    local canvas_w = math.ceil((w + pad * 2) * 2)
-    local canvas_h = math.ceil((h + pad * 2) * 2)
-    if not selection_canvas or selection_canvas:getWidth() < canvas_w or selection_canvas:getHeight() < canvas_h then
-        local new_w = selection_canvas and math.max(selection_canvas:getWidth(), canvas_w) or canvas_w
-        local new_h = selection_canvas and math.max(selection_canvas:getHeight(), canvas_h) or canvas_h
-        selection_canvas = love.graphics.newCanvas(new_w, new_h)
-        selection_canvas:setFilter("linear", "linear")
-    end
-    if not selection_quad then
-        selection_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, selection_canvas:getDimensions())
-    else
-        selection_quad:setViewport(0, 0, canvas_w, canvas_h, selection_canvas:getDimensions())
-    end
-
+    local canvas_w = math.max(2, math.ceil((w + pad * 2) * 2))
+    local canvas_h = math.max(2, math.ceil((h + pad * 2) * 2))
     local r, g, b, a = love.graphics.getColor()
-    local old_canvas = love.graphics.getCanvas()
-    local sx, sy, sw, sh = love.graphics.getScissor()
-    love.graphics.setScissor()
+    local lw = love.graphics.getLineWidth()
+    local is_matrix = (_G.theme == "matrix")
 
-    love.graphics.setCanvas(selection_canvas)
-    love.graphics.clear(0, 0, 0, 0)
-    love.graphics.push("all")
-    love.graphics.scale(2, 2)
-    love.graphics.translate(-x + pad, -y + pad)
-
-    love.graphics.setColor(r, g, b, a)
-    roundedRect("fill", x, y, w, h, cr)
-
-    love.graphics.pop()
-    if old_canvas then
-        love.graphics.setCanvas({old_canvas, stencil = true})
-    else
-        love.graphics.setCanvas()
-    end
-    if sx then
-        love.graphics.setScissor(sx, sy, sw, sh)
+    local rc = renderer._cache
+    rc.pill_tick = rc.pill_tick + 1
+    local hit = nil
+    for i = 1, #rc.pills do
+        local slot = rc.pills[i]
+        if slot.valid
+            and slot.w == w and slot.h == h and slot.cr == cr
+            and slot.r == r and slot.g == g and slot.b == b
+            and slot.scale == scale and slot.is_matrix == is_matrix
+            and (not is_matrix or slot.lw == lw)
+        then
+            slot.last_used = rc.pill_tick
+            hit = slot
+            break
+        end
     end
 
-    love.graphics.setColor(1, 1, 1, 1)
+    if not hit then
+        hit = rc.pickLru(rc.pills, rc.PILL_MAX)
+        rc.prepareCanvas(hit, canvas_w, canvas_h)
+
+        local old_canvas = love.graphics.getCanvas()
+        local sx, sy, sw, sh = love.graphics.getScissor()
+        love.graphics.setScissor()
+
+        love.graphics.setCanvas(hit.canvas)
+        love.graphics.clear(0, 0, 0, 0)
+        love.graphics.push("all")
+        love.graphics.origin()
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+        love.graphics.scale(2, 2)
+        love.graphics.translate(pad, pad)
+
+        love.graphics.setColor(r, g, b, 1)
+        love.graphics.setLineWidth(lw)
+        roundedRect("fill", 0, 0, w, h, cr)
+
+        love.graphics.pop()
+        if old_canvas then
+            love.graphics.setCanvas({old_canvas, stencil = true})
+        else
+            love.graphics.setCanvas()
+        end
+        if sx then
+            love.graphics.setScissor(sx, sy, sw, sh)
+        end
+
+        hit.valid = true
+        hit.w = w
+        hit.h = h
+        hit.cr = cr
+        hit.r = r
+        hit.g = g
+        hit.b = b
+        hit.lw = lw
+        hit.scale = scale
+        hit.is_matrix = is_matrix
+        hit.last_used = rc.pill_tick
+    end
+
+    love.graphics.setColor(a, a, a, a)
     love.graphics.setBlendMode("alpha", "premultiplied")
-    love.graphics.draw(selection_canvas, selection_quad, x - pad, y - pad, 0, 0.5, 0.5)
+    love.graphics.draw(hit.canvas, hit.quad, x - pad, y - pad, 0, 0.5, 0.5)
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
@@ -5115,16 +5286,7 @@ end
 -- ============================================================================
 -- Draw board background empty cells
 -- ============================================================================
-function renderer.drawBoard(game, override_skin, override_layout)
-    local cur_layout = override_layout or layout
-    local bx, by = cur_layout.board_x, cur_layout.board_y
-    local bs = cur_layout.board_size
-    local cs = cur_layout.cell_size
-    local cg = cur_layout.cell_gap
-    local cr = cur_layout.corner_radius
-    local size = game and game.size or 4
-    local skin = override_skin or _G.board_skin or "default"
-
+renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, is_trans, trans_elapsed)
     if skin == "wood" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.32, 0.20, 0.12, 1.0)
@@ -5232,9 +5394,9 @@ function renderer.drawBoard(game, override_skin, override_layout)
         -- Shorter, compact digital letter rain streams inside the board grid
         local font = font_help_label or love.graphics.getFont()
         local scale = _G.scale or 1
-        local char_h = math.floor(11 * scale)
-        local col_w = math.floor(13 * scale)
-        local num_cols = math.floor((bs - 8 * scale) / col_w)
+        local char_h = math.max(1, math.floor(11 * scale))
+        local col_w = math.max(1, math.floor(13 * scale))
+        local num_cols = math.max(1, math.floor((bs - 8 * scale) / col_w))
         local t = love.timer.getTime()
         
         if not skin_matrix_cols or #skin_matrix_cols ~= num_cols then
@@ -5259,7 +5421,7 @@ function renderer.drawBoard(game, override_skin, override_layout)
         
         love.graphics.push("all")
         love.graphics.setFont(font)
-        love.graphics.setScissor(bx + 2, by + 2, bs - 4, bs - 4)
+        love.graphics.setScissor(bx + 2, by + 2, math.max(0, bs - 4), math.max(0, bs - 4))
         
         local chars_pool = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+-=:<>?"
         for i, col in ipairs(skin_matrix_cols) do
@@ -5717,9 +5879,6 @@ function renderer.drawBoard(game, override_skin, override_layout)
         love.graphics.setColor(cell_fill)
     end
 
-    local is_trans = _G.screen_transitions and game_start_transition and game_start_transition.active
-    local trans_elapsed = is_trans and (love.timer.getTime() - game_start_transition.start_time) or 10
-
     for col = 1, size do
         for row = 1, size do
             local cx = bx + cg + (col - 1) * (cs + cg)
@@ -5773,6 +5932,105 @@ function renderer.drawBoard(game, override_skin, override_layout)
             end
         end
     end
+end
+
+function renderer.drawBoard(game, override_skin, override_layout)
+    local cur_layout = override_layout or layout
+    local bx, by = cur_layout.board_x, cur_layout.board_y
+    local bs = cur_layout.board_size
+    local cs = cur_layout.cell_size
+    local cg = cur_layout.cell_gap
+    local cr = cur_layout.corner_radius
+    local size = game and game.size or 4
+    local skin = override_skin or _G.board_skin or "default"
+
+    local is_trans = _G.screen_transitions and game_start_transition and game_start_transition.active
+    local trans_elapsed = is_trans and (love.timer.getTime() - game_start_transition.start_time) or 10
+
+    -- Neon grid and matrix pulse continuously so skip the static canvas cache for those
+    local rc = renderer._cache
+    if is_trans or skin == "neon_grid" or skin == "matrix" or bs <= 0 then
+        rc.renderBoardLayer(bx, by, bs, cs, cg, cr, size, skin, is_trans, trans_elapsed)
+        return
+    end
+
+    local scale = _G.scale or 1
+    local pad = math.ceil(4 * scale)
+    local cw = math.ceil(bs + pad * 2)
+    local ch = cw
+    local bc1 = (board_color and board_color[1]) or 0
+    local bc2 = (board_color and board_color[2]) or 0
+    local bc3 = (board_color and board_color[3]) or 0
+    local bc4 = (board_color and board_color[4]) or 1
+    local ec = tile_colors and tile_colors[0]
+    local ec1 = (ec and ec[1]) or 0
+    local ec2 = (ec and ec[2]) or 0
+    local ec3 = (ec and ec[3]) or 0
+    local ec4 = (ec and ec[4]) or 1
+    local bg1 = (bg_color and bg_color[1]) or 0
+    local bg2 = (bg_color and bg_color[2]) or 0
+    local bg3 = (bg_color and bg_color[3]) or 0
+    local is_matrix = (_G.theme == "matrix")
+
+    rc.board_tick = rc.board_tick + 1
+    local hit = nil
+    for i = 1, #rc.boards do
+        local slot = rc.boards[i]
+        if slot.valid
+            and slot.bs == bs and slot.cs == cs and slot.cg == cg and slot.cr == cr
+            and slot.size == size and slot.skin == skin and slot.scale == scale
+            and slot.is_matrix == is_matrix and slot.pad == pad
+            and slot.bc1 == bc1 and slot.bc2 == bc2 and slot.bc3 == bc3 and slot.bc4 == bc4
+            and slot.ec1 == ec1 and slot.ec2 == ec2 and slot.ec3 == ec3 and slot.ec4 == ec4
+            and slot.bg1 == bg1 and slot.bg2 == bg2 and slot.bg3 == bg3
+        then
+            slot.last_used = rc.board_tick
+            hit = slot
+            break
+        end
+    end
+
+    if not hit then
+        hit = rc.pickLru(rc.boards, rc.BOARD_MAX)
+        rc.prepareCanvas(hit, cw, ch)
+
+        local old_canvas = love.graphics.getCanvas()
+        local sx, sy, sw, sh = love.graphics.getScissor()
+        love.graphics.setScissor()
+
+        -- Attach stencil buffer because textured board skins clip inside the FBO
+        love.graphics.setCanvas({hit.canvas, stencil = true})
+        love.graphics.clear(0, 0, 0, 0)
+        love.graphics.push("all")
+        love.graphics.origin()
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+
+        rc.renderBoardLayer(pad, pad, bs, cs, cg, cr, size, skin, false, 10)
+
+        love.graphics.pop()
+        if old_canvas then
+            love.graphics.setCanvas({old_canvas, stencil = true})
+        else
+            love.graphics.setCanvas()
+        end
+        if sx then
+            love.graphics.setScissor(sx, sy, sw, sh)
+        end
+
+        hit.valid = true
+        hit.bs = bs; hit.cs = cs; hit.cg = cg; hit.cr = cr
+        hit.size = size; hit.skin = skin; hit.scale = scale
+        hit.is_matrix = is_matrix; hit.pad = pad
+        hit.bc1 = bc1; hit.bc2 = bc2; hit.bc3 = bc3; hit.bc4 = bc4
+        hit.ec1 = ec1; hit.ec2 = ec2; hit.ec3 = ec3; hit.ec4 = ec4
+        hit.bg1 = bg1; hit.bg2 = bg2; hit.bg3 = bg3
+        hit.last_used = rc.board_tick
+    end
+
+    love.graphics.setBlendMode("alpha", "premultiplied")
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(hit.canvas, hit.quad, bx - pad, by - pad)
+    love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
 local function drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, slideProgress, popProgress)
@@ -7085,7 +7343,8 @@ end
 end
 
 local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old_text, pop_override, t_prog_override)
-    local scale = _G.scale
+    if (w or 0) <= 0 or (h or 0) <= 0 then return end
+    local scale = _G.scale or 1
     local badge_a = alpha_override or 1.0
     local key_font = font_override or ((h < math.floor(22 * scale)) and font_help_key_small) or font_help_key
     local is_small = (key_font == font_help_key_small) or (h < math.floor(22 * scale))
@@ -7338,64 +7597,146 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         drawCenteredBadgeText(target_text, x + w / 2, y + h / 2 + press_shift_y, cur_badge_a)
     end
 
-    local function draw()
-        if is_transitioning and old_prompt ~= new_prompt then
-            local p = 1 - (1 - t_prog) ^ 3
-            drawBadgeContent(old_prompt, (1 - p) * badge_a)
-            drawBadgeContent(new_prompt, p * badge_a)
+    -- Cache static badges to avoid per-frame FBO switching; crossfades still composite live
+    local pad = math.ceil(4 * scale)
+    local canvas_w = math.max(2, math.ceil((w + pad * 2) * 2))
+    local canvas_h = math.max(2, math.ceil((h + pad * 2) * 2))
+
+    if is_transitioning and old_prompt ~= new_prompt then
+        if not badge_canvas or badge_canvas:getWidth() < canvas_w or badge_canvas:getHeight() < canvas_h then
+            local new_w = badge_canvas and math.max(badge_canvas:getWidth(), canvas_w) or canvas_w
+            local new_h = badge_canvas and math.max(badge_canvas:getHeight(), canvas_h) or canvas_h
+            badge_canvas = love.graphics.newCanvas(new_w, new_h)
+            badge_canvas:setFilter("linear", "linear")
+        end
+        if not badge_quad then
+            badge_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
         else
-            drawBadgeContent(text, badge_a)
+            badge_quad:setViewport(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
+        end
+
+        local old_canvas = love.graphics.getCanvas()
+        local sx, sy, sw, sh = love.graphics.getScissor()
+        love.graphics.setScissor()
+
+        love.graphics.setCanvas(badge_canvas)
+        love.graphics.clear(0, 0, 0, 0)
+        love.graphics.push("all")
+        love.graphics.origin()
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+        love.graphics.scale(2, 2)
+        love.graphics.translate(-x + pad, -y + pad)
+
+        local p = 1 - (1 - t_prog) ^ 3
+        drawBadgeContent(old_prompt, (1 - p) * badge_a)
+        drawBadgeContent(new_prompt, p * badge_a)
+
+        love.graphics.pop()
+        if old_canvas then
+            love.graphics.setCanvas({old_canvas, stencil = true})
+        else
+            love.graphics.setCanvas()
+        end
+        if sx then
+            love.graphics.setScissor(sx, sy, sw, sh)
+        end
+
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.setBlendMode("alpha", "premultiplied")
+        local pop = pop_override or (1.0 + 0.10 * math.sin(t_prog * math.pi))
+        local cx = x + w / 2
+        local cy = y + h / 2
+        love.graphics.draw(badge_canvas, badge_quad, cx, cy, 0, 0.5 * pop, 0.5 * pop, (w / 2 + pad) * 2, (h / 2 + pad) * 2)
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+        return
+    end
+
+    local press_mask = (is_pressed and 1 or 0)
+        + (is_left and 2 or 0)
+        + (is_right and 4 or 0)
+        + (is_up and 8 or 0)
+        + (is_down and 16 or 0)
+    local is_matrix = (_G.theme == "matrix")
+    local hk_col = help_key_color or ui_text or {0.3, 0.3, 0.3, 1}
+    local ht_col = help_key_text or ui_text or {1, 1, 1, 1}
+    local hkc1 = hk_col[1] or 0
+    local hkc2 = hk_col[2] or 0
+    local hkc3 = hk_col[3] or 0
+    local hkc4 = hk_col[4] or 1
+    local hkt1 = ht_col[1] or 0
+    local hkt2 = ht_col[2] or 0
+    local hkt3 = ht_col[3] or 0
+    local hkt4 = ht_col[4] or 1
+    local font_h = draw_font and draw_font:getHeight() or 0
+
+    local rc = renderer._cache
+    rc.badge_tick = rc.badge_tick + 1
+    local hit = nil
+    for i = 1, #rc.badges do
+        local slot = rc.badges[i]
+        if slot.valid
+            and slot.text == text and slot.orig == original_text
+            and slot.w == w and slot.h == h
+            and slot.font_h == font_h and slot.font_scale == font_scale
+            and slot.press_mask == press_mask and slot.scale == scale
+            and slot.is_matrix == is_matrix
+            and slot.hkc1 == hkc1 and slot.hkc2 == hkc2 and slot.hkc3 == hkc3 and slot.hkc4 == hkc4
+            and slot.hkt1 == hkt1 and slot.hkt2 == hkt2 and slot.hkt3 == hkt3 and slot.hkt4 == hkt4
+        then
+            slot.last_used = rc.badge_tick
+            hit = slot
+            break
         end
     end
 
-    -- Canvas supersampling wrapper
-    local pad = math.ceil(4 * scale)
-    local canvas_w = math.ceil((w + pad * 2) * 2)
-    local canvas_h = math.ceil((h + pad * 2) * 2)
-    if not badge_canvas or badge_canvas:getWidth() < canvas_w or badge_canvas:getHeight() < canvas_h then
-        local new_w = badge_canvas and math.max(badge_canvas:getWidth(), canvas_w) or canvas_w
-        local new_h = badge_canvas and math.max(badge_canvas:getHeight(), canvas_h) or canvas_h
-        badge_canvas = love.graphics.newCanvas(new_w, new_h)
-        badge_canvas:setFilter("linear", "linear")
+    if not hit then
+        hit = rc.pickLru(rc.badges, rc.BADGE_MAX)
+        rc.prepareCanvas(hit, canvas_w, canvas_h)
+
+        local old_canvas = love.graphics.getCanvas()
+        local sx, sy, sw, sh = love.graphics.getScissor()
+        love.graphics.setScissor()
+
+        love.graphics.setCanvas(hit.canvas)
+        love.graphics.clear(0, 0, 0, 0)
+        love.graphics.push("all")
+        love.graphics.origin()
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+        love.graphics.scale(2, 2)
+        love.graphics.translate(-x + pad, -y + pad)
+
+        drawBadgeContent(text, 1.0)
+
+        love.graphics.pop()
+        if old_canvas then
+            love.graphics.setCanvas({old_canvas, stencil = true})
+        else
+            love.graphics.setCanvas()
+        end
+        if sx then
+            love.graphics.setScissor(sx, sy, sw, sh)
+        end
+
+        hit.valid = true
+        hit.text = text; hit.orig = original_text
+        hit.w = w; hit.h = h
+        hit.font_h = font_h; hit.font_scale = font_scale
+        hit.press_mask = press_mask; hit.scale = scale
+        hit.is_matrix = is_matrix
+        hit.hkc1 = hkc1; hit.hkc2 = hkc2; hit.hkc3 = hkc3; hit.hkc4 = hkc4
+        hit.hkt1 = hkt1; hit.hkt2 = hkt2; hit.hkt3 = hkt3; hit.hkt4 = hkt4
+        hit.last_used = rc.badge_tick
     end
-    if not badge_quad then
-        badge_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
-    else
-        badge_quad:setViewport(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
-    end
 
-    local old_canvas = love.graphics.getCanvas()
-    local sx, sy, sw, sh = love.graphics.getScissor()
-    love.graphics.setScissor()
-
-    love.graphics.setCanvas(badge_canvas)
-    love.graphics.clear(0, 0, 0, 0)
-    love.graphics.push("all")
-    love.graphics.origin()
-    love.graphics.scale(2, 2)
-    love.graphics.translate(-x + pad, -y + pad)
-
-    draw()
-
-    love.graphics.pop()
-    if old_canvas then
-        love.graphics.setCanvas({old_canvas, stencil = true})
-    else
-        love.graphics.setCanvas()
-    end
-    if sx then
-        love.graphics.setScissor(sx, sy, sw, sh)
-    end
-
-    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setColor(badge_a, badge_a, badge_a, badge_a)
     love.graphics.setBlendMode("alpha", "premultiplied")
     if is_transitioning then
         local pop = pop_override or (1.0 + 0.10 * math.sin(t_prog * math.pi))
         local cx = x + w / 2
         local cy = y + h / 2
-        love.graphics.draw(badge_canvas, badge_quad, cx, cy, 0, 0.5 * pop, 0.5 * pop, (w / 2 + pad) * 2, (h / 2 + pad) * 2)
+        love.graphics.draw(hit.canvas, hit.quad, cx, cy, 0, 0.5 * pop, 0.5 * pop, (w / 2 + pad) * 2, (h / 2 + pad) * 2)
     else
-        love.graphics.draw(badge_canvas, badge_quad, x - pad, y - pad, 0, 0.5, 0.5)
+        love.graphics.draw(hit.canvas, hit.quad, x - pad, y - pad, 0, 0.5, 0.5)
     end
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
@@ -7479,18 +7820,22 @@ function renderer.drawHelp(game)
     local actions = {}
 
     if help_alpha > 0 then
-        local act_key = tostring(game.state) .. "_" .. tostring(game.mode) .. "_" .. (game.canUndo and "1" or "0") .. "_" .. (game.timesUp and "1" or "0")
-        if game.mode == "plus" and game.powerups then
-            act_key = act_key .. "_" .. (game.powerups.undo or 0) .. "_" .. (game.powerups.swap or 0) .. "_" .. (game.powerups.bomb or 0)
-        end
-        if game.state == Game.STATE_PAUSED then
-            act_key = act_key .. "_" .. (sound.isBgmEnabled() and "1" or "0")
-        elseif game.state == Game.STATE_LOST then
-            local sc = (game and game.mode ~= "nomercy" and game.second_chance_count) or 0
-            act_key = act_key .. "_" .. sc
-        end
+        local c_state = game.state
+        local c_mode = game.mode
+        local c_undo = game.canUndo == true
+        local c_timeup = game.timesUp == true
+        local c_pu = (c_mode == "plus" and game.powerups and game.powerups.undo) or 0
+        local c_ps = (c_mode == "plus" and game.powerups and game.powerups.swap) or 0
+        local c_pb = (c_mode == "plus" and game.powerups and game.powerups.bomb) or 0
+        local c_bgm = (c_state == Game.STATE_PAUSED) and (sound.isBgmEnabled() == true) or false
+        local c_sc = (c_state == Game.STATE_LOST and c_mode ~= "nomercy" and game.second_chance_count) or 0
 
-        if help_trans.cached_act_key == act_key and help_trans.cached_actions then
+        if help_trans.cached_actions
+            and help_trans.c_state == c_state and help_trans.c_mode == c_mode
+            and help_trans.c_undo == c_undo and help_trans.c_timeup == c_timeup
+            and help_trans.c_pu == c_pu and help_trans.c_ps == c_ps and help_trans.c_pb == c_pb
+            and help_trans.c_bgm == c_bgm and help_trans.c_sc == c_sc
+        then
             actions = help_trans.cached_actions
         else
             if game.state == Game.STATE_WON then
@@ -7554,7 +7899,15 @@ function renderer.drawHelp(game)
                     end
                 end
             end
-            help_trans.cached_act_key = act_key
+            help_trans.c_state = c_state
+            help_trans.c_mode = c_mode
+            help_trans.c_undo = c_undo
+            help_trans.c_timeup = c_timeup
+            help_trans.c_pu = c_pu
+            help_trans.c_ps = c_ps
+            help_trans.c_pb = c_pb
+            help_trans.c_bgm = c_bgm
+            help_trans.c_sc = c_sc
             help_trans.cached_actions = actions
         end
     end
@@ -9189,7 +9542,7 @@ local function drawToast()
     local scale = _G.scale or 1.0
     local text_scale = (_G.text_size == "large") and 1.15 or 1.0
     if not font_toast then
-        font_toast = love.graphics.newFont(font_path, math.floor(17 * scale * text_scale))
+        font_toast = love.graphics.newFont(font_path, math.max(1, math.floor(17 * scale * text_scale)))
     end
     love.graphics.setFont(font_toast)
 
@@ -10364,73 +10717,97 @@ function renderer.drawMainMenu(selection, skip_transition)
         local tile_x = math.floor((w - tile_size) / 2)
         local tile_y = math.floor(start_y + (header_h - tile_size) / 2)
 
-        local canvas_w = math.ceil(tile_size * 2)
-        local canvas_h = math.ceil(tile_size * 2)
-        if not menu_logo_canvas or menu_logo_canvas:getWidth() < canvas_w or menu_logo_canvas:getHeight() < canvas_h then
-            local new_w = menu_logo_canvas and math.max(menu_logo_canvas:getWidth(), canvas_w) or canvas_w
-            local new_h = menu_logo_canvas and math.max(menu_logo_canvas:getHeight(), canvas_h) or canvas_h
-            menu_logo_canvas = love.graphics.newCanvas(new_w, new_h)
-            menu_logo_canvas:setFilter("linear", "linear")
-        end
-        if not menu_logo_quad then
-            menu_logo_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
-        else
-            menu_logo_quad:setViewport(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
-        end
+        local canvas_w = math.max(2, math.ceil(tile_size * 2))
+        local canvas_h = math.max(2, math.ceil(tile_size * 2))
+        local c_bg = getTileColor(2048)
+        local c_txt = getTileTextColor(2048)
+        local is_matrix = (_G.theme == "matrix")
+        local c1, c2, c3, c4 = c_bg[1] or 0, c_bg[2] or 0, c_bg[3] or 0, c_bg[4] or 1
+        local t1, t2, t3, t4 = c_txt[1] or 0, c_txt[2] or 0, c_txt[3] or 0, c_txt[4] or 1
+        local ml = renderer._cache.menu_logo
+        local dirty = not ml or not menu_logo_canvas
+            or ml.tile_size ~= tile_size or ml.scale ~= scale or ml.is_matrix ~= is_matrix
+            or ml.c1 ~= c1 or ml.c2 ~= c2 or ml.c3 ~= c3 or ml.c4 ~= c4
+            or ml.t1 ~= t1 or ml.t2 ~= t2 or ml.t3 ~= t3 or ml.t4 ~= t4
 
-        local old_canvas = love.graphics.getCanvas()
-        love.graphics.setCanvas(menu_logo_canvas)
-        love.graphics.clear(0, 0, 0, 0)
-        love.graphics.push("all")
-        love.graphics.scale(2, 2)
-        love.graphics.translate(-tile_x, -tile_y)
-        love.graphics.setLineWidth(math.max(2, math.floor((_G.scale or 1) * 2)))
+        if dirty then
+            if not menu_logo_canvas or menu_logo_canvas:getWidth() < canvas_w or menu_logo_canvas:getHeight() < canvas_h then
+                local new_w = menu_logo_canvas and math.max(menu_logo_canvas:getWidth(), canvas_w) or canvas_w
+                local new_h = menu_logo_canvas and math.max(menu_logo_canvas:getHeight(), canvas_h) or canvas_h
+                menu_logo_canvas = love.graphics.newCanvas(new_w, new_h)
+                menu_logo_canvas:setFilter("linear", "linear")
+            end
+            if not menu_logo_quad then
+                menu_logo_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
+            else
+                menu_logo_quad:setViewport(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
+            end
 
-        -- Draw tile background
-        love.graphics.setColor(getTileColor(2048))
-        roundedRect("fill", tile_x, tile_y, tile_size, tile_size, tile_size * 0.12)
+            local old_canvas = love.graphics.getCanvas()
+            local sx, sy, sw, sh = love.graphics.getScissor()
+            love.graphics.setScissor()
+            love.graphics.setCanvas(menu_logo_canvas)
+            love.graphics.clear(0, 0, 0, 0)
+            love.graphics.push("all")
+            love.graphics.origin()
+            love.graphics.setBlendMode("alpha", "alphamultiply")
+            love.graphics.scale(2, 2)
+            love.graphics.translate(-tile_x, -tile_y)
+            love.graphics.setLineWidth(math.max(2, math.floor((_G.scale or 1) * 2)))
 
-        -- Draw "2048" and "PLUS" text matching the new logo
-        love.graphics.setColor(getTileTextColor(2048))
-        local f_logo = font_main_menu_title or font_tile_large
-        local f_plus = font_main_menu_plus or font_tile_small
-        
-        local tw = f_logo:getWidth("2048")
-        local th = f_logo:getHeight()
-        local pw = f_plus:getWidth("PLUS")
-        local ph = f_plus:getHeight()
+            -- Draw tile background
+            love.graphics.setColor(c_bg)
+            roundedRect("fill", tile_x, tile_y, tile_size, tile_size, tile_size * 0.12)
 
-        local max_w = tile_size - math.floor(16 * scale)
+            -- Draw "2048" and "PLUS" text matching the new logo
+            love.graphics.setColor(c_txt)
+            local f_logo = font_main_menu_title or font_tile_large
+            local f_plus = font_main_menu_plus or font_tile_small
+            
+            local tw = f_logo:getWidth("2048")
+            local th = f_logo:getHeight()
+            local pw = f_plus:getWidth("PLUS")
+            local ph = f_plus:getHeight()
 
-        local logo_s = 1.0
-        if tw > max_w then
-            logo_s = max_w / tw
-        end
+            local max_w = tile_size - math.floor(16 * scale)
 
-        local tw_scaled = tw * logo_s
-        local th_scaled = th * logo_s
-        local pw_scaled = pw * logo_s
-        local ph_scaled = ph * logo_s
+            local logo_s = 1.0
+            if tw > max_w then
+                logo_s = max_w / tw
+            end
 
-        -- Center "2048" exactly in the box
-        local x_2048 = tile_x + (tile_size - tw_scaled) / 2
-        local y_2048 = tile_y + (tile_size - th_scaled) / 2
+            local tw_scaled = tw * logo_s
+            local th_scaled = th * logo_s
 
-        love.graphics.setFont(f_logo)
-        love.graphics.print("2048", x_2048, y_2048, 0, logo_s, logo_s)
+            -- Center "2048" exactly in the box
+            local x_2048 = tile_x + (tile_size - tw_scaled) / 2
+            local y_2048 = tile_y + (tile_size - th_scaled) / 2
 
-        -- Position "PLUS" below "2048", with "P" horizontally aligned under the middle of "4"
-        local x_plus = x_2048 + tw_scaled * 0.58
-        local y_plus = y_2048 + th_scaled - math.floor(26 * scale * logo_s)
+            love.graphics.setFont(f_logo)
+            love.graphics.print("2048", x_2048, y_2048, 0, logo_s, logo_s)
 
-        love.graphics.setFont(f_plus)
-        love.graphics.print("PLUS", x_plus, y_plus, 0, logo_s, logo_s)
+            -- Position "PLUS" below "2048", with "P" horizontally aligned under the middle of "4"
+            local x_plus = x_2048 + tw_scaled * 0.58
+            local y_plus = y_2048 + th_scaled - math.floor(26 * scale * logo_s)
 
-        love.graphics.pop()
-        if old_canvas then
-            love.graphics.setCanvas({old_canvas, stencil = true})
-        else
-            love.graphics.setCanvas()
+            love.graphics.setFont(f_plus)
+            love.graphics.print("PLUS", x_plus, y_plus, 0, logo_s, logo_s)
+
+            love.graphics.pop()
+            if old_canvas then
+                love.graphics.setCanvas({old_canvas, stencil = true})
+            else
+                love.graphics.setCanvas()
+            end
+            if sx then
+                love.graphics.setScissor(sx, sy, sw, sh)
+            end
+
+            renderer._cache.menu_logo = {
+                tile_size = tile_size, scale = scale, is_matrix = is_matrix,
+                c1 = c1, c2 = c2, c3 = c3, c4 = c4,
+                t1 = t1, t2 = t2, t3 = t3, t4 = t4,
+            }
         end
 
         love.graphics.setColor(1, 1, 1, 1)
@@ -11619,7 +11996,7 @@ local function getBoardPreviewMetrics()
     local target_bs = math.min(math.floor(260 * scale), math.floor(max_board_h), math.floor(w - 48 * scale))
     local raw_bs = math.max(math.floor(120 * scale), target_bs)
     local p_gap = math.max(3, math.floor(raw_bs * 0.035))
-    local p_cs = math.floor((raw_bs - p_gap * 5) / 4)
+    local p_cs = math.max(1, math.floor((raw_bs - p_gap * 5) / 4))
     local exact_bs = 4 * p_cs + 5 * p_gap
     return exact_bs, p_cs, p_gap
 end
@@ -13279,15 +13656,19 @@ function renderer.drawAchievementsTabContent(tab, scroll)
     if active_tab == 1 then
         -- Tab 1: Scrollable Achievements
         local item_h = math.floor(85 * scale)
-        love.graphics.setScissor(0, list_y - math.floor(5 * scale), w, h - list_y - footer_h + math.floor(5 * scale))
+        local sc_pad = math.floor(5 * scale)
+        local vis_top = list_y - sc_pad
+        local vis_bottom = h - footer_h + sc_pad
+        local hl_col = renderer.getHighlightColor(board_color, help_key_color)
+        local card_w = w - padding * 2
+        local card_h = item_h - math.floor(10 * scale)
+        local sc_h = math.max(0, h - list_y - footer_h + sc_pad)
+        love.graphics.setScissor(0, vis_top, math.max(0, w), sc_h)
 
         local current_y = list_y - (active_scroll * item_h)
         for i, ach in ipairs(achievementsList) do
-            do
+            if current_y + card_h >= vis_top and current_y <= vis_bottom then
                 local isUnlocked = (_G.achievements and _G.achievements[ach.id]) or false
-                local hl_col = renderer.getHighlightColor(board_color, help_key_color)
-                local card_w = w - padding * 2
-                local card_h = item_h - math.floor(10 * scale)
 
                 -- Card background
                 if isUnlocked then
@@ -13554,9 +13935,8 @@ function renderer.drawAchievementsTabContent(tab, scroll)
                         love.graphics.setShader()
                     end
                 end
-
-                current_y = current_y + item_h
             end
+            current_y = current_y + item_h
         end
         love.graphics.setScissor()
 
@@ -13621,9 +14001,13 @@ function renderer.drawAchievementsTabContent(tab, scroll)
 
         local current_stats_y = list_y - math.floor(active_scroll * stat_step)
 
-        love.graphics.setScissor(0, list_y - math.floor(5 * scale), w, avail_h + math.floor(5 * scale))
+        local vis_top = list_y - math.floor(5 * scale)
+        local sc_h = math.max(0, avail_h + math.floor(5 * scale))
+        local vis_bottom = vis_top + sc_h
+        love.graphics.setScissor(0, vis_top, math.max(0, w), sc_h)
 
         local function drawSectionHeader(text, sec_y)
+            if sec_y + sec_h < vis_top or sec_y > vis_bottom then return end
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.9)
             love.graphics.print(text, padding, sec_y)
@@ -13636,6 +14020,7 @@ function renderer.drawAchievementsTabContent(tab, scroll)
         end
 
         local function drawStatCard(x, y, card_w, card_h, label, value, subtitle)
+            if y + card_h < vis_top or y > vis_bottom then return end
             -- Card background
             love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.88)
             roundedRect("fill", x, y, card_w, card_h, math.floor(10 * scale))
@@ -13885,7 +14270,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         local old_x = -t_dir * slide_dist * tp
         local new_x = t_dir * slide_dist * (1 - tp)
 
-        love.graphics.setScissor(0, list_y - math.floor(5 * scale), w, avail_h + math.floor(10 * scale))
+        love.graphics.setScissor(0, list_y - math.floor(5 * scale), math.max(0, w), math.max(0, avail_h + math.floor(10 * scale)))
 
         if achievements_old_canvas then
             love.graphics.setColor(1, 1, 1, 1)
@@ -14003,7 +14388,7 @@ function renderer.drawAbout(skip_transition)
     local viewport_h = footer_y - viewport_top - math.floor(4 * scale)
 
     -- Scissor clip viewport
-    love.graphics.setScissor(0, viewport_top, w, viewport_h)
+    love.graphics.setScissor(0, viewport_top, math.max(0, w), math.max(0, viewport_h))
 
     local scroll = _G.about_scroll or 0
     local cur_y = viewport_top - scroll
@@ -14932,7 +15317,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     local scroll = _G.store_scroll
 
     -- Scissor clip: expanded slightly vertically to allow full card border strokes to draw cleanly
-    love.graphics.setScissor(0, list_y - math.floor(4 * scale), w, avail_h + math.floor(8 * scale))
+    love.graphics.setScissor(0, list_y - math.floor(4 * scale), math.max(0, w), math.max(0, avail_h + math.floor(8 * scale)))
 
     if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 and store_sort_old_canvas then
         if store_sort_old_canvas:getWidth() ~= w or store_sort_old_canvas:getHeight() ~= h then
@@ -15729,7 +16114,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local menu_anim_w = card_w
 
     -- Scissor clip with top padding
-    love.graphics.setScissor(0, playlist_y - math.floor(4 * scale), w, avail_h + math.floor(8 * scale))
+    love.graphics.setScissor(0, playlist_y - math.floor(4 * scale), math.max(0, w), math.max(0, avail_h + math.floor(8 * scale)))
 
     -- 1. Draw static row backgrounds for visible playlist items
     local first_idx = math.max(1, math.floor(scroll_offset + 1))
@@ -15922,7 +16307,7 @@ function renderer.drawJukebox(selection, skip_transition)
                 end
 
                 -- Restore playlist scissor
-                love.graphics.setScissor(0, playlist_y - math.floor(4 * scale), w, avail_h + math.floor(8 * scale))
+                love.graphics.setScissor(0, playlist_y - math.floor(4 * scale), math.max(0, w), math.max(0, avail_h + math.floor(8 * scale)))
             end
 
             -- Freeze visualizer on pause

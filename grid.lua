@@ -87,6 +87,48 @@ function Grid:removeTile(tile)
     self.cells[tile.x][tile.y] = nil
 end
 
+-- Save compact value-only state for undo snapshots
+function Grid:saveUndoState()
+    local parts = {}
+    local idx = 0
+    for x = 1, self.sizeX do
+        local col = self.cells[x]
+        for y = 1, self.sizeY do
+            idx = idx + 1
+            local tile = col[y]
+            if not tile then
+                parts[idx] = "0"
+            elseif tile.value == "goose" then
+                parts[idx] = "g"
+            else
+                parts[idx] = tostring(tile.value)
+            end
+        end
+    end
+    return table.concat(parts, ",")
+end
+
+function Grid:compactState(state_tbl)
+    if type(state_tbl) ~= "table" then return state_tbl end
+    local parts = {}
+    local idx = 0
+    for x = 1, self.sizeX do
+        local col = state_tbl[x]
+        for y = 1, self.sizeY do
+            idx = idx + 1
+            local st = col and col[y]
+            if not st then
+                parts[idx] = "0"
+            elseif st.value == "goose" then
+                parts[idx] = "g"
+            else
+                parts[idx] = tostring(st.value)
+            end
+        end
+    end
+    return table.concat(parts, ",")
+end
+
 -- Save current state for undo
 function Grid:saveState()
     local state = {}
@@ -121,6 +163,26 @@ end
 
 -- Restore from saved state
 function Grid:restoreState(state)
+    if type(state) == "string" then
+        local x, y = 1, 1
+        for tok in state:gmatch("[^,]+") do
+            if tok == "0" then
+                self.cells[x][y] = nil
+            elseif tok == "g" then
+                self.cells[x][y] = Tile.new(x, y, "goose")
+            else
+                local v = tonumber(tok)
+                self.cells[x][y] = (v and v > 0) and Tile.new(x, y, v) or nil
+            end
+            y = y + 1
+            if y > self.sizeY then
+                y = 1
+                x = x + 1
+                if x > self.sizeX then break end
+            end
+        end
+        return
+    end
     for x = 1, self.sizeX do
         for y = 1, self.sizeY do
             local s_tile = state[x][y]
