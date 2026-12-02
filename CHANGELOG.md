@@ -1,5 +1,8 @@
 # Changelog
 
+## [9.0.3]
+- Tightened some screws and bolts with under-the-hood stability, input, and UI polish for a smoother experience
+
 ## [9.0.2]
 ### Added
 - Added 6 new board skins: Obsidian, Blueprint, Carbon Fiber, Neon Grid, Brushed Brass, and Chess
