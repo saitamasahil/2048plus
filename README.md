@@ -10,13 +10,13 @@ This project is inspired by and references the popular open-source [2048](https:
 
 - **Multiple Game Modes**: Classic 2048, Plus mode with powerups like Undo, Swap, and Bomb, and Arcade modes including Time Attack, 5x5 Huge, No Mercy, and Goose.
 - **Theme Studio**: Design and save your own custom themes by picking base tones, styles, hues, and vibrancy, with a live board preview and quick randomizer.
-- **Customization & Companions**: Unlock lots of themes, board materials like wood and marble, and animated cat and dog companions that hang out while you play.
+- **Customization & Companions**: Unlock lots of themes, board skins, and animated cat and dog companions that hang out while you play.
 - **In-Game Store**: Earn coins just by playing and use them to unlock themes, board skins, and upgrades.
 - **Achievements & Stats**: Plenty of achievements to unlock and stats tracking your high scores and records.
-- **Jukebox & Wi-Fi Music Manager**: Listen to background music with an audio visualizer, or easily upload your own songs from your phone or PC over local Wi-Fi.
-- **Built for Handhelds**: Auto-saves after every move, smooth controller navigation, haptics, and fast theme switching.
+- **Jukebox & Wi-Fi Music Manager**: Listen to background music with an audio visualizer, or easily upload your own songs to add in game's background music from your phone or PC over local Wi-Fi.
+- **Quality of Life Features**: Auto-saves after every move, smooth controller navigation, haptics, and fast theme switching.
 
-*Note: There might also be a secret hidden behind a classic button sequence...*
+*Note: Perhaps a well-known secret sequence of buttons might reveal something special...?*
 
 ## Installation
 
@@ -30,7 +30,7 @@ This project is inspired by and references the popular open-source [2048](https:
 #### Method 1: Direct Install via PortMaster
 1. Launch the PortMaster application on your handheld.
 2. Go to All Ports or Ready to Run and search for `2048 Plus`.
-3. Select Install. The game will automatically download and install into your Ports menu.
+3. Select Install. The game will automatically download and install into your Ports.
 
 #### Method 2: Offline Autoinstall
 1. Download the game's `.zip` release package on your PC from [PortMaster](https://portmaster.games/detail.html?name=2048plus) or build your own following the [Building from Source](#building-from-source) instructions.
@@ -59,10 +59,10 @@ Download `2048plus.apk` from the [Releases](https://github.com/saitamasahil/2048
 
 | Action | Gamepad Button | Keyboard Key |
 |:---|:---|:---|
-| **Move Tiles** | D-Pad / Left Stick | Arrow Keys / WASD |
+| **Move Tiles** | D-Pad / Left Stick | Arrow Keys |
 | **Confirm / Select Item** | `A` | `Enter` |
 | **Undo Move / Back / Cancel** | `B` | `Backspace` |
-| **Quit to Menu** | `X` | `X` |
+| **Quit to Menu (Pause / Game Over)** | `X` | `X` |
 | **Cycle Unlocked Themes** | `Y` | `Y` |
 | **Activate Swap Powerup** | `L1` | `Q` |
 | **Activate Bomb Powerup** | `R1` | `E` |
@@ -76,7 +76,7 @@ Download `2048plus.apk` from the [Releases](https://github.com/saitamasahil/2048
 
 ## Building from Source
 
-To build packages yourself, make sure you are in a Linux environment with `bash`, `zip`, `unzip`, and `curl` or `wget` installed.
+To build packages yourself, make sure you are in a Linux environment with `bash`, `rsync`, `patch`, `tar`, `zip`, `unzip`, and `curl` or `wget` installed.
 
 ### Optional: Windows Icon Patching Requirements
 To automatically embed the custom 2048 icon into `2048 Plus.exe` during Windows builds on Linux, the script uses Wine and Python Pillow:
@@ -85,15 +85,18 @@ To automatically embed the custom 2048 icon into `2048 Plus.exe` during Windows 
   - Arch Linux: `sudo pacman -S wine`
   - Fedora: `sudo dnf install wine`
 - **Pillow**:
-  - `pip install pillow` or `sudo apt install python3-pil`
+  - Debian / Ubuntu: `sudo apt install python3-pil`
+  - Arch Linux: `sudo pacman -S python-pillow`
+  - Fedora: `sudo dnf install python3-pillow`
+  - Or via `pip install pillow` (inside a virtual environment)
 
 If Wine or Pillow is not installed, the Windows package will build with the default LÖVE icon.
 
 ### Android Prerequisites & APK Packaging
-The Android build target (`./build.sh android`) automatically produces both the `.love` package and the standalone signed `.apk` file:
+The Android build target (`./build.sh android`) builds a standalone signed `.apk` file (`build/2048plus.apk`):
 - **`apktool`**: Decompiles and packages the Android template (`sudo apt install apktool` or via your package manager).
 - **Android SDK Build-Tools** (`zipalign` and `apksigner`): Included with the Android SDK. Ensure either `$ANDROID_HOME` is set or build tools are in your `$PATH`.
-- **Python Pillow**: Used for generating high-resolution launcher icons across all screen densities (`pip install pillow` or `sudo apt install python3-pil`).
+- **Python Pillow**: Used for generating high-resolution launcher icons across all screen densities (see the Pillow install commands above).
 
 #### Building from Source without a Release Key (Default / Contributors)
 Anyone can clone this repository and build a working, installable APK immediately without needing a private release key:
@@ -125,7 +128,7 @@ The build script automatically creates a local debug keystore and signs the APK 
    - **`2` (PortMaster)**: Generates the PortMaster package (`2048plus.zip`) in `build/`
    - **`3` (Linux)**: Generates the Linux AppImage in `build/`
    - **`4` (Windows)**: Generates the Windows 64-bit package in `build/`
-   - **`5` (Android)**: Generates both `.love` and standalone signed `.apk` in `build/`
+   - **`5` (Android)**: Generates the standalone signed `.apk` in `build/`
    - **`6` (All / Default)**: Generates all packages simultaneously
 
 *Note: You can also build non-interactively via CLI arguments: `./build.sh muos`, `./build.sh portmaster`, `./build.sh linux`, `./build.sh windows`, `./build.sh android`, or `./build.sh all`.*
