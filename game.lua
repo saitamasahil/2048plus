@@ -1209,8 +1209,6 @@ function Game:togglePause()
         self:flushSaveState()
     elseif self.state == Game.STATE_PAUSED then
         self.state = self.prevState or (self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING)
-    else
-        self:restart()
     end
 end
 

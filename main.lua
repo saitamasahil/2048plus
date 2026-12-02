@@ -2118,6 +2118,9 @@ function love.update(dt)
             -- Pause menu hotkey
             elseif event == input.events.START then
                 queueTransitionAction(event, 0.08, function()
+                    if not (game and game:isPlaying()) then
+                        return
+                    end
                     if renderer.openPause then
                         renderer.openPause()
                     end
