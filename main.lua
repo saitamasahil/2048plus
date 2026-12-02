@@ -263,6 +263,7 @@ function love.load(args)
                 max_powerups = _G.cheat_max_powerups,
                 start_1024_classic = _G.cheat_start_1024_classic,
                 start_1024_plus = _G.cheat_start_1024_plus,
+                show_fps = _G.cheat_show_fps,
                 debug_layout = "None",
             })
         end
@@ -508,6 +509,7 @@ function love.load(args)
     _G.cheat_max_powerups = cheat_opts.max_powerups or false
     _G.cheat_start_1024_classic = cheat_opts.start_1024_classic or false
     _G.cheat_start_1024_plus = cheat_opts.start_1024_plus or false
+    _G.cheat_show_fps = cheat_opts.show_fps or false
     _G.cheat_debug_layout = "None"
     if _G.cheat_unlock_all_themes and _G.rebuildUnlockedThemes then
         _G.rebuildUnlockedThemes()
@@ -1530,7 +1532,7 @@ function love.update(dt)
             end
             return
         elseif _G.appState == "CHEATS_MENU" then
-            local max_sel = 7
+            local max_sel = 8
             if event == input.events.BACK then
                 sound.playMenuBack()
                 queueTransitionAction(event, 0.08, function()
@@ -1587,13 +1589,17 @@ function love.update(dt)
                     _G.saveCheatSettings()
                     renderer.showToast("Debug Layout: " .. _G.cheat_debug_layout .. ". Start new game to apply.")
                 elseif _G.cheats_selection == 6 then
+                    _G.cheat_show_fps = not _G.cheat_show_fps
+                    _G.saveCheatSettings()
+                    renderer.showToast("FPS Counter: " .. (_G.cheat_show_fps and "ON" or "OFF"))
+                elseif _G.cheats_selection == 7 then
                     queueTransitionAction(event, 0.08, function()
                         _G.cheats_unlocked = false
                         save.saveCheats(false)
                         _G.appState = "MENU"
                         renderer.showToast("Secret Menu Locked. Enter the code to unlock again.", 4.0)
                     end)
-                elseif _G.cheats_selection == 7 then
+                elseif _G.cheats_selection == 8 then
                     queueTransitionAction(event, 0.08, function()
                         _G.appState = "MENU"
                     end)
@@ -2528,6 +2534,10 @@ local function draw_internal()
         _G.screen_canvas_ready = false
         drawCurrentScreen()
     end
+
+    if _G.cheat_show_fps and renderer.drawFPSCounter then
+        renderer.drawFPSCounter()
+    end
 end
 
 function love.draw()
@@ -2885,7 +2895,7 @@ function love.wheelmoved(x, y)
             end
         end
     elseif _G.appState == "CHEATS_MENU" then
-        local max_sel = 7
+        local max_sel = 8
         local cur = _G.cheats_selection or 1
         if y > 0 then
             if cur > 1 then

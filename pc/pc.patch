@@ -98,7 +98,7 @@ index 40c9725..0bd67b3 100644
      end
  
      sound.init()
-@@ -521,6 +524,7 @@ function love.load(args)
+@@ -523,6 +526,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -106,7 +106,7 @@ index 40c9725..0bd67b3 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -1988,7 +1992,19 @@ function love.update(dt)
+@@ -1994,7 +1998,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -266,7 +266,7 @@ index 7ec2138..7ab0963 100644
          right_x1 = right_x1 - key_w
          drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
          right_x1 = right_x1 - item_gap
-@@ -11789,7 +11827,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -11796,7 +11834,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -275,7 +275,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -13166,8 +13204,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
+@@ -13217,8 +13255,9 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, lbl_y)
  
@@ -286,7 +286,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -14326,7 +14365,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
+@@ -14377,7 +14416,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
  
          -- Badge
          right_x = right_x - label_gap
@@ -295,7 +295,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -14566,7 +14605,7 @@ function renderer.drawAbout(skip_transition)
+@@ -14617,7 +14656,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -304,7 +304,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -15665,7 +15704,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -15716,7 +15755,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -313,7 +313,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -16494,7 +16533,7 @@ function renderer.drawJukebox(selection, skip_transition)
+@@ -16545,7 +16584,7 @@ function renderer.drawJukebox(selection, skip_transition)
          love.graphics.setColor(ui_text)
          love.graphics.print(action.label, right_x, getFooterLabelY(badge_y, badge_h, font_help_label))
          right_x = right_x - label_gap

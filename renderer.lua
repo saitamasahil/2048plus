@@ -11668,7 +11668,6 @@ end
 -- ============================================================================
 function renderer.drawSecretMenu(selection, skip_transition)
     renderer.clearBackground()
-    selection = math.max(1, math.min(7, selection or 1))
 
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
@@ -11689,15 +11688,23 @@ function renderer.drawSecretMenu(selection, skip_transition)
         "Start with 1024: " .. ((_G.cheat_start_1024_classic and _G.cheat_start_1024_plus) and "ON" or ((_G.cheat_start_1024_classic or _G.cheat_start_1024_plus) and "ON" or "OFF")),
         "Add 9999 Coins",
         "Debug Layout: " .. (_G.cheat_debug_layout or "None"),
+        "FPS Counter: " .. (_G.cheat_show_fps and "ON" or "OFF"),
     }
     table.insert(options, "Lock Secret Menu")
     table.insert(options, "Back")
+    selection = math.max(1, math.min(#options, selection or 1))
 
     love.graphics.setFont(font_message)
     local gap = (_G.text_size == "large" and 37 or 34) * scale
-    local menu_h = (#options - 1) * gap + font_message:getHeight()
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
+    if #options > 1 then
+        local max_gap = math.floor((badge_y - math.floor(6 * scale) - font_message:getHeight() - start_y) / (#options - 1))
+        if max_gap < gap then
+            gap = math.max(math.floor(22 * scale), max_gap)
+        end
+    end
+    local menu_h = (#options - 1) * gap + font_message:getHeight()
 
     local margin = math.floor(20 * scale)
     local max_settings_options = {
@@ -11810,6 +11817,50 @@ function renderer.drawSecretMenu(selection, skip_transition)
     drawToast()
 end
 
+function renderer.drawFPSCounter()
+    if not love.timer or not love.timer.getFPS then return end
+    local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
+    local w = is_console and 640 or love.graphics.getWidth()
+    local scale = is_console and 1.0 or (_G.scale or 1.0)
+    local label = tostring(love.timer.getFPS()) .. " FPS"
+
+    local prev_font = love.graphics.getFont()
+    local f = font_help_label or prev_font
+    if f then love.graphics.setFont(f) end
+
+    local pad_x = math.floor(8 * scale)
+    local pad_y = math.floor(4 * scale)
+    local tw = f and f:getWidth(label) or (#label * 8)
+    local th = f and f:getHeight() or 14
+    local pill_w = tw + pad_x * 2
+    local pill_h = th + pad_y * 2
+
+    local pill_x, pill_y
+    if _G.android_fullscreen then
+        pill_x = w - pill_w - 16
+        local top_bar_y = (_G.android_toast_y and (_G.android_toast_y - 42)) or 16
+        pill_y = top_bar_y + math.floor((34 - pill_h) / 2)
+    else
+        pill_x = w - pill_w - math.floor(8 * scale)
+        pill_y = math.floor(4 * scale)
+    end
+
+    love.graphics.push("all")
+    local bg = board_color or {0.2, 0.2, 0.25}
+    local border = help_key_color or ui_text or {0.8, 0.8, 0.8}
+    local txt = renderer.getContrastTextColor(bg, ui_text, dark_text)
+    love.graphics.setColor(bg[1] or 0.2, bg[2] or 0.2, bg[3] or 0.25, 0.86)
+    roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(5 * scale))
+    love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.65)
+    love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+    roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(5 * scale))
+    love.graphics.setColor(txt[1] or 1, txt[2] or 1, txt[3] or 1, 0.95)
+    local text_y = f and getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
+    love.graphics.print(label, pill_x + pad_x, text_y)
+    love.graphics.pop()
+
+    if prev_font then love.graphics.setFont(prev_font) end
+end
 
 -- ============================================================================
 -- Customization Screen Catalogs and Functions
