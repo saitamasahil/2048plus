@@ -11936,6 +11936,23 @@ local pets_catalog = {
     { id = "coco",  type = "dog",  breed_id = "coco",  name = "Coco" },
 }
 
+function renderer.normalizeThemeId(theme_id)
+    if theme_id == "cherry_blossom" then
+        return "cherry"
+    end
+    return theme_id
+end
+
+function renderer.getAchievementThemeId(ach_id)
+    if not ach_id then return nil end
+    for _, entry in ipairs(themes_catalog) do
+        if entry.unlock_type == "achievement" and entry.ach_id == ach_id then
+            return entry.id
+        end
+    end
+    return nil
+end
+
 function renderer.getThemesCatalog()
     return themes_catalog
 end
@@ -13517,11 +13534,8 @@ function renderer.getAchievementsCount()
     return #achievementsList
 end
 
-function renderer.getAchievementsMaxScroll()
-    if _G.achievements_max_scroll then
-        return _G.achievements_max_scroll
-    end
-    local is_console = _G.is_console_active and _G.is_console_active()
+local function getAchievementsMetrics()
+    local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
     local h = is_console and 480 or love.graphics.getHeight()
     local scale = is_console and 1.0 or (_G.scale or 1.0)
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
@@ -13533,9 +13547,35 @@ function renderer.getAchievementsMaxScroll()
     local footer_h = math.floor(55 * scale)
     local avail_h = h - list_y - footer_h
     local item_h = math.floor(85 * scale)
+    local card_h = item_h - math.floor(10 * scale)
+    return avail_h, item_h, card_h
+end
+
+function renderer.getAchievementsMaxScroll()
+    if _G.achievements_max_scroll then
+        return _G.achievements_max_scroll
+    end
+    local avail_h, item_h = getAchievementsMetrics()
     local total_items = #achievementsList
     local total_height = total_items * item_h
     return math.max(0, math.ceil((total_height - avail_h) / item_h))
+end
+
+function renderer.syncAchievementsScroll(sel, cur_target)
+    local avail_h, item_h, card_h = getAchievementsMetrics()
+    local total_items = #achievementsList
+    local max_scroll = math.max(0, math.ceil((total_items * item_h - avail_h) / item_h))
+    _G.achievements_max_scroll = max_scroll
+    local idx = math.max(1, math.min(total_items, sel or 1))
+    local target = cur_target or 0
+    local top = (idx - 1) * item_h
+    local bottom = top + card_h
+    if top < target * item_h then
+        target = idx - 1
+    elseif bottom > target * item_h + avail_h then
+        target = (bottom - avail_h) / item_h
+    end
+    return math.max(0, math.min(max_scroll, target))
 end
 
 function renderer.getStatsMaxScroll()
@@ -13655,7 +13695,20 @@ function renderer._text.drawMarquee(text, text_x, text_y, max_w, font, scale)
     end
 end
 
-function renderer.drawAchievementsTabContent(tab, scroll)
+local function lerpCardSelection(cur_val, target_val, snap)
+    if cur_val == nil or snap or not _G.screen_transitions then
+        return target_val
+    end
+    local dt = math.min(love.timer.getDelta(), 0.05)
+    local factor = 1 - math.exp(-22 * dt)
+    local next_val = cur_val + (target_val - cur_val) * factor
+    if math.abs(next_val - target_val) < 0.2 then
+        return target_val
+    end
+    return next_val
+end
+
+function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
@@ -13716,6 +13769,11 @@ function renderer.drawAchievementsTabContent(tab, scroll)
         local sc_h = math.max(0, h - list_y - footer_h + sc_pad)
         love.graphics.setScissor(0, vis_top, math.max(0, w), sc_h)
 
+        local sel = math.max(1, math.min(#achievementsList, _G.achievements_selection or 1))
+        local active_theme = renderer.normalizeThemeId(_G.theme)
+        local target_sel_y = (sel - 1) * item_h
+        _G.achievements_anim_sel_y = lerpCardSelection(_G.achievements_anim_sel_y, target_sel_y, skip_anim)
+
         local current_y = list_y - (active_scroll * item_h)
         for i, ach in ipairs(achievementsList) do
             if current_y + card_h >= vis_top and current_y <= vis_bottom then
@@ -13725,14 +13783,14 @@ function renderer.drawAchievementsTabContent(tab, scroll)
                 if isUnlocked then
                     love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.95)
                 else
-                    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.82)
+                    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.80)
                 end
                 roundedRect("fill", padding, current_y, card_w, card_h, math.floor(12 * scale))
 
                 -- Card border
                 if isUnlocked then
-                    love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.90)
-                    love.graphics.setLineWidth(math.floor(2 * scale))
+                    love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.48)
+                    love.graphics.setLineWidth(math.floor(1.5 * scale))
                 else
                     love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.22)
                     love.graphics.setLineWidth(math.floor(1.2 * scale))
@@ -13870,7 +13928,9 @@ function renderer.drawAchievementsTabContent(tab, scroll)
                 local c_icon_sz = math.floor(15 * scale)
 
                 local has_reward = (ach.reward and ach.reward ~= "")
-                local rew_text = has_reward and ((isUnlocked and "Unlocked: " or "Unlocks: ") .. ach.reward) or nil
+                local reward_theme_id = isUnlocked and renderer.getAchievementThemeId(ach.id) or nil
+                local is_reward_equipped = (reward_theme_id ~= nil) and (active_theme == reward_theme_id)
+                local rew_text = has_reward and ((is_reward_equipped and "Equipped: " or (isUnlocked and "Unlocked: " or "Unlocks: ")) .. ach.reward) or nil
                 local rw = rew_text and font_help_label:getWidth(rew_text) or 0
 
                 local c_str = (ach.coins and ach.coins > 0) and tostring(ach.coins) or nil
@@ -13923,14 +13983,18 @@ function renderer.drawAchievementsTabContent(tab, scroll)
                 renderer._text.drawMarquee(ach.desc, text_x, desc_y, max_desc_w, font_help_label, scale)
 
                 if has_reward then
-                    if isUnlocked then
+                    if is_reward_equipped then
+                        love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.36)
+                    elseif isUnlocked then
                         love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.22)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
                     end
                     roundedRect("fill", rew_box_x, rew_box_y, rew_pill_w, tag_h, math.floor(5 * scale))
 
-                    if isUnlocked then
+                    if is_reward_equipped then
+                        love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.85)
+                    elseif isUnlocked then
                         love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.50)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20)
@@ -13988,6 +14052,16 @@ function renderer.drawAchievementsTabContent(tab, scroll)
                 end
             end
             current_y = current_y + item_h
+        end
+        if #achievementsList > 0 then
+            local sel_draw_y = list_y + _G.achievements_anim_sel_y - (active_scroll * item_h)
+            if sel_draw_y + card_h >= vis_top and sel_draw_y <= vis_bottom then
+                love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.10)
+                roundedRect("fill", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
+                love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 1.0)
+                love.graphics.setLineWidth(math.floor(2.5 * scale))
+                roundedRect("line", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
+            end
         end
         love.graphics.setScissor()
 
@@ -14298,11 +14372,11 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
 
             love.graphics.setCanvas({achievements_old_canvas, stencil = true})
             love.graphics.clear(0, 0, 0, 0)
-            renderer.drawAchievementsTabContent(from_tab, from_s)
+            renderer.drawAchievementsTabContent(from_tab, from_s, true)
 
             love.graphics.setCanvas({achievements_new_canvas, stencil = true})
             love.graphics.clear(0, 0, 0, 0)
-            renderer.drawAchievementsTabContent(to_tab, to_s)
+            renderer.drawAchievementsTabContent(to_tab, to_s, true)
 
             if prev_canvas then
                 love.graphics.setCanvas({prev_canvas, stencil = true})
@@ -14340,7 +14414,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         love.graphics.setScissor()
         love.graphics.setColor(1, 1, 1, 1)
     else
-        renderer.drawAchievementsTabContent(active_tab, scroll)
+        renderer.drawAchievementsTabContent(active_tab, scroll, skip_transition or static_only)
     end
 
     -- Footer bar for Achievements & Stats
@@ -14358,15 +14432,28 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     left_x = left_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
     love.graphics.setColor(ui_text)
-    local label = "Scroll"
+    local label = (active_tab == 1) and "Navigate" or "Scroll"
     love.graphics.print(label, left_x, lbl_y)
 
-    -- Action buttons: B Back, Y Theme
+    -- Action buttons: B Back, optional A Equip, Y Theme
     local right_x = w - padding
     local actions = {
         {key = "B", label = "Back"},
-        {key = "Y", label = "Switch Theme"}
     }
+    if active_tab == 1 then
+        local sel_ach = achievementsList[_G.achievements_selection or 1]
+        local sel_unlocked = sel_ach and _G.achievements and _G.achievements[sel_ach.id]
+        if sel_ach and not sel_unlocked then
+            table.insert(actions, {key = "A", label = "Locked"})
+        else
+            local sel_theme_id = sel_unlocked and renderer.getAchievementThemeId(sel_ach.id) or nil
+            if sel_theme_id then
+                local is_eq = (renderer.normalizeThemeId(_G.theme) == sel_theme_id)
+                table.insert(actions, {key = "A", label = is_eq and "Equipped" or "Equip"})
+            end
+        end
+    end
+    table.insert(actions, {key = "Y", label = "Switch Theme"})
     for _, action in ipairs(actions) do
         -- Label
         love.graphics.setFont(font_help_label)
@@ -15350,6 +15437,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     local target_scroll = (card_y_offsets[selection] or 0) - (avail_h - sel_card_h) / 2
     target_scroll = math.max(0, math.min(max_scroll, target_scroll))
 
+    local snap_store_anim = skip_transition or (_G.store_snap_scroll == true)
+        or (not content_only and _G.screen_transitions and store_sort_transition_timer > 0)
     if _G.store_scroll == nil or _G.store_snap_scroll then
         _G.store_scroll = target_scroll
         _G.store_snap_scroll = nil
@@ -15366,6 +15455,10 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         end
     end
     local scroll = _G.store_scroll
+
+    local target_sel_y = card_y_offsets[selection] or 0
+    _G.store_anim_sel_y = lerpCardSelection(_G.store_anim_sel_y, target_sel_y, snap_store_anim)
+    _G.store_anim_sel_h = lerpCardSelection(_G.store_anim_sel_h, sel_card_h, snap_store_anim)
 
     -- Scissor clip: expanded slightly vertically to allow full card border strokes to draw cleanly
     love.graphics.setScissor(0, list_y - math.floor(4 * scale), math.max(0, w), math.max(0, avail_h + math.floor(8 * scale)))
@@ -15428,24 +15521,12 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                 local card_w = w - padding * 2
 
                 -- Card background
-                if is_sel then
-                    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 1.0 * card_alpha)
-                    roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
-                    love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.16 * card_alpha)
-                    roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
-                else
-                    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.85 * card_alpha)
-                    roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
-                end
+                love.graphics.setColor(board_color[1], board_color[2], board_color[3], (is_sel and 0.96 or 0.85) * card_alpha)
+                roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
 
-                -- Selected card border
-                if is_sel then
-                    love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 1.0 * card_alpha)
-                    love.graphics.setLineWidth(math.floor(2.5 * scale))
-                else
-                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.22 * card_alpha)
-                    love.graphics.setLineWidth(math.floor(1.2 * scale))
-                end
+                -- Card border
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.22 * card_alpha)
+                love.graphics.setLineWidth(math.floor(1.2 * scale))
                 roundedRect("line", padding, y, card_w, card_h, math.floor(10 * scale))
 
                 -- Vector Icon Badge
@@ -15479,6 +15560,14 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     elseif item.id:match("^mascot_") or item.id:match("^companion_") then
                         local m_name = item.id:gsub("^mascot_", ""):gsub("^companion_", "")
                         if _G.active_companion == m_name then
+                            tag_txt = "EQUIPPED"
+                            is_equipped = true
+                        else
+                            tag_txt = "EQUIP"
+                        end
+                    elseif item.id:match("^theme_") and item.id ~= "theme_studio" then
+                        local t_name = renderer.normalizeThemeId(item.id:gsub("^theme_", ""))
+                        if renderer.normalizeThemeId(_G.theme) == t_name then
                             tag_txt = "EQUIPPED"
                             is_equipped = true
                         else
@@ -15666,6 +15755,33 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                         love.graphics.setShader()
                     end
                 end
+            end
+        end
+    end
+
+    if #items > 0 then
+        local sel_offset_y = 0
+        local sel_alpha = 1.0
+        if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 then
+            local t_elapsed = (1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION)) * STORE_SORT_TRANSITION_DURATION
+            local card_delay = (selection - 1) * 0.024
+            local card_t = math.max(0, math.min(1, (t_elapsed - card_delay) / 0.18))
+            local inv = 1 - card_t
+            local card_ease = 1 - inv * inv * inv
+            sel_offset_y = math.floor((1 - card_ease) * 22 * scale)
+            sel_alpha = card_ease
+        end
+        if sel_alpha > 0.005 then
+            local sel_draw_y = list_y + _G.store_anim_sel_y - scroll + sel_offset_y
+            local sel_draw_h = _G.store_anim_sel_h
+            if sel_draw_y + sel_draw_h >= list_y - math.floor(6 * scale) and sel_draw_y <= list_y + avail_h + math.floor(6 * scale) then
+                local hl_col = renderer.getHighlightColor(board_color, help_key_color)
+                local card_w = w - padding * 2
+                love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.12 * sel_alpha)
+                roundedRect("fill", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
+                love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 1.0 * sel_alpha)
+                love.graphics.setLineWidth(math.floor(2.5 * scale))
+                roundedRect("line", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
             end
         end
     end

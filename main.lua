@@ -461,6 +461,8 @@ function love.load(args)
         _G.store_sort_mode = ((_G.store_sort_mode or 0) + 1) % 10
         _G.store_selection = 1
         _G.store_scroll = 0
+        _G.store_anim_sel_y = nil
+        _G.store_anim_sel_h = nil
         if _G.stats then
             _G.stats.store_sort_mode = _G.store_sort_mode
             if save and save.saveStats then save.saveStats(_G.stats) end
@@ -530,6 +532,19 @@ function love.load(args)
             if save and save.saveTheme then save.saveTheme(_G.theme) end
             if game then game:saveGameState() end
         end
+    end
+
+    function _G.equipTheme(t_name, drawTarget, show_morph)
+        if not t_name then return end
+        local target_t = (renderer.normalizeThemeId and renderer.normalizeThemeId(t_name)) or t_name
+        if renderer and renderer.startThemeTransition and drawTarget then
+            renderer.startThemeTransition(drawTarget)
+        end
+        _G.theme = target_t
+        _G.themeSelectInitialTheme = target_t
+        if renderer and renderer.syncCustomThemeIndex then renderer.syncCustomThemeIndex() end
+        if renderer and renderer.applyTheme then renderer.applyTheme(show_morph) end
+        if save and save.saveTheme then save.saveTheme(_G.theme) end
     end
 
     -- Initialize custom studio themes
@@ -773,7 +788,7 @@ function love.update(dt)
             local diff = _G.achievements_scroll_target - _G.achievements_scroll
             local factor = 1 - math.exp(-20 * dt)
             _G.achievements_scroll = _G.achievements_scroll + diff * factor
-            if math.abs(_G.achievements_scroll - _G.achievements_scroll_target) < 0.1 then
+            if math.abs(_G.achievements_scroll - _G.achievements_scroll_target) < 0.005 then
                 _G.achievements_scroll = _G.achievements_scroll_target
             end
         end
@@ -992,6 +1007,8 @@ function love.update(dt)
                     elseif sel == "Achievements" or sel == "Achievements & Stats" then
                         _G.appState = "ACHIEVEMENTS"
                         _G.achievements_tab = 1
+                        _G.achievements_selection = 1
+                        _G.achievements_anim_sel_y = nil
                         _G.achievements_scroll = 0
                         _G.achievements_scroll_target = 0
                         _G.stats_scroll = 0
@@ -1034,6 +1051,8 @@ function love.update(dt)
                     _G.appState = "STORE"
                     _G.store_selection = 1
                     _G.store_scroll = 0  -- always open at top
+                    _G.store_anim_sel_y = nil
+                    _G.store_anim_sel_h = nil
                 end)
             end
             return
@@ -1189,6 +1208,19 @@ function love.update(dt)
                                 save.saveBoardSkin(s_name)
                                 renderer.showToast("Equipped " .. sel_item.name)
                             end
+                        elseif sel_item.id:match("^theme_") and sel_item.id ~= "theme_studio" then
+                            local t_name = renderer.normalizeThemeId and renderer.normalizeThemeId(sel_item.id:gsub("^theme_", "")) or sel_item.id:gsub("^theme_", "")
+                            local active_t = renderer.normalizeThemeId and renderer.normalizeThemeId(_G.theme) or _G.theme
+                            if active_t == t_name then
+                                renderer.showToast("Already equipped!")
+                            else
+                                if _G.equipTheme then
+                                    _G.equipTheme(t_name, function()
+                                        renderer.drawStoreMenu(_G.store_selection or 1, true)
+                                    end, false)
+                                end
+                                renderer.showToast("Equipped " .. sel_item.name .. "!")
+                            end
                         else
                             renderer.showToast("Already purchased!")
                         end
@@ -1207,24 +1239,20 @@ function love.update(dt)
                             _G.board_skin = s_name
                             save.saveBoardSkin(s_name)
                             renderer.showToast("Purchased & Equipped " .. sel_item.name .. "!")
+                        elseif sel_item.id:match("^theme_") and sel_item.id ~= "theme_studio" then
+                            renderer.showToast("Purchased & Equipped " .. sel_item.name .. "!")
                         else
                             renderer.showToast("Purchased " .. sel_item.name .. "!")
                         end
                         if sel_item.id == "theme_studio" then
                             if _G.rebuildUnlockedThemes then _G.rebuildUnlockedThemes() end
                         elseif sel_item.id:match("^theme_") then
-                            local t_name = sel_item.id:gsub("^theme_", "")
                             if _G.rebuildUnlockedThemes then _G.rebuildUnlockedThemes() end
-                            if renderer and renderer.startThemeTransition then
-                                renderer.startThemeTransition(function()
+                            if _G.equipTheme then
+                                _G.equipTheme(sel_item.id:gsub("^theme_", ""), function()
                                     renderer.drawStoreMenu(_G.store_selection or 1, true)
-                                end)
+                                end, false)
                             end
-                            _G.theme = t_name
-                            _G.themeSelectInitialTheme = t_name
-                            if renderer and renderer.syncCustomThemeIndex then renderer.syncCustomThemeIndex() end
-                            if renderer and renderer.applyTheme then renderer.applyTheme() end
-                            if save and save.saveTheme then save.saveTheme(_G.theme) end
                         end
                     else
                         renderer.showToast("Not enough Coins!")
@@ -1496,6 +1524,8 @@ function love.update(dt)
                 sound.playMenuBack()
                 queueTransitionAction(event, 0.08, function()
                     _G.appState = "MENU"
+                    _G.achievements_selection = 1
+                    _G.achievements_anim_sel_y = nil
                     _G.achievements_scroll = 0
                     _G.achievements_scroll_target = 0
                     _G.stats_scroll = 0
@@ -1526,11 +1556,14 @@ function love.update(dt)
                 end
             elseif event == input.events.UP then
                 if (_G.achievements_tab or 1) == 1 then
-                    local old_target = _G.achievements_scroll_target or 0
-                    _G.achievements_scroll_target = math.max(0, old_target - 1)
-                    if _G.achievements_scroll_target ~= old_target then
-                        sound.playMenuMove()
+                    local total_items = (renderer.getAchievementsCount and renderer.getAchievementsCount()) or 35
+                    local cur = _G.achievements_selection or 1
+                    local next_sel = (cur > 1) and (cur - 1) or total_items
+                    _G.achievements_selection = next_sel
+                    if renderer.syncAchievementsScroll then
+                        _G.achievements_scroll_target = renderer.syncAchievementsScroll(next_sel, _G.achievements_scroll_target or 0)
                     end
+                    sound.playMenuMove()
                 else
                     local old_target = _G.stats_scroll_target or 0
                     _G.stats_scroll_target = math.max(0, old_target - 1)
@@ -1540,26 +1573,14 @@ function love.update(dt)
                 end
             elseif event == input.events.DOWN then
                 if (_G.achievements_tab or 1) == 1 then
-                    local max_scroll = _G.achievements_max_scroll
-                    if not max_scroll and renderer.getAchievementsMaxScroll then
-                        max_scroll = renderer.getAchievementsMaxScroll()
+                    local total_items = (renderer.getAchievementsCount and renderer.getAchievementsCount()) or 35
+                    local cur = _G.achievements_selection or 1
+                    local next_sel = (cur < total_items) and (cur + 1) or 1
+                    _G.achievements_selection = next_sel
+                    if renderer.syncAchievementsScroll then
+                        _G.achievements_scroll_target = renderer.syncAchievementsScroll(next_sel, _G.achievements_scroll_target or 0)
                     end
-                    if not max_scroll then
-                        local h = _G.is_console_active() and 480 or love.graphics.getHeight()
-                        local scale = _G.is_console_active() and 1.0 or (_G.scale or 1.0)
-                        local item_h = math.floor(85 * scale)
-                        local header_h = math.floor(115 * scale)
-                        local footer_h = math.floor(55 * scale)
-                        local visible_area = h - header_h - footer_h
-                        local total_items = (renderer.getAchievementsCount and renderer.getAchievementsCount()) or 34
-                        local total_height = total_items * item_h
-                        max_scroll = math.max(0, math.ceil((total_height - visible_area) / item_h))
-                    end
-                    local old_target = _G.achievements_scroll_target or 0
-                    _G.achievements_scroll_target = math.min(max_scroll, old_target + 1)
-                    if _G.achievements_scroll_target ~= old_target then
-                        sound.playMenuMove()
-                    end
+                    sound.playMenuMove()
                 else
                     local max_scroll = _G.stats_max_scroll
                     if not max_scroll and renderer.getStatsMaxScroll then
@@ -1570,6 +1591,43 @@ function love.update(dt)
                     _G.stats_scroll_target = math.min(max_scroll, old_target + 1)
                     if _G.stats_scroll_target ~= old_target then
                         sound.playMenuMove()
+                    end
+                end
+            elseif event == input.events.CONFIRM then
+                if (_G.achievements_tab or 1) == 1 then
+                    local list = renderer.getAchievementsList and renderer.getAchievementsList() or {}
+                    local ach = list[_G.achievements_selection or 1]
+                    if ach then
+                        local is_unlocked = (_G.achievements and _G.achievements[ach.id]) or false
+                        local theme_id = renderer.getAchievementThemeId and renderer.getAchievementThemeId(ach.id) or nil
+                        if not theme_id then
+                            if not is_unlocked then
+                                sound.playMenuBack()
+                                renderer.showToast("Unlock achievement first!")
+                            end
+                        elseif not is_unlocked then
+                            sound.playMenuBack()
+                            renderer.showToast("Unlock achievement to equip " .. ach.reward .. "!")
+                        else
+                            local active_t = renderer.normalizeThemeId and renderer.normalizeThemeId(_G.theme) or _G.theme
+                            if active_t == theme_id then
+                                sound.playMenuSelect()
+                                renderer.showToast("Already equipped!")
+                            else
+                                sound.playMenuSelect()
+                                queueTransitionAction(event, 0.08, function()
+                                    if _G.achievements_scroll_target then
+                                        _G.achievements_scroll = _G.achievements_scroll_target
+                                    end
+                                    if _G.equipTheme then
+                                        _G.equipTheme(theme_id, function()
+                                            renderer.drawAchievements(_G.achievements_scroll or 0, true)
+                                        end, true)
+                                    end
+                                    renderer.showToast("Equipped " .. ach.reward .. "!")
+                                end)
+                            end
+                        end
                     end
                 end
             elseif event == input.events.Y then
