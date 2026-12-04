@@ -98,7 +98,7 @@ index 40c9725..0bd67b3 100644
      end
  
      sound.init()
-@@ -560,6 +563,7 @@ function love.load(args)
+@@ -563,6 +566,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -106,7 +106,7 @@ index 40c9725..0bd67b3 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2036,7 +2040,19 @@ function love.update(dt)
+@@ -2039,7 +2043,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)

@@ -498,6 +498,8 @@ function love.load(args)
                 return function() renderer.drawStoreMenu(_G.store_selection or 1, true) end
             elseif _G.appState == "JUKEBOX" then
                 return function() renderer.drawJukebox(_G.jukebox_selection or 1, true) end
+            elseif _G.appState == "DINO" and dino_game and dino_game.draw then
+                return function() dino_game.draw() end
             elseif _G.appState == "MENU" then
                 return function() renderer.drawMainMenu(menuSelection, true) end
             end
@@ -507,9 +509,10 @@ function love.load(args)
         local drawTarget = getCurrentDrawTarget()
         renderer.startThemeTransition(drawTarget, dir)
 
+        local cur_theme = (_G.theme == "cherry_blossom") and "cherry" or _G.theme
         local current_idx = 1
         for i, t in ipairs(_G.unlocked_themes or {"light", "dark"}) do
-            if t == _G.theme then
+            if t == cur_theme then
                 current_idx = i
                 break
             end
@@ -2132,25 +2135,6 @@ function love.update(dt)
                         game:startBombTargeting()
                     end)
                 end
-            elseif event == input.events.Y then
-                sound.playMenuSelect()
-                local un_themes = _G.unlocked_themes or {"light", "dark"}
-                if #un_themes > 1 then
-                    local cur_idx = 1
-                    for i, t in ipairs(un_themes) do
-                        if t == _G.theme then cur_idx = i; break end
-                    end
-                    local next_idx = (cur_idx % #un_themes) + 1
-                    local next_theme = un_themes[next_idx]
-                    if renderer and renderer.startThemeTransition then
-                        renderer.startThemeTransition(function()
-                            if game then renderer.draw(game) end
-                        end)
-                    end
-                    _G.theme = next_theme
-                    if renderer.applyTheme then renderer.applyTheme(true) end
-                    if save and save.saveTheme then save.saveTheme(_G.theme) end
-                end
             -- Undo
             elseif event == input.events.BACK then
                 if game.mode == "timeattack" or game.mode == "nomercy" or game.mode == "goose" then
@@ -2307,25 +2291,6 @@ function love.update(dt)
                     queueTransitionAction(event, 0.08, function()
                         game:undo()
                     end)
-                end
-            elseif event == input.events.Y then
-                sound.playMenuSelect()
-                local un_themes = _G.unlocked_themes or {"light", "dark"}
-                if #un_themes > 1 then
-                    local cur_idx = 1
-                    for i, t in ipairs(un_themes) do
-                        if t == _G.theme then cur_idx = i; break end
-                    end
-                    local next_idx = (cur_idx % #un_themes) + 1
-                    local next_theme = un_themes[next_idx]
-                    if renderer and renderer.startThemeTransition then
-                        renderer.startThemeTransition(function()
-                            if game then renderer.draw(game) end
-                        end)
-                    end
-                    _G.theme = next_theme
-                    if renderer.applyTheme then renderer.applyTheme(true) end
-                    if save and save.saveTheme then save.saveTheme(_G.theme) end
                 end
             elseif event == input.events.R1 or event == input.events.L1 then
                 if game and (game.timesUp or (game.mode == "timeattack" and game.timeLeft and game.timeLeft <= 0)) then
