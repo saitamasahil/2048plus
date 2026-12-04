@@ -21,6 +21,43 @@ local game
 
 _G.cheats_unlocked = false
 local konami_sequence = { "up", "up", "down", "down", "left", "right", "left", "right", "backspace", "return", "space" }
+local konami_skits = {
+    {
+        "Hey... why are you pressing buttons like that?",
+        "Stop! That doesn't even do anything in 2048!",
+        "Okay fine, you win. Secret Menu unlocked!",
+    },
+    {
+        "Wrong number. No Contra lives here.",
+        "Bro it's literally a sliding tile game...",
+        "Wait, why did that actually work?! Unlocked!",
+    },
+    {
+        "Excuse me, can I help you?",
+        "Sir, you can't just button-mash your way in—",
+        "Alright, alright, VIP door's open. Don't break anything.",
+    },
+    {
+        "Muscle memory kicked in, huh?",
+        "Hold on, let him cook...",
+        "Hacker voice: I'm in. Secret Menu unlocked!",
+    },
+}
+local konami_skit_idx = 1
+local last_konami_skit_idx = nil
+
+local function pickKonamiSkit()
+    if #konami_skits <= 1 then
+        konami_skit_idx = 1
+        return
+    end
+    local idx = love.math.random(#konami_skits)
+    if idx == last_konami_skit_idx then
+        idx = (idx % #konami_skits) + 1
+    end
+    konami_skit_idx = idx
+    last_konami_skit_idx = idx
+end
 
 -- Screen Transition System
 local last_app_state = nil
@@ -855,13 +892,17 @@ function love.update(dt)
                 end
 
                 if matches then
+                    if konami_progress == 1 then
+                        pickKonamiSkit()
+                    end
                     konami_progress = konami_progress + 1
+                    local skit = konami_skits[konami_skit_idx] or konami_skits[1]
                     if konami_progress == 7 then
-                        renderer.showToast("What you think this is a Konami game?")
+                        renderer.showToast(skit[1])
                     elseif konami_progress == 9 then
-                        renderer.showToast("Wait, what are you doing?")
+                        renderer.showToast(skit[2])
                     elseif konami_progress > #konami_sequence then
-                        renderer.showToast("You weren't supposed to do this. But OK.")
+                        renderer.showToast(skit[3])
                         _G.cheats_unlocked = true
                         save.saveCheats(true)
                         konami_progress = 1
@@ -871,6 +912,7 @@ function love.update(dt)
                     end
                 else
                     if event == konami_sequence[1] then
+                        pickKonamiSkit()
                         konami_progress = 2
                     else
                         konami_progress = 1
@@ -1597,7 +1639,7 @@ function love.update(dt)
                         _G.cheats_unlocked = false
                         save.saveCheats(false)
                         _G.appState = "MENU"
-                        renderer.showToast("Secret Menu Locked. Enter the code to unlock again.", 4.0)
+                        renderer.showToast("Secret Menu Locked. Enter the code to unlock again.")
                     end)
                 elseif _G.cheats_selection == 8 then
                     queueTransitionAction(event, 0.08, function()
