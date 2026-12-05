@@ -615,9 +615,8 @@ function Game:move(direction)
                             _G.stats.coins = (_G.stats.coins or 0) + coins_to_add
                             _G.stats.total_coins_earned = (_G.stats.total_coins_earned or 0) + coins_to_add
                             self.statsDirty = true
-                            -- Coin Hoarder achievement unlocks at 10000 total lifetime coins
-                            if (_G.stats.total_coins_earned or 0) >= 10000 and _G.unlockAchievement then
-                                _G.unlockAchievement("ach_coin_hoarder")
+                            if _G.checkCoinAchievements then
+                                _G.checkCoinAchievements()
                             end
                         end
                         self.max_score_for_coins = self.score

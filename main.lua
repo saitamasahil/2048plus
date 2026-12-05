@@ -411,8 +411,8 @@ function love.load(args)
                 _G.stats.claimed_achievements = _G.stats.claimed_achievements or {}
                 _G.stats.claimed_achievements[id] = true
                 save.saveStats(_G.stats)
-                if (_G.stats.total_coins_earned or 0) >= 10000 and _G.unlockAchievement then
-                    _G.unlockAchievement("ach_coin_hoarder")
+                if _G.checkCoinAchievements then
+                    _G.checkCoinAchievements()
                 end
             end
             renderer.showToast("Unlocked: " .. (names[id] or id) .. "!", 2.2, id)
@@ -594,12 +594,9 @@ function love.load(args)
     _G.store_sort_mode = _G.stats.store_sort_mode or 0
     if _G.store_sort_mode > 9 then _G.store_sort_mode = 0 end
 
-    -- Check Coin Hoarder and Best Friend on startup
-    if (_G.stats.total_coins_earned or 0) >= 10000 and _G.unlockAchievement then
-        _G.unlockAchievement("ach_coin_hoarder")
-    end
-    if (_G.stats.total_spent_coins or 0) >= 5000 and _G.unlockAchievement then
-        _G.unlockAchievement("ach_big_spender")
+    -- Check economy and companion achievements on startup
+    if _G.checkCoinAchievements then
+        _G.checkCoinAchievements()
     end
     if _G.recordDogBreedPlayed then
         _G.recordDogBreedPlayed(_G.active_dog_breed)
@@ -620,8 +617,8 @@ function love.load(args)
         end
         if awarded_retroactive then
             save.saveStats(_G.stats)
-            if (_G.stats.total_coins_earned or 0) >= 10000 and _G.unlockAchievement then
-                _G.unlockAchievement("ach_coin_hoarder")
+            if _G.checkCoinAchievements then
+                _G.checkCoinAchievements()
             end
         end
     end
@@ -1130,8 +1127,8 @@ function love.update(dt)
                             _G.stats.coins = _G.stats.coins - sel_item.cost
                             _G.stats.purchased_items["mascot_cat"] = 1
                             _G.stats.total_spent_coins = (_G.stats.total_spent_coins or 0) + sel_item.cost
-                            if _G.stats.total_spent_coins >= 5000 and _G.unlockAchievement then
-                                _G.unlockAchievement("ach_big_spender")
+                            if _G.checkCoinAchievements then
+                                _G.checkCoinAchievements()
                             end
                             save.saveStats(_G.stats)
                             _G.active_companion = "cat"
@@ -1159,8 +1156,8 @@ function love.update(dt)
                             _G.stats.coins = _G.stats.coins - sel_item.cost
                             _G.stats.purchased_items["mascot_dog"] = 1
                             _G.stats.total_spent_coins = (_G.stats.total_spent_coins or 0) + sel_item.cost
-                            if _G.stats.total_spent_coins >= 5000 and _G.unlockAchievement then
-                                _G.unlockAchievement("ach_big_spender")
+                            if _G.checkCoinAchievements then
+                                _G.checkCoinAchievements()
                             end
                             save.saveStats(_G.stats)
                             _G.active_companion = "dog"
@@ -1182,8 +1179,8 @@ function love.update(dt)
                             _G.stats.coins = _G.stats.coins - sel_item.cost
                             _G.stats[stat_key] = current + 1
                             _G.stats.total_spent_coins = (_G.stats.total_spent_coins or 0) + sel_item.cost
-                            if _G.stats.total_spent_coins >= 5000 and _G.unlockAchievement then
-                                _G.unlockAchievement("ach_big_spender")
+                            if _G.checkCoinAchievements then
+                                _G.checkCoinAchievements()
                             end
                             save.saveStats(_G.stats)
                             renderer.showToast("Purchased!")
@@ -1228,8 +1225,8 @@ function love.update(dt)
                         _G.stats.coins = _G.stats.coins - sel_item.cost
                         _G.stats.purchased_items[sel_item.id] = 1
                         _G.stats.total_spent_coins = (_G.stats.total_spent_coins or 0) + sel_item.cost
-                        if _G.stats.total_spent_coins >= 5000 and _G.unlockAchievement then
-                            _G.unlockAchievement("ach_big_spender")
+                        if _G.checkCoinAchievements then
+                            _G.checkCoinAchievements()
                         end
                         save.saveStats(_G.stats)
                         if sel_item.id == "secret_key" then
@@ -1678,8 +1675,8 @@ function love.update(dt)
                     _G.stats.total_coins_earned = (_G.stats.total_coins_earned or 0) + 9999
                     save.saveStats(_G.stats)
                     renderer.showToast("Added 9999 Coins! Total: " .. _G.stats.coins)
-                    if (_G.stats.total_coins_earned or 0) >= 10000 and _G.unlockAchievement then
-                        _G.unlockAchievement("ach_coin_hoarder")
+                    if _G.checkCoinAchievements then
+                        _G.checkCoinAchievements()
                     end
                 elseif _G.cheats_selection == 5 then
                     if _G.cheat_debug_layout == "None" or _G.cheat_debug_layout == nil then

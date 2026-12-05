@@ -13516,11 +13516,11 @@ achievementsList = {
 
     -- Store & Jukebox
     { id = "ach_melody_maker",     name = "Melody Maker",      desc = "Listen to 5 different tracks in the Jukebox",                    reward = "Lo-Fi Theme",      coins = 150 },
-    { id = "ach_big_spender",      name = "Big Spender",       desc = "Spend 5,000 total coins in the Store",                           reward = "Luxe Theme",       coins = 300 },
+    { id = "ach_big_spender",      name = "Big Spender",       desc = "Spend 3,000 total coins in the Store",                           reward = "Luxe Theme",       coins = 250 },
     { id = "ach_first_shield",     name = "Second Chance",     desc = "Use a Second Chance Shield to clear a row or column",            reward = "Sapphire Theme",   coins = 200 },
 
     -- Companions & Economy
-    { id = "ach_coin_hoarder",     name = "Coin Hoarder",      desc = "Earn 10,000 total coins",                                        reward = "Pastel Theme",     coins = 250 },
+    { id = "ach_coin_hoarder",     name = "Coin Hoarder",      desc = "Earn 5,000 total coins",                                         reward = "Pastel Theme",     coins = 300 },
     { id = "ach_best_friend",      name = "Best Friend",       desc = "Play with all 4 dog pals",                                       reward = "Pawprint Theme",   coins = 200 },
     { id = "ach_purrfect_run",     name = "Purrfect Run",      desc = "Create a 2048 tile with the cat companion active",               reward = "Neko Night Theme", coins = 250 },
     { id = "ach_goose_shield",     name = "You Can't Kill Me",  desc = "Try to erase something that refuses to leave",                    coins = 1000 }

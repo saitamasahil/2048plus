@@ -151,4 +151,20 @@ _G.active_dog_breed = "roxy"
 -- Store filter and sort mode
 _G.store_sort_mode = 0
 
+-- Economy achievement targets
+_G.BIG_SPENDER_TARGET = 3000
+_G.COIN_HOARDER_TARGET = 5000
+
+function _G.checkCoinAchievements()
+    if not _G.stats or not _G.unlockAchievement then
+        return
+    end
+    if (_G.stats.total_coins_earned or 0) >= _G.COIN_HOARDER_TARGET then
+        _G.unlockAchievement("ach_coin_hoarder")
+    end
+    if (_G.stats.total_spent_coins or 0) >= _G.BIG_SPENDER_TARGET then
+        _G.unlockAchievement("ach_big_spender")
+    end
+end
+
 
