@@ -1362,6 +1362,62 @@ function android_console.touchcancelled(id)
     fs_swipe_track[id] = nil
 end
 
+-- Map virtual screen tap coordinates to a powerup target tile or row/column
+local function tryHandleTargetingTap(vx, vy)
+    local g = _G.game
+    local state = g and g.state
+    local is_targeting = _G.powerup_targeting or (g and (
+        state == Game.STATE_TARGETING_BOMB
+        or state == Game.STATE_TARGETING_SWAP_1
+        or state == Game.STATE_TARGETING_SWAP_2
+        or state == Game.STATE_TARGETING_SHIELD
+    ))
+    if not is_targeting then
+        return false
+    end
+
+    local r_layout = renderer.getLayout and renderer.getLayout()
+    if not r_layout then
+        return false
+    end
+
+    local bx = r_layout.board_x or 16
+    local by = r_layout.board_y or 124
+    local bs = r_layout.board_size or 358
+    local gap = r_layout.cell_gap or 7
+    local csize = r_layout.cell_size or 80
+    local size = (g and g.size) or 4
+    if bs <= 0 or (csize + gap) <= 0 then
+        return false
+    end
+    if vx < bx or vx > (bx + bs) or vy < by or vy > (by + bs) then
+        return false
+    end
+
+    local col = math.floor((vx - bx - gap) / (csize + gap)) + 1
+    local row = math.floor((vy - by - gap) / (csize + gap)) + 1
+    if col < 1 or col > size or row < 1 or row > size then
+        return false
+    end
+
+    if g then
+        if state == Game.STATE_TARGETING_SHIELD then
+            if g.shield_mode == "col" then
+                g.shield_index = col
+            else
+                g.shield_index = row
+            end
+        else
+            g.cursorX = col
+            g.cursorY = row
+        end
+    end
+    emitEvent(input.events.CONFIRM)
+    triggerHaptic(0.02)
+    scheduleDeferredRelease(input.events.CONFIRM, 0.08)
+    return true
+end
+
 function android_console.touchreleased(id, x, y, dx, dy, pressure)
     local fs_touch_curr = fs_active_touches[id]
     if fs_button_pressed and ((fs_touch_curr and fs_touch_curr.type == "fs_button") or next(fs_active_touches) == nil) then
@@ -1477,37 +1533,7 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
             local tap_max = math.floor(threshold * 0.45)
             local dist_sq = diff_x * diff_x + diff_y * diff_y
             if dur < 0.35 and dist_sq <= (tap_max * tap_max) then
-                local renderer = require("renderer")
-                local r_layout = renderer.getLayout and renderer.getLayout()
-                if r_layout and (_G.powerup_targeting or (_G.game and (_G.game.state == Game.STATE_TARGETING_BOMB or _G.game.state == Game.STATE_TARGETING_SWAP_1 or _G.game.state == Game.STATE_TARGETING_SWAP_2 or _G.game.state == Game.STATE_TARGETING_SHIELD))) then
-                    local bx = r_layout.board_x or 16
-                    local by = r_layout.board_y or 124
-                    local bs = r_layout.board_size or 358
-                    local gap = r_layout.cell_gap or 7
-                    local csize = r_layout.cell_size or 80
-                    local size = (_G.game and _G.game.size) or 4
-                    if sw.vx >= bx and sw.vx <= (bx + bs) and sw.vy >= by and sw.vy <= (by + bs) then
-                        local col = math.floor((sw.vx - bx - gap) / (csize + gap)) + 1
-                        local row = math.floor((sw.vy - by - gap) / (csize + gap)) + 1
-                        if col >= 1 and col <= size and row >= 1 and row <= size then
-                            if _G.game then
-                                if _G.game.state == Game.STATE_TARGETING_SHIELD then
-                                    if _G.game.shield_mode == "col" then
-                                        _G.game.shield_index = col
-                                    else
-                                        _G.game.shield_index = row
-                                    end
-                                else
-                                    _G.game.cursorX = col
-                                    _G.game.cursorY = row
-                                end
-                            end
-                            emitEvent(input.events.CONFIRM)
-                            triggerHaptic(0.02)
-                            scheduleDeferredRelease(input.events.CONFIRM, 0.08)
-                        end
-                    end
-                end
+                tryHandleTargetingTap(sw.vx, sw.vy)
             elseif abs_x >= threshold or abs_y >= threshold then
                 sw.fired = true
                 console_has_swiped = true
@@ -1581,29 +1607,9 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
             local gy = (y - geo.screen_y) / geo.scale_y
 
             -- Powerup tile targeting
-            if _G.powerup_targeting and _G.grid and _G.grid_x and _G.grid_y and _G.cell_size then
-                local col = math.floor((gx - _G.grid_x) / _G.cell_size) + 1
-                local row = math.floor((gy - _G.grid_y) / _G.cell_size) + 1
-                local size = _G.grid_size or 4
-                if col >= 1 and col <= size and row >= 1 and row <= size then
-                    if _G.game then
-                        if _G.game.state == Game.STATE_TARGETING_SHIELD then
-                            if _G.game.shield_mode == "col" then
-                                _G.game.shield_index = col
-                            else
-                                _G.game.shield_index = row
-                            end
-                        else
-                            _G.game.cursorX = col
-                            _G.game.cursorY = row
-                        end
-                    end
-                    emitEvent(input.events.CONFIRM)
-                    triggerHaptic(0.02)
-                    scheduleDeferredRelease(input.events.CONFIRM, 0.08)
-                    swipe_track[id] = nil
-                    return
-                end
+            if tryHandleTargetingTap(gx, gy) then
+                swipe_track[id] = nil
+                return
             end
 
             -- Tap screen during gameplay to toggle overlay with full screen icon
