@@ -62,7 +62,7 @@ function Game.new(mode)
     self.timerFlashTimer = 0
     self.timerPopTimer = 0
     self.lastCountdownSecond = nil
-    self.second_chance_count = (_G.stats and _G.stats.second_chance_count) or 0
+    self:syncSecondChanceCount(0)
 
     -- Plus Mode state
     local initial_powerups = _G.cheat_max_powerups and 99 or 0
@@ -158,6 +158,8 @@ function Game.new(mode)
             end
         end
 
+        self:syncSecondChanceCount(savedState.second_chance_count or 0)
+
         if self.mode == "timeattack" and (self.timesUp or (self.timeLeft and self.timeLeft <= 0)) then
             self.state = Game.STATE_LOST
             self.timesUp = true
@@ -217,7 +219,6 @@ function Game.new(mode)
         end
 
         self.coin_rush_active = savedState.coin_rush_active or false
-        self.second_chance_count = savedState.second_chance_count or 0
         self.start_booster_val = savedState.start_booster_val
         self.used_booster_this_run = savedState.used_booster_this_run or ((savedState.start_booster_val or 0) > 0) or false
         self.runTime = savedState.runTime or 0
@@ -1205,7 +1206,7 @@ function Game:restart()
     self.runTime = 0
     self.undo_used_this_run = 0
     self.swap_used_this_run = 0
-    self.second_chance_count = (_G.stats and _G.stats.second_chance_count) or 0
+    self:syncSecondChanceCount(0)
     self.start_booster_val = nil
     self:addStartTiles()
     -- Consume Coin Rush Ticket if owned
@@ -1572,6 +1573,17 @@ function Game:isAnimating()
     return self.animationTimer > 0
 end
 
+function Game:syncSecondChanceCount(fallback)
+    if _G.stats then
+        self.second_chance_count = _G.stats.second_chance_count or 0
+    elseif fallback ~= nil then
+        self.second_chance_count = fallback
+    else
+        self.second_chance_count = self.second_chance_count or 0
+    end
+    return self.second_chance_count
+end
+
 function Game:startShieldTargeting()
     if self.mode == "nomercy" then
         local renderer = require("renderer")
@@ -1587,7 +1599,7 @@ function Game:startShieldTargeting()
         end
         return
     end
-    local count = self.second_chance_count or 0
+    local count = self:syncSecondChanceCount()
     if count <= 0 then
         local sound = require("sound")
         local renderer = require("renderer")
@@ -1641,7 +1653,7 @@ end
 
 function Game:confirmShieldTarget()
     if self.state ~= Game.STATE_TARGETING_SHIELD then return end
-    local count = self.second_chance_count or 0
+    local count = self:syncSecondChanceCount()
     if count <= 0 then
         self:cancelShieldTargeting()
         return
