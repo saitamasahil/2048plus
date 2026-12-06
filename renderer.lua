@@ -12290,7 +12290,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             badge_bg_col = nil
             badge_border_col = nil
             badge_txt_col = {ui_text[1], ui_text[2], ui_text[3], 0.85 * cur_a}
-            badge_txt = custom_unowned_txt or "PRESS A TO EQUIP"
+            badge_txt = renderer.formatText(custom_unowned_txt or "PRESS A TO EQUIP")
         else
             badge_bg_col = nil
             badge_border_col = nil
@@ -15199,7 +15199,7 @@ function renderer.getStoreItems()
         {id="theme_synthwave",category="theme",    cost=500,  name="Synthwave 80s Theme",    desc="Unlock retro 80s retrowave theme"},
 
         -- Secret Master Code
-        {id="secret_key",    category="secret",    cost=10000, name="Secret Passcode Reveal",desc=(_G.stats and _G.stats.purchased_items and _G.stats.purchased_items["secret_key"]) and "Enter code on Main Menu" or "Unlock master code to access Secret Menu"}
+        {id="secret_key",    category="secret",    cost=5000,  name="Secret Passcode Reveal",desc=(_G.stats and _G.stats.purchased_items and _G.stats.purchased_items["secret_key"]) and "Enter code on Main Menu" or "Unlock master code to access Secret Menu"}
     }
 
     local sort_mode = _G.store_sort_mode or 0
@@ -15408,6 +15408,17 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
 
     -- Items List
     local items = renderer.getStoreItems()
+    if #items > 0 then
+        selection = math.max(1, math.min(#items, selection or 1))
+        if _G.store_selection and _G.store_selection > #items then
+            _G.store_selection = #items
+        end
+    else
+        selection = 1
+        if _G.store_selection and _G.store_selection ~= 1 then
+            _G.store_selection = 1
+        end
+    end
 
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
