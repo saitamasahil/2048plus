@@ -198,7 +198,7 @@ function Game.new(mode)
                 end
                 self.shield_index = math.max(1, math.min(self.size, self.shield_index or 1))
             end
-        elseif self.state == Game.STATE_PLAYING and not self.won and not self:movesAvailable() then
+        elseif (self.state == Game.STATE_PLAYING or self.state == Game.STATE_ENDLESS) and not self:movesAvailable() then
             self.state = Game.STATE_LOST
         end
 
@@ -904,6 +904,9 @@ function Game:move(direction)
         self.grid:restoreState(pendingUndoState)
         self.score = pendingUndoScore
         self.moved = false
+        if (self.state == Game.STATE_PLAYING or self.state == Game.STATE_ENDLESS) and not self:movesAvailable() then
+            self:settleAfterBoardChange(true)
+        end
         return false
     end
 
@@ -1135,11 +1138,26 @@ function Game:undo()
     self:flushSaveState()
 end
 
+function Game:settleAfterBoardChange(immediateSave)
+    if not self:movesAvailable() then
+        self.state = Game.STATE_LOST
+        local sound = require("sound")
+        sound.playGameOver()
+        self:flushSaveState()
+        return
+    end
+    self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
+    if immediateSave then
+        self:flushSaveState()
+    else
+        self:saveGameState()
+    end
+end
+
 function Game:continueGame()
     -- Endless mode continuation
     if self.state == Game.STATE_WON then
-        self.state = Game.STATE_ENDLESS
-        self:flushSaveState()
+        self:settleAfterBoardChange(true)
     end
 end
 
@@ -1419,8 +1437,7 @@ function Game:confirmTarget()
                 save.saveAchievements(_G.achievements)
             end
 
-            self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
-            self:saveGameState()
+            self:settleAfterBoardChange(false)
         else
             -- Cannot swap with self; cancel
             self.swapTarget = nil
@@ -1680,9 +1697,8 @@ function Game:confirmShieldTarget()
         rend.showToast("Shield Cleared " .. lbl .. "!")
     end
 
-    -- Return to active gameplay
-    self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
-    self:saveGameState()
+    -- Return to active gameplay or Game Over if no moves remain
+    self:settleAfterBoardChange(false)
 end
 
 function Game:cancelShieldTargeting()
