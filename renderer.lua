@@ -190,6 +190,33 @@ local help_trans = {
     last_state = nil,
 }
 
+renderer._footer = {
+    ui = {
+        timer = 0,
+        screen_id = nil,
+        old_actions = nil,
+        last_actions = nil,
+        old_dpad = nil,
+        last_dpad = nil,
+        old_dpad_label = nil,
+        last_dpad_label = nil,
+        last_sig = nil,
+    },
+}
+
+function renderer._footer.resetUi()
+    local u = renderer._footer.ui
+    u.timer = 0
+    u.screen_id = nil
+    u.old_actions = nil
+    u.last_actions = nil
+    u.old_dpad = nil
+    u.last_dpad = nil
+    u.old_dpad_label = nil
+    u.last_dpad_label = nil
+    u.last_sig = nil
+end
+
 -- Arcade Menu animation state
 local arcade_panel_y_offset = 9999  -- starts fully hidden off screen below
 local arcade_panel_target = 9999    -- target offset
@@ -415,6 +442,7 @@ function renderer.resetMenuAnimation()
     help_trans.old_dpad = nil
     help_trans.last_dpad = nil
     help_trans.last_state = nil
+    renderer._footer.resetUi()
 end
 
 function renderer.captureOldTutorialSlide(page)
@@ -7743,6 +7771,227 @@ end
 
 renderer.drawKeyBadge = drawKeyBadge
 
+function renderer._footer.getSig(dpad_visible, dpad_label, actions)
+    local parts = { dpad_visible and (dpad_label or "") or "NONE" }
+    for _, act in ipairs(actions) do
+        parts[#parts + 1] = (act.key or "") .. ":" .. (act.label or "")
+    end
+    return table.concat(parts, "|")
+end
+
+function renderer._footer.draw(opts)
+    local scale = _G.scale or 1
+    local trans = opts.trans
+    local dpad_visible = opts.dpad_visible
+    local dpad_label = opts.dpad_label or ""
+    local actions = opts.actions or {}
+    local badge_y = opts.badge_y
+    local badge_h = opts.badge_h
+    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local item_gap = opts.item_gap or math.floor(10 * scale)
+    local label_gap = opts.label_gap or math.floor(4 * scale)
+    local skip_trans = opts.skip_transition == true
+
+    if opts.screen_id and not skip_trans then
+        local sig = renderer._footer.getSig(dpad_visible, dpad_label, actions)
+        if trans.screen_id ~= opts.screen_id then
+            trans.screen_id = opts.screen_id
+            trans.timer = 0
+            trans.old_actions = nil
+            trans.old_dpad = dpad_visible
+            trans.old_dpad_label = dpad_label
+            trans.last_actions = actions
+            trans.last_dpad = dpad_visible
+            trans.last_dpad_label = dpad_label
+            trans.last_sig = sig
+        elseif trans.last_sig ~= sig then
+            trans.last_sig = sig
+            if _G.screen_transitions then
+                trans.timer = FOOTER_PROMPT_DURATION
+                trans.old_actions = trans.last_actions
+                trans.old_dpad = trans.last_dpad
+                trans.old_dpad_label = trans.last_dpad_label
+            else
+                trans.timer = 0
+                trans.old_actions = nil
+                trans.old_dpad = nil
+                trans.old_dpad_label = nil
+            end
+        end
+    end
+
+    local is_trans = (not skip_trans) and _G.screen_transitions and trans.timer > 0 and trans.old_actions ~= nil
+    local t_prog = is_trans and math.max(0, math.min(1, 1 - (trans.timer / FOOTER_PROMPT_DURATION))) or 0
+    local p = 1 - (1 - t_prog) ^ 3
+    local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
+
+    local dpad_x = opts.left_x
+    local dpad_size = math.floor(24 * scale)
+    local dpad_lbl_x = dpad_x + dpad_size + math.floor(6 * scale)
+    local dpad_badge_y = badge_y + (badge_h - dpad_size) / 2
+
+    if not is_trans then
+        if dpad_visible then
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size)
+            love.graphics.setFont(font_help_label)
+            love.graphics.setColor(ui_text)
+            love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
+        end
+    else
+        local prev_dpad = (trans.old_dpad ~= nil) and trans.old_dpad or dpad_visible
+        local prev_dpad_label = trans.old_dpad_label or dpad_label
+        if dpad_visible and prev_dpad then
+            if prev_dpad_label == dpad_label then
+                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size)
+                love.graphics.setFont(font_help_label)
+                love.graphics.setColor(ui_text)
+                love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
+            else
+                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, nil, nil, nil, pop, t_prog)
+                love.graphics.setFont(font_help_label)
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+                love.graphics.print(prev_dpad_label, dpad_lbl_x, lbl_y)
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
+            end
+        elseif dpad_visible and not prev_dpad then
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, p, nil, nil, pop, t_prog)
+            love.graphics.setFont(font_help_label)
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+            love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
+        elseif not dpad_visible and prev_dpad then
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, 1 - p)
+            love.graphics.setFont(font_help_label)
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+            love.graphics.print(prev_dpad_label, dpad_lbl_x, lbl_y)
+        end
+    end
+
+    local right_x = opts.right_x
+    local help_alpha = opts.help_alpha or 1.0
+    local orig_help_key_color = help_key_color
+    local orig_help_key_text = help_key_text
+    local orig_ui_text = ui_text
+
+    if help_alpha < 1.0 then
+        if type(orig_help_key_color) == "table" then
+            help_key_color = {orig_help_key_color[1], orig_help_key_color[2], orig_help_key_color[3], (orig_help_key_color[4] or 1.0) * help_alpha}
+        end
+        if type(orig_help_key_text) == "table" then
+            help_key_text = {orig_help_key_text[1], orig_help_key_text[2], orig_help_key_text[3], (orig_help_key_text[4] or 1.0) * help_alpha}
+        end
+        if type(orig_ui_text) == "table" then
+            ui_text = {orig_ui_text[1], orig_ui_text[2], orig_ui_text[3], (orig_ui_text[4] or 1.0) * help_alpha}
+        end
+    end
+
+    if not is_trans then
+        for _, action in ipairs(actions) do
+            love.graphics.setFont(font_help_label)
+            local lbl_w = font_help_label:getWidth(action.label)
+            right_x = right_x - lbl_w
+            love.graphics.setColor(ui_text)
+            love.graphics.print(action.label, right_x, lbl_y)
+
+            right_x = right_x - label_gap
+            local key_w = renderer.getHelpBadgeWidth(action.key, font_help_key)
+            if action.key == "DPAD" then
+                key_w = badge_h
+            end
+            right_x = right_x - key_w
+            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
+
+            right_x = right_x - item_gap
+        end
+    else
+        local num_new = #actions
+        local num_old = #trans.old_actions
+        local max_items = math.max(num_new, num_old)
+
+        for i = 1, max_items do
+            local new_act = actions[i]
+            local old_act = trans.old_actions[i]
+
+            if new_act and old_act then
+                local old_key_w = renderer.getHelpBadgeWidth(old_act.key, font_help_key)
+                local new_key_w = renderer.getHelpBadgeWidth(new_act.key, font_help_key)
+                if old_act.key == "DPAD" then old_key_w = badge_h end
+                if new_act.key == "DPAD" then new_key_w = badge_h end
+                local key_w = math.floor(old_key_w + (new_key_w - old_key_w) * p)
+
+                local old_lbl_w = font_help_label:getWidth(old_act.label)
+                local new_lbl_w = font_help_label:getWidth(new_act.label)
+                local lbl_w = math.floor(old_lbl_w + (new_lbl_w - old_lbl_w) * p)
+
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_help_label)
+
+                if old_act.label == new_act.label then
+                    love.graphics.setColor(ui_text)
+                    love.graphics.print(new_act.label, right_x, lbl_y)
+                else
+                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+                    love.graphics.print(old_act.label, right_x + math.floor((lbl_w - old_lbl_w) / 2), lbl_y)
+                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                    love.graphics.print(new_act.label, right_x + math.floor((lbl_w - new_lbl_w) / 2), lbl_y)
+                end
+
+                right_x = right_x - label_gap - key_w
+                local act_changed = (old_act.key ~= new_act.key) or (old_act.label ~= new_act.label)
+                local badge_pop = (opts.pop_unchanged or act_changed) and pop or nil
+                local badge_prog = (opts.pop_unchanged or act_changed) and t_prog or nil
+                if old_act.key == new_act.key then
+                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, nil, badge_pop, badge_prog)
+                else
+                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, old_act.key, badge_pop, badge_prog)
+                end
+
+                right_x = right_x - item_gap
+
+            elseif new_act and not old_act then
+                local key_w = renderer.getHelpBadgeWidth(new_act.key, font_help_key)
+                if new_act.key == "DPAD" then key_w = badge_h end
+                local lbl_w = font_help_label:getWidth(new_act.label)
+
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_help_label)
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                love.graphics.print(new_act.label, right_x, lbl_y)
+
+                right_x = right_x - label_gap - key_w
+                drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, p, nil, nil, pop, t_prog)
+
+                right_x = right_x - item_gap
+
+            elseif not new_act and old_act then
+                local key_w = renderer.getHelpBadgeWidth(old_act.key, font_help_key)
+                if old_act.key == "DPAD" then key_w = badge_h end
+                local lbl_w = font_help_label:getWidth(old_act.label)
+
+                right_x = right_x - lbl_w
+                love.graphics.setFont(font_help_label)
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+                love.graphics.print(old_act.label, right_x, lbl_y)
+
+                right_x = right_x - label_gap - key_w
+                drawKeyBadge(old_act.key, right_x, badge_y, key_w, badge_h, 1 - p)
+
+                right_x = right_x - item_gap
+            end
+        end
+    end
+
+    if not skip_trans then
+        trans.last_actions = actions
+        trans.last_dpad = dpad_visible
+        trans.last_dpad_label = dpad_label
+    end
+
+    help_key_color = orig_help_key_color
+    help_key_text = orig_help_key_text
+    ui_text = orig_ui_text
+end
+
 -- ============================================================================
 -- Draw controls help section
 -- ============================================================================
@@ -7935,161 +8184,20 @@ function renderer.drawHelp(game)
         end
     end
 
-    local is_trans = _G.screen_transitions and help_trans.timer > 0 and help_trans.old_actions ~= nil
-    local t_prog = is_trans and math.max(0, math.min(1, 1 - (help_trans.timer / FOOTER_PROMPT_DURATION))) or 0
-    local p = 1 - (1 - t_prog) ^ 3
-    local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
-
-    -- D-PAD section left side
-    local dpad_x = bar_x + math.floor(10 * scale)
-    local dpad_size = math.floor(24 * scale)
-
-    if not is_trans then
-        if dpad_visible then
-            drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-            love.graphics.setFont(font_help_label)
-            love.graphics.setColor(ui_text)
-            love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
-        end
-    else
-        local prev_dpad = (help_trans.old_dpad ~= nil) and help_trans.old_dpad or dpad_visible
-        if dpad_visible and prev_dpad then
-            drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-            love.graphics.setFont(font_help_label)
-            love.graphics.setColor(ui_text)
-            love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
-        elseif dpad_visible and not prev_dpad then
-            drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size, p, nil, nil, pop, t_prog)
-            love.graphics.setFont(font_help_label)
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
-            love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
-        elseif not dpad_visible and prev_dpad then
-            drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size, 1 - p)
-            love.graphics.setFont(font_help_label)
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
-            love.graphics.print("Move", dpad_x + dpad_size + math.floor(6 * scale), lbl_y)
-        end
-    end
-
-    -- Action buttons right side
-    local right_x = bar_x + bar_w - math.floor(10 * scale)
-
-    local orig_help_key_color = help_key_color
-    local orig_help_key_text = help_key_text
-    local orig_ui_text = ui_text
-
-    if help_alpha < 1.0 then
-        if type(orig_help_key_color) == "table" then
-            help_key_color = {orig_help_key_color[1], orig_help_key_color[2], orig_help_key_color[3], (orig_help_key_color[4] or 1.0) * help_alpha}
-        end
-        if type(orig_help_key_text) == "table" then
-            help_key_text = {orig_help_key_text[1], orig_help_key_text[2], orig_help_key_text[3], (orig_help_key_text[4] or 1.0) * help_alpha}
-        end
-        if type(orig_ui_text) == "table" then
-            ui_text = {orig_ui_text[1], orig_ui_text[2], orig_ui_text[3], (orig_ui_text[4] or 1.0) * help_alpha}
-        end
-    end
-
-    if not is_trans then
-        for _, action in ipairs(actions) do
-            love.graphics.setFont(font_help_label)
-            local lbl_w = font_help_label:getWidth(action.label)
-            right_x = right_x - lbl_w
-            love.graphics.setColor(ui_text)
-            love.graphics.print(action.label, right_x, lbl_y)
-
-            right_x = right_x - label_gap
-            local key_w = renderer.getHelpBadgeWidth(action.key, font_help_key)
-            if action.key == "DPAD" then
-                key_w = badge_h
-            end
-            right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-            right_x = right_x - item_gap
-        end
-    else
-        local num_new = #actions
-        local num_old = #help_trans.old_actions
-        local max_items = math.max(num_new, num_old)
-
-        for i = 1, max_items do
-            local new_act = actions[i]
-            local old_act = help_trans.old_actions[i]
-
-            if new_act and old_act then
-                local old_key_w = renderer.getHelpBadgeWidth(old_act.key, font_help_key)
-                local new_key_w = renderer.getHelpBadgeWidth(new_act.key, font_help_key)
-                if old_act.key == "DPAD" then old_key_w = badge_h end
-                if new_act.key == "DPAD" then new_key_w = badge_h end
-                local key_w = math.floor(old_key_w + (new_key_w - old_key_w) * p)
-
-                local old_lbl_w = font_help_label:getWidth(old_act.label)
-                local new_lbl_w = font_help_label:getWidth(new_act.label)
-                local lbl_w = math.floor(old_lbl_w + (new_lbl_w - old_lbl_w) * p)
-
-                right_x = right_x - lbl_w
-                love.graphics.setFont(font_help_label)
-
-                if old_act.label == new_act.label then
-                    love.graphics.setColor(ui_text)
-                    love.graphics.print(new_act.label, right_x, lbl_y)
-                else
-                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
-                    love.graphics.print(old_act.label, right_x + math.floor((lbl_w - old_lbl_w) / 2), lbl_y)
-                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
-                    love.graphics.print(new_act.label, right_x + math.floor((lbl_w - new_lbl_w) / 2), lbl_y)
-                end
-
-                right_x = right_x - label_gap - key_w
-                if old_act.key == new_act.key then
-                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, nil, pop, t_prog)
-                else
-                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, old_act.key, pop, t_prog)
-                end
-
-                right_x = right_x - item_gap
-
-            elseif new_act and not old_act then
-                local key_w = renderer.getHelpBadgeWidth(new_act.key, font_help_key)
-                if new_act.key == "DPAD" then key_w = badge_h end
-                local lbl_w = font_help_label:getWidth(new_act.label)
-
-                right_x = right_x - lbl_w
-                love.graphics.setFont(font_help_label)
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
-                love.graphics.print(new_act.label, right_x, lbl_y)
-
-                right_x = right_x - label_gap - key_w
-                drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, p, nil, nil, pop, t_prog)
-
-                right_x = right_x - item_gap
-
-            elseif not new_act and old_act then
-                local key_w = renderer.getHelpBadgeWidth(old_act.key, font_help_key)
-                if old_act.key == "DPAD" then key_w = badge_h end
-                local lbl_w = font_help_label:getWidth(old_act.label)
-
-                right_x = right_x - lbl_w
-                love.graphics.setFont(font_help_label)
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
-                love.graphics.print(old_act.label, right_x, lbl_y)
-
-                right_x = right_x - label_gap - key_w
-                drawKeyBadge(old_act.key, right_x, badge_y, key_w, badge_h, 1 - p)
-
-                right_x = right_x - item_gap
-            end
-        end
-    end
-
-    help_trans.last_actions = actions
-    help_trans.last_dpad = dpad_visible
-
-    -- Restore original file-scope colors
-    help_key_color = orig_help_key_color
-    help_key_text = orig_help_key_text
-    ui_text = orig_ui_text
+    renderer._footer.draw({
+        trans = help_trans,
+        left_x = bar_x + math.floor(10 * scale),
+        right_x = bar_x + bar_w - math.floor(10 * scale),
+        badge_y = badge_y,
+        badge_h = badge_h,
+        item_gap = item_gap,
+        label_gap = label_gap,
+        dpad_visible = dpad_visible,
+        dpad_label = "Move",
+        actions = actions,
+        help_alpha = help_alpha,
+        pop_unchanged = true,
+    })
 
     -- Draw Coin notification in footer
     if coin_alpha > 0 and coin_toast_text and coin_toast_text ~= "" then
@@ -9008,10 +9116,16 @@ function renderer.updateTransition(dt)
         end
     end
     renderer.checkControlModeChange()
+    local uft = renderer._footer.ui
+    if uft.screen_id and _G.appState ~= uft.screen_id then
+        renderer._footer.resetUi()
+    end
     if not _G.screen_transitions then
         footer_prompt_anim_timer = 0
         footer_prompt_prev_kb_mode = nil
         help_trans.timer = 0
+        uft.timer = 0
+        uft.old_actions = nil
     else
         if footer_prompt_anim_timer > 0 then
             footer_prompt_anim_timer = math.max(0, footer_prompt_anim_timer - dt)
@@ -9021,6 +9135,9 @@ function renderer.updateTransition(dt)
         end
         if help_trans.timer > 0 then
             help_trans.timer = math.max(0, help_trans.timer - dt)
+        end
+        if uft.timer > 0 then
+            uft.timer = math.max(0, uft.timer - dt)
         end
     end
     if toast_timer > 0 then
@@ -13151,7 +13268,6 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
     -- Standardized Help Footer
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
     local right_x = w - math.floor(20 * scale)
@@ -13201,16 +13317,8 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
     end
 
     local is_studio_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)
-    if tab ~= 4 or is_studio_unlocked then
-        local dpad_x = math.floor(20 * scale)
-        local dpad_size = math.floor(24 * scale)
-        drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-        dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
-        love.graphics.setFont(font_help_label)
-        love.graphics.setColor(ui_text)
-        local dpad_label = (tab == 4) and "Adjust" or "Browse"
-        love.graphics.print(dpad_label, dpad_x, lbl_y)
-    end
+    local dpad_visible = (tab ~= 4 or is_studio_unlocked)
+    local dpad_label = (tab == 4) and "Adjust" or "Browse"
 
     local actions = {
         {key = "B", label = "Back"},
@@ -13227,20 +13335,20 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
         end
     end
 
-    for _, action in ipairs(actions) do
-        love.graphics.setFont(font_help_label)
-        local lbl_w = font_help_label:getWidth(action.label)
-        right_x = right_x - lbl_w
-        love.graphics.setColor(ui_text)
-        love.graphics.print(action.label, right_x, lbl_y)
-
-        right_x = right_x - label_gap
-        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-        right_x = right_x - key_w
-        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-        right_x = right_x - item_gap
-    end
+    renderer._footer.draw({
+        trans = renderer._footer.ui,
+        screen_id = "THEME_SELECT",
+        left_x = math.floor(20 * scale),
+        right_x = right_x,
+        badge_y = badge_y,
+        badge_h = badge_h,
+        item_gap = item_gap,
+        label_gap = label_gap,
+        dpad_visible = dpad_visible,
+        dpad_label = dpad_label,
+        actions = actions,
+        skip_transition = skip_transition,
+    })
 
     if not skip_transition and transition_timer > 0 and transition_canvas then
         love.graphics.stencil(drawStencilCircle, "replace", 1)
@@ -14422,21 +14530,8 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     local badge_y = h - badge_h - math.floor(7 * scale)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
+    local dpad_label = (active_tab == 1) and "Navigate" or "Scroll"
 
-    -- Left D-pad navigation
-    local left_x = padding
-    local dpad_size = math.floor(24 * scale)
-
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
-    drawKeyBadge("DPAD", left_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-    left_x = left_x + dpad_size + math.floor(6 * scale)
-    love.graphics.setFont(font_help_label)
-    love.graphics.setColor(ui_text)
-    local label = (active_tab == 1) and "Navigate" or "Scroll"
-    love.graphics.print(label, left_x, lbl_y)
-
-    -- Action buttons: B Back, optional A Equip, Y Theme
-    local right_x = w - padding
     local actions = {
         {key = "B", label = "Back"},
     }
@@ -14454,22 +14549,21 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         end
     end
     table.insert(actions, {key = "Y", label = "Switch Theme"})
-    for _, action in ipairs(actions) do
-        -- Label
-        love.graphics.setFont(font_help_label)
-        local lbl_w = font_help_label:getWidth(action.label)
-        right_x = right_x - lbl_w
-        love.graphics.setColor(ui_text)
-        love.graphics.print(action.label, right_x, lbl_y)
 
-        -- Badge
-        right_x = right_x - label_gap
-        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-        right_x = right_x - key_w
-        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-
-        right_x = right_x - item_gap
-    end
+    renderer._footer.draw({
+        trans = renderer._footer.ui,
+        screen_id = "ACHIEVEMENTS",
+        left_x = padding,
+        right_x = w - padding,
+        badge_y = badge_y,
+        badge_h = badge_h,
+        item_gap = item_gap,
+        label_gap = label_gap,
+        dpad_visible = true,
+        dpad_label = dpad_label,
+        actions = actions,
+        skip_transition = skip_transition or static_only,
+    })
 
     -- Theme transition overlay
     if not skip_transition and transition_timer > 0 and transition_canvas then
@@ -16645,19 +16739,6 @@ function renderer.drawJukebox(selection, skip_transition)
     end
 
     -- Footer Controls
-    local item_gap = math.floor(10 * scale)
-    local label_gap = math.floor(4 * scale)
-
-    local dpad_x = math.floor(20 * scale)
-    local dpad_size = math.floor(24 * scale)
-    drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-    dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
-    love.graphics.setFont(font_help_label)
-    love.graphics.setColor(ui_text)
-    love.graphics.print("Select / Seek", dpad_x, getFooterLabelY(badge_y, badge_h, font_help_label))
-
-    local right_x = w - math.floor(20 * scale)
-    local curr_sel_is_playing = (curr_idx == selection and curr_idx > 0) and is_actively_playing
     local a_label = (curr_idx == selection and curr_idx > 0 and is_playing) and (is_actively_playing and "Pause" or "Resume") or "Play"
     local actions = {
         {key = "B", label = "Back"},
@@ -16665,22 +16746,20 @@ function renderer.drawJukebox(selection, skip_transition)
         {key = "X", label = "Music Manager"},
         {key = "A", label = a_label}
     }
-    for _, action in ipairs(actions) do
-        love.graphics.setFont(font_help_label)
-        local lbl_w = font_help_label:getWidth(action.label)
-        right_x = right_x - lbl_w
-        love.graphics.setColor(ui_text)
-        love.graphics.print(action.label, right_x, getFooterLabelY(badge_y, badge_h, font_help_label))
-        right_x = right_x - label_gap
-        local key_w = math.max(math.floor(28 * scale), font_help_key:getWidth(action.key) + math.floor(12 * scale))
-        right_x = right_x - key_w
-        if action.key == "Y" then
-            renderer.theme_button_x = right_x + key_w / 2
-            renderer.theme_button_y = badge_y + badge_h / 2
-        end
-        drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
-        right_x = right_x - item_gap
-    end
+    renderer._footer.draw({
+        trans = renderer._footer.ui,
+        screen_id = "JUKEBOX",
+        left_x = math.floor(20 * scale),
+        right_x = w - math.floor(20 * scale),
+        badge_y = badge_y,
+        badge_h = badge_h,
+        item_gap = math.floor(10 * scale),
+        label_gap = math.floor(4 * scale),
+        dpad_visible = true,
+        dpad_label = "Select / Seek",
+        actions = actions,
+        skip_transition = skip_transition,
+    })
 
     -- Wireless manager modal
     if _G.jukebox_web_modal or jukebox_modal_state ~= "closed" or jukebox_modal_anim > 0 then
