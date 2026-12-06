@@ -119,6 +119,9 @@ function Game.new(mode)
         self.cursorX = savedState.cursorX
         self.cursorY = savedState.cursorY
         self.swapTarget = savedState.swapTarget
+        if self.state == Game.STATE_TARGETING_SWAP_2 and not self.swapTarget then
+            self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
+        end
         self.shield_mode = savedState.shield_mode
         self.shield_index = savedState.shield_index
         self.won = savedState.won or false
@@ -1042,8 +1045,15 @@ function Game:undo()
     end
 
     if state.won ~= nil then self.won = state.won end
-    if state.gameState ~= nil then
-        self.state = state.gameState
+    local gs = state.gameState
+    local is_targeting = gs == Game.STATE_TARGETING_BOMB
+        or gs == Game.STATE_TARGETING_SWAP_1
+        or gs == Game.STATE_TARGETING_SWAP_2
+        or gs == Game.STATE_TARGETING_SHIELD
+    if gs ~= nil and not is_targeting then
+        self.state = gs
+    elseif is_targeting then
+        self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
     else
         -- Reset game state if we were lost/won
         if self.state == Game.STATE_LOST then
@@ -1053,6 +1063,7 @@ function Game:undo()
             self.won = false
         end
     end
+    self.swapTarget = nil
 
     -- Clear animation states from newly restored grid
     self.grid:eachCell(function(x, y, tile)
@@ -1276,7 +1287,7 @@ function Game:confirmTarget()
                 score = self.score,
                 rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
                 won = self.won,
-                gameState = self.state
+                gameState = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
             }
             if _G.undo_mode == "unlimited" or self.mode == "plus" then
                 table.insert(self.undoHistory, pending)
@@ -1330,13 +1341,21 @@ function Game:confirmTarget()
             self.state = Game.STATE_TARGETING_SWAP_2
         end
     elseif self.state == Game.STATE_TARGETING_SWAP_2 then
+        if not self.swapTarget then
+            if self.grid.cells[cx] and self.grid.cells[cx][cy] then
+                self.swapTarget = {x = cx, y = cy}
+            else
+                self.state = Game.STATE_TARGETING_SWAP_1
+            end
+            return
+        end
         if (self.swapTarget.x ~= cx or self.swapTarget.y ~= cy) then
             local pending = {
                 gridState = self.grid:saveUndoState(),
                 score = self.score,
                 rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
                 won = self.won,
-                gameState = self.state,
+                gameState = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING,
                 undoTransitions = string.format("%d,%d,%d,%d,%d,%d,%d,%d",
                     self.swapTarget.x, self.swapTarget.y, cx, cy,
                     cx, cy, self.swapTarget.x, self.swapTarget.y)
