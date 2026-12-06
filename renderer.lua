@@ -7779,6 +7779,25 @@ function renderer._footer.getSig(dpad_visible, dpad_label, actions)
     return table.concat(parts, "|")
 end
 
+function renderer._footer.layoutActions(acts, start_rx, badge_h, label_gap, item_gap)
+    local list = {}
+    local by_key = {}
+    local rx = start_rx
+    love.graphics.setFont(font_help_label)
+    for _, act in ipairs(acts) do
+        local lbl_w = font_help_label:getWidth(act.label)
+        local key_w = renderer.getHelpBadgeWidth(act.key, font_help_key)
+        if act.key == "DPAD" then key_w = badge_h end
+        local entry = { key = act.key, label = act.label, rx = rx, lbl_w = lbl_w, key_w = key_w }
+        list[#list + 1] = entry
+        if act.key and not by_key[act.key] then
+            by_key[act.key] = entry
+        end
+        rx = rx - lbl_w - label_gap - key_w - item_gap
+    end
+    return list, by_key
+end
+
 function renderer._footer.draw(opts)
     local scale = _G.scale or 1
     local trans = opts.trans
@@ -7902,6 +7921,51 @@ function renderer._footer.draw(opts)
             drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
 
             right_x = right_x - item_gap
+        end
+    elseif not opts.pop_unchanged then
+        local old_list, old_by_key = renderer._footer.layoutActions(trans.old_actions, right_x, badge_h, label_gap, item_gap)
+        local new_list, new_by_key = renderer._footer.layoutActions(actions, right_x, badge_h, label_gap, item_gap)
+
+        for _, old_e in ipairs(old_list) do
+            if not new_by_key[old_e.key] then
+                love.graphics.setFont(font_help_label)
+                local lx = old_e.rx - old_e.lbl_w
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+                love.graphics.print(old_e.label, lx, lbl_y)
+                local bx = lx - label_gap - old_e.key_w
+                drawKeyBadge(old_e.key, bx, badge_y, old_e.key_w, badge_h, 1 - p)
+            end
+        end
+
+        for _, new_e in ipairs(new_list) do
+            local old_e = old_by_key[new_e.key]
+            if old_e then
+                local rx = old_e.rx + (new_e.rx - old_e.rx) * p
+                local lbl_w = math.floor(old_e.lbl_w + (new_e.lbl_w - old_e.lbl_w) * p)
+                local key_w = math.floor(old_e.key_w + (new_e.key_w - old_e.key_w) * p)
+                local lx = math.floor(rx - lbl_w)
+                love.graphics.setFont(font_help_label)
+                if old_e.label == new_e.label then
+                    love.graphics.setColor(ui_text)
+                    love.graphics.print(new_e.label, lx, lbl_y)
+                    local bx = lx - label_gap - key_w
+                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h)
+                else
+                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
+                    love.graphics.print(old_e.label, lx + math.floor((lbl_w - old_e.lbl_w) / 2), lbl_y)
+                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                    love.graphics.print(new_e.label, lx + math.floor((lbl_w - new_e.lbl_w) / 2), lbl_y)
+                    local bx = lx - label_gap - key_w
+                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, nil, nil, nil, pop, t_prog)
+                end
+            else
+                love.graphics.setFont(font_help_label)
+                local lx = new_e.rx - new_e.lbl_w
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                love.graphics.print(new_e.label, lx, lbl_y)
+                local bx = lx - label_gap - new_e.key_w
+                drawKeyBadge(new_e.key, bx, badge_y, new_e.key_w, badge_h, p, nil, nil, pop, t_prog)
+            end
         end
     else
         local num_new = #actions
