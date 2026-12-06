@@ -1499,7 +1499,7 @@ function Game:update(dt)
                 self.lastCountdownSecond = nil
                 local sound = require("sound")
                 sound.playGameOver()
-                self:saveGameState()  -- saves high score only, saveGameState returns early for timeattack
+                self:flushSaveState()
                 save.saveHighScore(self.highScore, self.mode)
             end
         end
