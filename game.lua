@@ -1633,27 +1633,9 @@ function Game:confirmShieldTarget()
     local sound = require("sound")
     local renderer = require("renderer")
 
-    -- Save undo snapshot
-    local pending = {
-        gridState = self.grid:saveUndoState(),
-        score = self.score,
-        rng = (self.rng and self.rng:getState()) or love.math.getRandomState(),
-        won = self.won,
-        gameState = self.prevShieldState or self.state
-    }
-    if _G.undo_mode == "unlimited" or self.mode == "plus" then
-        table.insert(self.undoHistory, pending)
-        if #self.undoHistory > 100 then
-            table.remove(self.undoHistory, 1)
-        end
-        self.canUndo = true
-    elseif _G.undo_mode == "classic" then
-        self.undoHistory = { pending }
-        self.canUndo = true
-    else
-        self.undoHistory = {}
-        self.canUndo = false
-    end
+    -- Commit shield rescue without creating an undo step back to Game Over
+    self.undoHistory = {}
+    self.canUndo = false
 
     -- Clear chosen row or column
     local cleared = 0
