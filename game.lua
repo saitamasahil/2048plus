@@ -375,6 +375,18 @@ function Game:flushSaveState()
     self:saveGameState(true)
 end
 
+-- Record per-run powerup or booster usage for achievement eligibility
+function Game:recordPowerupUse(is_booster)
+    if is_booster then
+        self.used_booster_this_run = true
+    end
+    self.powerups_used_this_run = (self.powerups_used_this_run or 0) + 1
+    if _G.achievements then
+        _G.achievements.powerups_used_this_run = self.powerups_used_this_run
+        save.saveAchievements(_G.achievements)
+    end
+end
+
 function Game:addStartTiles()
     if _G.cheat_debug_layout == "Fill Board" then
         _G.cheat_debug_layout = "None"
@@ -471,12 +483,7 @@ function Game:addStartTiles()
                 tile.booster_spawn_t = love.timer.getTime()
                 self.grid:insertTile(tile)
                 self.start_booster_val = booster_val
-                self.used_booster_this_run = true
-                self.powerups_used_this_run = (self.powerups_used_this_run or 0) + 1
-                if _G.achievements then
-                    _G.achievements.powerups_used_this_run = self.powerups_used_this_run
-                    save.saveAchievements(_G.achievements)
-                end
+                self:recordPowerupUse(true)
                 _G.stats[booster_key] = (_G.stats[booster_key] or 1) - 1
                 if save and save.saveStats then save.saveStats(_G.stats) end
             end
@@ -1010,11 +1017,7 @@ function Game:undo()
         end
     end
 
-    self.powerups_used_this_run = (self.powerups_used_this_run or 0) + 1
-    if _G.achievements then
-        _G.achievements.powerups_used_this_run = self.powerups_used_this_run
-        save.saveAchievements(_G.achievements)
-    end
+    self:recordPowerupUse(false)
     if _G.stats then
         _G.stats.undos_used = (_G.stats.undos_used or 0) + 1
         save.saveStats(_G.stats)
@@ -1345,11 +1348,7 @@ function Game:confirmTarget()
                 end
             end
 
-            self.powerups_used_this_run = (self.powerups_used_this_run or 0) + 1
-            if _G.achievements then
-                _G.achievements.powerups_used_this_run = self.powerups_used_this_run
-                save.saveAchievements(_G.achievements)
-            end
+            self:recordPowerupUse(false)
 
             self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
             self:flushSaveState()
@@ -1432,11 +1431,7 @@ function Game:confirmTarget()
 
 
 
-            self.powerups_used_this_run = (self.powerups_used_this_run or 0) + 1
-            if _G.achievements then
-                _G.achievements.powerups_used_this_run = self.powerups_used_this_run
-                save.saveAchievements(_G.achievements)
-            end
+            self:recordPowerupUse(false)
 
             self:settleAfterBoardChange(false)
         else
@@ -1684,12 +1679,13 @@ function Game:confirmShieldTarget()
         end
     end
 
-    -- Deduct 1 charge
+    -- Deduct 1 charge and mark run ineligible for no-powerup or no-booster achievements
     self.second_chance_count = math.max(0, count - 1)
     if _G.stats then
         _G.stats.second_chance_count = math.max(0, (_G.stats.second_chance_count or 0) - 1)
         if save and save.saveStats then save.saveStats(_G.stats) end
     end
+    self:recordPowerupUse(true)
 
     if _G.unlockAchievement then
         _G.unlockAchievement("ach_first_shield")
