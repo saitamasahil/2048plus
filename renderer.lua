@@ -11017,20 +11017,30 @@ function renderer.drawMainMenu(selection, skip_transition)
     local options = renderer.getMainMenuOptions()
     selection = math.max(1, math.min(#options, selection or 1))
     love.graphics.setFont(font_message)
-    local gap = 36 * scale
-    local menu_h = (#options - 1) * gap + font_message:getHeight()
+    local fh = font_message:getHeight()
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
 
-    -- Space theme-colored 2048 tile logo header
-    local header_h = math.floor(92 * scale)
-
-    local total_h = header_h + math.floor(8 * scale) + menu_h
+    -- Dynamically fit header, menu card, and row spacing inside available height
     local available_h = badge_y - math.floor(10 * scale)
-    local start_y = math.max(math.floor(12 * scale), math.floor((available_h - total_h) * 0.35))
+    local header_h = math.floor((#options >= 8 and 80 or 86) * scale)
+    local logo_to_card_gap = math.floor((#options >= 9 and 10 or 12) * scale)
+    local card_pad_v = math.floor(8 * scale)
+    local max_gap = math.floor(35 * scale)
+    local min_gap = math.floor(27 * scale)
+    local avail_for_rows = available_h - header_h - logo_to_card_gap - card_pad_v * 2 - fh - math.floor(20 * scale)
+    local gap = max_gap
+    if #options > 1 then
+        gap = math.max(min_gap, math.min(max_gap, math.floor(avail_for_rows / (#options - 1))))
+    end
+
+    local menu_h = (#options - 1) * gap + fh
+    local card_h = menu_h + card_pad_v * 2
+    local total_h = header_h + logo_to_card_gap + card_h
+    local start_y = math.max(math.floor(12 * scale), math.floor((available_h - total_h) * 0.5))
 
     -- Draw header
-    local tile_size = math.floor(header_h - math.floor(10 * scale))
+    local tile_size = math.floor(header_h - math.floor(8 * scale))
     if tile_size > 0 then
         local tile_x = math.floor((w - tile_size) / 2)
         local tile_y = math.floor(start_y + (header_h - tile_size) / 2)
@@ -11128,35 +11138,45 @@ function renderer.drawMainMenu(selection, skip_transition)
             }
         end
 
+        if _G.theme == "matrix" then
+            love.graphics.setColor(c_bg[1] or 0, c_bg[2] or 1, c_bg[3] or 0, 0.22)
+            love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
+            roundedRect("line", tile_x - math.floor(5 * scale), tile_y - math.floor(5 * scale), tile_size + math.floor(10 * scale), tile_size + math.floor(10 * scale), tile_size * 0.16)
+        else
+            local g1 = math.floor(10 * scale)
+            local g2 = math.floor(5 * scale)
+            love.graphics.setColor(c_bg[1] or 1, c_bg[2] or 1, c_bg[3] or 1, 0.08)
+            love.graphics.rectangle("fill", tile_x - g1, tile_y - g1, tile_size + g1 * 2, tile_size + g1 * 2, tile_size * 0.22)
+            love.graphics.setColor(c_bg[1] or 1, c_bg[2] or 1, c_bg[3] or 1, 0.14)
+            love.graphics.rectangle("fill", tile_x - g2, tile_y - g2, tile_size + g2 * 2, tile_size + g2 * 2, tile_size * 0.16)
+        end
+
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("alpha", "premultiplied")
         love.graphics.draw(menu_logo_canvas, menu_logo_quad, tile_x, tile_y, 0, 0.5, 0.5)
         love.graphics.setBlendMode("alpha", "alphamultiply")
     end
 
-    -- Menu options start position
-    local menu_start_y = start_y + header_h + math.floor(8 * scale)
-
+    -- Menu options start inside a centered translucent card with fixed-width gliding pill
+    local is_matrix = (_G.theme == "matrix")
     local max_ow = 0
     for _, opt in ipairs(options) do
-        local display_opt = opt
-        if opt:find("^Select Theme:") then
-            display_opt = "Select Theme: Cyberpunk"
-        end
-        local ow = font_message:getWidth(display_opt)
+        local ow = font_message:getWidth(opt)
         if ow > max_ow then
             max_ow = ow
         end
     end
-    local block_x = (w - max_ow) / 2
 
-    local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, font_message:getHeight(), scale)
-    local sel_opt = options[selection]
-    local display_sel_opt = sel_opt
-    local sel_ow = font_message:getWidth(display_sel_opt)
+    local row_pad_x = math.floor(28 * scale)
+    local target_ow = math.min(w - math.floor(40 * scale), max_ow + row_pad_x * 2)
+    local target_ox = math.floor((w - target_ow) / 2)
 
-    local target_ox = block_x - 12 * scale
-    local target_ow = sel_ow + 24 * scale
+    local card_w = math.min(w - math.floor(24 * scale), target_ow + math.floor(16 * scale))
+    local card_x = math.floor((w - card_w) / 2)
+    local card_y = start_y + header_h + logo_to_card_gap
+    local menu_start_y = card_y + card_pad_v
+
+    local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, fh, scale)
 
     menu_anim_target_y = target_oy
     menu_anim_target_x = target_ox
@@ -11166,18 +11186,59 @@ function renderer.drawMainMenu(selection, skip_transition)
     if not menu_anim_x then menu_anim_x = target_ox end
     if not menu_anim_w then menu_anim_w = target_ow end
 
-    love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, 6 * scale)
+    love.graphics.setColor(board_color[1], board_color[2], board_color[3], is_matrix and 0.28 or 0.24)
+    roundedRect("fill", card_x, card_y, card_w, card_h, math.floor(12 * scale))
+    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.45 or 0.22)
+    love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+    roundedRect("line", card_x, card_y, card_w, card_h, math.floor(12 * scale))
 
+    if not is_matrix then
+        local slot_r = math.floor(7 * scale)
+        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.05)
+        for i = 1, #options do
+            local slot_y = renderer._getSelectionPillBounds(menu_start_y + (i - 1) * gap, fh, scale)
+            love.graphics.rectangle("fill", target_ox, slot_y, target_ow, target_oh, slot_r)
+        end
+    end
+
+    local t_sel = love.timer and love.timer.getTime() or 0
+    local sel_pulse = 0.5 + 0.5 * math.sin(t_sel * 3.0)
+    local pill_r = math.floor(7 * scale)
+
+    -- Soft breathing glow halo around the active gliding pill
+    if is_matrix then
+        local glow_pad = math.floor(3 * scale)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.25 + 0.15 * sel_pulse)
+        love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+        roundedRect("line", menu_anim_x - glow_pad, menu_anim_y - glow_pad, menu_anim_w + glow_pad * 2, target_oh + glow_pad * 2, pill_r + glow_pad)
+    else
+        local g_outer = math.floor(4 * scale)
+        local g_inner = math.floor(2 * scale)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.10 + 0.05 * sel_pulse)
+        love.graphics.rectangle("fill", menu_anim_x - g_outer, menu_anim_y - g_outer, menu_anim_w + g_outer * 2, target_oh + g_outer * 2, pill_r + g_outer)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.18 + 0.07 * sel_pulse)
+        love.graphics.rectangle("fill", menu_anim_x - g_inner, menu_anim_y - g_inner, menu_anim_w + g_inner * 2, target_oh + g_inner * 2, pill_r + g_inner)
+    end
+
+    love.graphics.setColor(help_key_color)
+    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, pill_r)
+
+    if not is_matrix then
+        local sheen_inset = math.floor(10 * scale)
+        love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], 0.24)
+        love.graphics.rectangle("fill", menu_anim_x + sheen_inset, menu_anim_y + math.max(1, math.floor(1.5 * scale)), math.max(1, menu_anim_w - sheen_inset * 2), math.max(1, math.floor(1.5 * scale)), math.floor(1 * scale))
+    end
+
+    love.graphics.setFont(font_message)
     for i, opt in ipairs(options) do
         local oy = menu_start_y + (i - 1) * gap
+        local ox = math.floor(target_ox + (target_ow - font_message:getWidth(opt)) / 2)
         if i == selection then
             love.graphics.setColor(help_key_text)
         else
-            love.graphics.setColor(ui_text)
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.78)
         end
-        love.graphics.setFont(font_message)
-        love.graphics.print(opt, block_x, oy)
+        love.graphics.print(opt, ox, oy)
     end
 
     -- Footer bar for Main Menu
