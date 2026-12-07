@@ -228,6 +228,7 @@ end
 local anim_chassis = {0.733, 0.678, 0.627}
 local anim_bezel   = {0.467, 0.431, 0.396}
 local last_theme_name = nil
+local theme_colors_synced = false
 local speaker_theme_anim_timer = 0.0
 local speaker_theme_anim_dur = 0.45
 local dpad_anim_alpha = 1.0
@@ -275,15 +276,37 @@ local geo = {
 
 local game_canvas = nil
 
+function android_console.syncThemeColors()
+    local cur_theme = _G.theme or "light"
+    local init_chassis, init_bezel = getThemeConsoleColors(cur_theme)
+    anim_chassis = {init_chassis[1], init_chassis[2], init_chassis[3]}
+    anim_bezel   = {init_bezel[1], init_bezel[2], init_bezel[3]}
+    last_theme_name = cur_theme
+    speaker_theme_anim_timer = 0.0
+    theme_colors_synced = true
+end
+
 function android_console.init(input_ref)
     input = input_ref or require("input")
 
-    -- Initialize animated console colors immediately to match current active theme
-    local init_chassis, init_bezel = getThemeConsoleColors(_G.theme or "light")
+    -- Read saved theme if init runs before main loads settings
+    local init_theme = _G.theme
+    if not init_theme or init_theme == "light" then
+        local ok_save, save_mod = pcall(require, "save")
+        if ok_save and save_mod and save_mod.loadTheme then
+            local ok_load, saved_theme = pcall(save_mod.loadTheme)
+            if ok_load and saved_theme then
+                init_theme = saved_theme
+            end
+        end
+    end
+    init_theme = init_theme or "light"
+    local init_chassis, init_bezel = getThemeConsoleColors(init_theme)
     anim_chassis = {init_chassis[1], init_chassis[2], init_chassis[3]}
     anim_bezel   = {init_bezel[1], init_bezel[2], init_bezel[3]}
-    last_theme_name = _G.theme or "light"
+    last_theme_name = init_theme
     speaker_theme_anim_timer = 0.0
+    theme_colors_synced = false
 
 
     _G.design_w = 640
@@ -2674,11 +2697,13 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
         end
     end
 
-    -- Lerp towards target theme console colors
+    -- Snap on first draw after startup theme load, then lerp live theme changes
     dt = dt or love.timer.getDelta()
     if dt > 0.1 then dt = 0.1 end
     local cur_theme = _G.theme or "light"
-    if last_theme_name and cur_theme ~= last_theme_name then
+    if not theme_colors_synced then
+        android_console.syncThemeColors()
+    elseif last_theme_name and cur_theme ~= last_theme_name then
         speaker_theme_anim_timer = speaker_theme_anim_dur
     end
     last_theme_name = cur_theme

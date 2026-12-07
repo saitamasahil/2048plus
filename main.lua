@@ -1097,7 +1097,7 @@ function love.update(dt)
                     end
                 end
             elseif event == input.events.BACK then
-                sound.playMenuSelect()
+                sound.playMenuBack()
                 queueTransitionAction(event, 0.08, function()
                     _G.appState = _G.store_prev_state or "MENU"
                     _G.store_prev_state = nil
@@ -1261,7 +1261,7 @@ function love.update(dt)
             if _G.jukebox_web_modal or (renderer.isJukeboxModalClosing and renderer.isJukeboxModalClosing()) then
                 if event == input.events.BACK then
                     if not (renderer.isJukeboxModalClosing and renderer.isJukeboxModalClosing()) then
-                        sound.playMenuSelect()
+                        sound.playMenuBack()
                         queueTransitionAction("B", 0.08, function()
                             if _G.screen_transitions and renderer.closeJukeboxModal then
                                 renderer.closeJukeboxModal(function()
@@ -1368,7 +1368,7 @@ function love.update(dt)
                 local new_idx = sound.getCurrentBgmIndex and sound.getCurrentBgmIndex() or 1
                 _G.jukebox_selection = new_idx
             elseif event == input.events.BACK then
-                sound.playMenuSelect()
+                sound.playMenuBack()
                 queueTransitionAction(event, 0.08, function()
                     _G.appState = "MENU"
                     if sound.exitJukebox then

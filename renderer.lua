@@ -16478,12 +16478,14 @@ function renderer.drawJukebox(selection, skip_transition)
         end
     end
 
-    -- Draw selection pill
-    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.22)
-    roundedRect("fill", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
-    love.graphics.setColor(help_key_color)
-    love.graphics.setLineWidth(math.floor(1.5 * scale))
-    roundedRect("line", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
+    if #playlist > 0 then
+        -- Draw selection pill
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.22)
+        roundedRect("fill", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
+        love.graphics.setColor(help_key_color)
+        love.graphics.setLineWidth(math.floor(1.5 * scale))
+        roundedRect("line", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
+    end
 
     -- 3. Draw track text & equalizer icons for visible playlist items
     for track_idx = first_idx, last_idx do
