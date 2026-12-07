@@ -2256,7 +2256,7 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
     local min_board_y = virt_safe_top + 110
     _G.android_board_y = math.max(min_board_y, ideal_board_y)
 
-    local box_h = (_G.text_size == "large" and 56 or 48)
+    local box_h = 56
     local ideal_header_y = _G.android_board_y - box_h - 20
     _G.android_header_y = math.max(virt_safe_top + 42, ideal_header_y)
     _G.android_toast_y = virt_safe_top + 46

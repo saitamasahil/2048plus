@@ -71,7 +71,6 @@ _G.WORK_DIR = ""
 
 -- Current theme ID
 _G.theme = "light"
-_G.text_size = "normal"
 _G.animation_speed = "normal"
 _G.screen_transitions = true
 _G.undo_mode = "classic"

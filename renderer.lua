@@ -51,13 +51,29 @@ local achievement_icons = {}
 local achievementsList = nil
 local game_start_transition = nil
 local layout = nil
-local jukebox_modal_state = "closed"
-local jukebox_modal_timer = 0
-local jukebox_modal_anim = 0
-local jukebox_modal_duration_open = 0.22
-local jukebox_modal_duration_close = 0.18
-local jukebox_modal_close_cb = nil
-local prev_jukebox_web_modal = false
+local function createModalAnimState()
+    return {
+        state = "closed",
+        timer = 0,
+        anim = 0,
+        dur_open = 0.22,
+        dur_close = 0.18,
+        close_cb = nil,
+        prev_flag = false,
+        wait_a_release = false,
+    }
+end
+local modals = {
+    jukebox = createModalAnimState(),
+    reset = createModalAnimState(),
+    clean = {
+        active = false,
+        timer = 0,
+        dur = 0.42,
+        canvas = nil,
+        toast_shown = false,
+    },
+}
 
 renderer.MENU_TITLE_Y = 18
 renderer.TITLE_CONTENT_GAP = 10
@@ -147,23 +163,6 @@ local win_timer = 0
 -- Endless Mode header animation state: 0 normal header, 1 endless header
 local endless_anim_progress = 0
 
--- Text size transition state
-local text_size_transition_timer = 0
-local text_size_old_canvas = nil
-local text_size_new_canvas = nil
-local text_size_new_canvas_ready = false
-local text_size_transition_selection = 2
-local text_size_pill_from_x = 0
-local text_size_pill_from_y = 0
-local text_size_pill_from_w = 0
-local text_size_pill_from_h = 0
-local text_size_pill_to_x = 0
-local text_size_pill_to_y = 0
-local text_size_pill_to_w = 0
-local text_size_pill_to_h = 0
-local text_size_transition_enlarging = true
-local TEXT_SIZE_TRANSITION_DURATION = 0.22
-
 -- CRT filter transition state
 local crt_transition_timer = 0
 local crt_transition_duration = 0.38
@@ -229,7 +228,7 @@ local arcade_sel_col_current = nil
 local arcade_sel_row_current = nil
 
 local function getArcadePanelHeight(scale)
-    local card_h = math.floor((_G.text_size == "large" and 138 or 132) * (scale or 1))
+    local card_h = math.floor(138 * (scale or 1))
     local card_gap = math.floor(12 * (scale or 1))
     local panel_pad_y = math.floor(16 * (scale or 1))
     local header_h = math.floor(74 * (scale or 1))
@@ -263,139 +262,6 @@ function renderer.setArcadeMenuOpen(open)
     end
 end
 
-function renderer.startTextSizeTransition(old_size, new_size)
-    if not _G.screen_transitions then
-        text_size_transition_timer = 0
-        return
-    end
-
-    if not renderer.calculateSettingsLayout or not renderer.drawSettingsElements then
-        text_size_transition_timer = 0
-        return
-    end
-
-    local is_console = _G.is_console_active and _G.is_console_active()
-    local w = is_console and 640 or love.graphics.getWidth()
-    local h = is_console and 480 or love.graphics.getHeight()
-    local scale = is_console and 1.0 or (_G.scale or 1)
-
-    if not text_size_old_canvas or text_size_old_canvas:getWidth() ~= w or text_size_old_canvas:getHeight() ~= h then
-        text_size_old_canvas = love.graphics.newCanvas(w, h)
-    end
-
-    local sel = _G.settings_selection or 2
-    local old_layout = renderer.calculateSettingsLayout(sel, w, h, scale)
-
-    -- Capture current pill position
-    text_size_pill_from_x = menu_anim_x or old_layout.target_ox
-    text_size_pill_from_y = menu_anim_y or old_layout.target_oy
-    text_size_pill_from_w = menu_anim_w or old_layout.target_ow
-    text_size_pill_from_h = menu_anim_h or old_layout.target_oh
-
-    -- Capture old settings text without pill into transparent canvas
-    local prev_canvas = love.graphics.getCanvas()
-    love.graphics.setCanvas({text_size_old_canvas, stencil = true})
-    love.graphics.clear(0, 0, 0, 0)
-    if is_console then
-        local real_getDims = love.graphics.getDimensions
-        local real_getW = love.graphics.getWidth
-        local real_getH = love.graphics.getHeight
-        love.graphics.getDimensions = function() return 640, 480 end
-        love.graphics.getWidth = function() return 640 end
-        love.graphics.getHeight = function() return 480 end
-        local prev_scale = _G.scale
-        _G.scale = 1.0
-
-        renderer.drawSettingsElements(sel, w, h, scale, old_layout)
-
-        _G.scale = prev_scale
-        love.graphics.getDimensions = real_getDims
-        love.graphics.getWidth = real_getW
-        love.graphics.getHeight = real_getH
-    else
-        renderer.drawSettingsElements(sel, w, h, scale, old_layout)
-    end
-    if prev_canvas then
-        love.graphics.setCanvas({prev_canvas, stencil = true})
-    else
-        love.graphics.setCanvas()
-    end
-
-    text_size_transition_timer = TEXT_SIZE_TRANSITION_DURATION
-    text_size_new_canvas_ready = false
-    text_size_transition_selection = sel
-    text_size_transition_enlarging = (new_size == "large")
-    _G.text_size_transition_enlarging = text_size_transition_enlarging
-end
-
-function renderer.finishTextSizeTransition()
-    if not _G.screen_transitions or text_size_transition_timer <= 0 then
-        return
-    end
-
-    if not renderer.calculateSettingsLayout or not renderer.drawSettingsElements then
-        text_size_transition_timer = 0
-        return
-    end
-
-    local is_console = _G.is_console_active and _G.is_console_active()
-    local w = is_console and 640 or love.graphics.getWidth()
-    local h = is_console and 480 or love.graphics.getHeight()
-    local scale = is_console and 1.0 or (_G.scale or 1)
-
-    if not text_size_new_canvas or text_size_new_canvas:getWidth() ~= w or text_size_new_canvas:getHeight() ~= h then
-        text_size_new_canvas = love.graphics.newCanvas(w, h)
-    end
-
-    local sel = _G.settings_selection or 2
-    local new_layout = renderer.calculateSettingsLayout(sel, w, h, scale)
-
-    text_size_pill_to_x = new_layout.target_ox
-    text_size_pill_to_y = new_layout.target_oy
-    text_size_pill_to_w = new_layout.target_ow
-    text_size_pill_to_h = new_layout.target_oh
-
-    local prev_canvas = love.graphics.getCanvas()
-    love.graphics.setCanvas({text_size_new_canvas, stencil = true})
-    love.graphics.clear(0, 0, 0, 0)
-    if is_console then
-        local real_getDims = love.graphics.getDimensions
-        local real_getW = love.graphics.getWidth
-        local real_getH = love.graphics.getHeight
-        love.graphics.getDimensions = function() return 640, 480 end
-        love.graphics.getWidth = function() return 640 end
-        love.graphics.getHeight = function() return 480 end
-        local prev_scale = _G.scale
-        _G.scale = 1.0
-
-        renderer.drawSettingsElements(sel, w, h, scale, new_layout)
-
-        _G.scale = prev_scale
-        love.graphics.getDimensions = real_getDims
-        love.graphics.getWidth = real_getW
-        love.graphics.getHeight = real_getH
-    else
-        renderer.drawSettingsElements(sel, w, h, scale, new_layout)
-    end
-    if prev_canvas then
-        love.graphics.setCanvas({prev_canvas, stencil = true})
-    else
-        love.graphics.setCanvas()
-    end
-
-    text_size_new_canvas_ready = true
-
-    -- Initialize menu animation values to source bounds
-    menu_anim_x = text_size_pill_from_x
-    menu_anim_y = text_size_pill_from_y
-    menu_anim_w = text_size_pill_from_w
-    menu_anim_h = text_size_pill_from_h
-    menu_anim_target_x = text_size_pill_to_x
-    menu_anim_target_y = text_size_pill_to_y
-    menu_anim_target_w = text_size_pill_to_w
-    menu_anim_target_h = text_size_pill_to_h
-end
-
 function renderer.startCrtTransition(turning_on)
     if not _G.screen_transitions then
         crt_transition_timer = 0
@@ -410,10 +276,6 @@ end
 
 function renderer.isCrtTransitionActive()
     return _G.screen_transitions and crt_transition_timer > 0
-end
-
-function renderer.flashTextSize()
-    -- Kept for backward compatibility
 end
 
 function renderer.resetMenuAnimation()
@@ -431,10 +293,6 @@ function renderer.resetMenuAnimation()
     achievements_new_canvas = nil
     _G.achievements_slide_timer = 0
     _G.achievements_tab_timer = 0
-    text_size_transition_timer = 0
-    text_size_new_canvas_ready = false
-    text_size_old_canvas = nil
-    text_size_new_canvas = nil
     crt_transition_timer = 0
     _G.crt_transition_timer = 0
     store_sort_transition_timer = 0
@@ -445,6 +303,10 @@ function renderer.resetMenuAnimation()
     _G.studio_anim_target_y = nil
     _G.studio_scroll_y = nil
     _G.studio_scroll_target = nil
+    modals.clean.active = false
+    modals.clean.timer = 0
+    modals.clean.toast_shown = false
+    modals.clean.canvas = nil
     help_trans.last_actions = nil
     help_trans.old_dpad = nil
     help_trans.last_dpad = nil
@@ -2375,6 +2237,29 @@ end
 
 function renderer.isThemeStudioUnlocked()
     return (_G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)) or false
+end
+
+function renderer.resetProgressState()
+    renderer._unlocked_set = nil
+    renderer._unlocked_ref = nil
+    renderer._unlocked_count = nil
+    if renderer._studio then
+        renderer._studio.slots = nil
+    end
+    if renderer.initCustomThemes then
+        renderer.initCustomThemes()
+    end
+    _G.custom_theme_idx = 1
+    _G.custom_board_idx = 1
+    _G.custom_pet_idx = 1
+    _G.studio_slot = 1
+    _G.studio_cursor = 1
+    if renderer.syncCustomThemeIndex then
+        renderer.syncCustomThemeIndex()
+    end
+    if renderer.applyTheme then
+        renderer.applyTheme(true)
+    end
 end
 
 -- Apply live preview of the selected studio slot without persisting or equipping it
@@ -4858,14 +4743,10 @@ function renderer.updateLayout(size)
     end
 
     -- Re-load fonts relative to the new cell size — using cache to avoid recreation lag
-    local text_scale = 1.0
-    local tile_scale = 1.0
-    if _G.text_size == "large" then
-        text_scale = 1.15
-        tile_scale = 1.05
-    end
+    local text_scale = 1.15
+    local tile_scale = 1.05
 
-    local cache_key = tostring(size) .. "_" .. _G.text_size .. "_" .. tostring(cell_size)
+    local cache_key = tostring(size) .. "_" .. tostring(cell_size)
     if not font_cache[cache_key] then
         local tile_font_size = math.max(1, math.floor(cell_size * 0.45 * tile_scale))
         local tile_small_size = math.max(1, math.floor(cell_size * 0.35 * tile_scale))
@@ -5124,16 +5005,12 @@ function renderer.init()
     renderer.updateLayout(4)
 
     -- Load fonts — sizes relative to cell size for proper scaling
-    local text_scale = 1.0
-    if _G.text_size == "large" then
-        text_scale = 1.15
-    end
+    local text_scale = 1.15
 
     font_score      = love.graphics.newFont(font_path, math.max(1, math.floor(20 * scale * text_scale)))
     font_title      = love.graphics.newFont(font_path, math.max(1, math.floor(36 * scale * text_scale)))
 
-    local header_text_scale = (_G.text_size == "large") and 1.0 or 1.0
-    font_header_2048 = love.graphics.newFont(font_path, math.max(1, math.floor(36 * scale * header_text_scale)))
+    font_header_2048 = love.graphics.newFont(font_path, math.max(1, math.floor(36 * scale)))
     font_main_menu_title = love.graphics.newFont(font_path, math.max(1, math.floor(72 * scale)))
     font_main_menu_plus = love.graphics.newFont(font_path, math.max(1, math.floor(30 * scale)))
     font_header_plus = love.graphics.newFont(font_path, math.max(1, math.floor(13 * scale)))
@@ -6749,8 +6626,8 @@ function renderer.drawScores(game)
     local bs = layout.board_size
     local scale = _G.scale
 
-    local box_w = math.floor((_G.text_size == "large" and 115 or 105) * scale)
-    local box_h = math.floor((_G.text_size == "large" and 56 or 48) * scale)
+    local box_w = math.floor(115 * scale)
+    local box_h = math.floor(56 * scale)
     local box_gap = math.floor(8 * scale)
     local cr = math.floor(6 * scale)
 
@@ -7015,7 +6892,7 @@ function renderer.drawHeader(game)
     if is_portrait_fs and _G.android_header_y then
         normal_title_y = _G.android_header_y
     elseif is_portrait_fs then
-        local box_h_std = math.floor((_G.text_size == "large" and 56 or 48) * scale)
+        local box_h_std = math.floor(56 * scale)
         normal_title_y = layout.board_y - box_h_std - 12
     end
     local normal_y_2048 = normal_title_y
@@ -7061,7 +6938,7 @@ function renderer.drawHeader(game)
         local text = "Endless Mode"
         love.graphics.setFont(font_header_plus)
         
-        local box_w = math.floor((_G.text_size == "large" and 115 or 105) * scale)
+        local box_w = math.floor(115 * scale)
         local box_gap = math.floor(8 * scale)
         local best_x = bx + layout.board_size - box_w
         local score_x = best_x - box_w - box_gap
@@ -7437,7 +7314,10 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         end
     end
 
-    if jukebox_modal_state == "opening" and original_text == "B" then
+    if modals.jukebox.state == "opening" and original_text == "B" then
+        is_pressed = false
+    end
+    if (modals.reset.state == "opening" or modals.reset.wait_a_release) and not _G.reset_modal_action_active and original_text == "A" then
         is_pressed = false
     end
 
@@ -8070,7 +7950,11 @@ function renderer.drawHelp(game)
         help_trans.last_state = nil
         help_trans.timer = 0
         help_trans.old_actions = nil
-        help_trans.last_actions = nil
+        modals.clean.active = false
+    modals.clean.timer = 0
+    modals.clean.toast_shown = false
+    modals.clean.canvas = nil
+    help_trans.last_actions = nil
         return
     end
 
@@ -9129,6 +9013,306 @@ local function updatePauseTransition(dt)
     end
 end
 
+function modals.isConfirmInputDown()
+    if not (input and input.state) then return false end
+    return (input.events and input.state[input.events.CONFIRM] == true)
+        or input.state["a"] == true
+        or input.state["A"] == true
+        or input.state["return"] == true
+end
+
+function modals.update(m, is_open_flag, clear_flag_fn, dt)
+    if is_open_flag then
+        if not m.prev_flag then
+            m.prev_flag = true
+            if _G.screen_transitions then
+                m.state = "opening"
+                m.timer = 0
+                m.anim = 0
+            else
+                m.state = "open"
+                m.timer = m.dur_open
+                m.anim = 1
+            end
+        end
+    else
+        m.prev_flag = false
+        if m.state ~= "closing" then
+            m.state = "closed"
+            m.timer = 0
+            m.anim = 0
+        end
+    end
+
+    if m.wait_a_release and not modals.isConfirmInputDown() then
+        m.wait_a_release = false
+    end
+
+    if not _G.screen_transitions then
+        if m.state == "closing" then
+            m.state = "closed"
+            m.timer = 0
+            m.anim = 0
+            if clear_flag_fn then clear_flag_fn() end
+            if m.close_cb then
+                local cb = m.close_cb
+                m.close_cb = nil
+                cb()
+            end
+        elseif m.state == "opening" or is_open_flag then
+            m.state = "open"
+            m.timer = m.dur_open
+            m.anim = 1
+        else
+            m.state = "closed"
+            m.timer = 0
+            m.anim = 0
+        end
+        return
+    end
+
+    if m.state == "opening" then
+        m.timer = m.timer + dt
+        local p = math.min(1, m.timer / m.dur_open)
+        local inv = 1 - p
+        m.anim = 1 - inv * inv * inv
+        if p >= 1 then
+            m.state = "open"
+            m.anim = 1
+        end
+    elseif m.state == "closing" then
+        m.timer = m.timer + dt
+        local p = math.min(1, m.timer / m.dur_close)
+        local inv = 1 - p
+        m.anim = inv * inv
+        if p >= 1 then
+            m.state = "closed"
+            m.anim = 0
+            if clear_flag_fn then clear_flag_fn() end
+            if m.close_cb then
+                local cb = m.close_cb
+                m.close_cb = nil
+                cb()
+            end
+        end
+    elseif m.state == "open" then
+        m.anim = 1
+    elseif m.state == "closed" then
+        m.anim = 0
+    end
+end
+
+function modals.resetAnim(m)
+    m.state = "closed"
+    m.timer = 0
+    m.anim = 0
+    m.close_cb = nil
+    m.prev_flag = false
+    m.wait_a_release = false
+end
+
+function modals.open(m)
+    m.prev_flag = true
+    m.close_cb = nil
+    m.wait_a_release = modals.isConfirmInputDown()
+    if not _G.screen_transitions then
+        m.state = "open"
+        m.timer = m.dur_open
+        m.anim = 1
+    else
+        if m.state == "closing" then
+            local rem = math.max(0, math.min(1, 1 - m.anim))
+            local tau = 1 - (rem ^ (1 / 3))
+            m.timer = tau * m.dur_open
+        else
+            m.timer = 0
+            m.anim = 0
+        end
+        m.state = "opening"
+    end
+end
+
+function modals.close(m, clear_flag_fn, cb)
+    m.close_cb = cb
+    if not _G.screen_transitions then
+        m.state = "closed"
+        m.timer = 0
+        m.anim = 0
+        m.prev_flag = false
+        m.wait_a_release = false
+        if clear_flag_fn then clear_flag_fn() end
+        if cb then
+            m.close_cb = nil
+            cb()
+        end
+        return
+    end
+    if m.state == "closed" then
+        m.prev_flag = false
+        m.wait_a_release = false
+        if clear_flag_fn then clear_flag_fn() end
+        if cb then
+            m.close_cb = nil
+            cb()
+        end
+        return
+    end
+    if m.state == "opening" then
+        local tau = 1 - math.sqrt(math.max(0, math.min(1, m.anim)))
+        m.timer = tau * m.dur_close
+    else
+        m.timer = 0
+    end
+    m.state = "closing"
+end
+
+-- Draw modal backdrop, shadow, rounded card, accent border and compute theme palette
+function modals.beginCard(w, h, scale, mw, mh, t)
+    local mx = math.floor((w - mw) / 2)
+    local my = math.floor((h - mh) / 2)
+    local cr = math.floor(14 * scale)
+
+    love.graphics.setColor(0, 0, 0, 0.72 * t)
+    love.graphics.rectangle("fill", 0, 0, w, h)
+
+    local cur_y = (1 - t) * math.floor(14 * scale)
+    love.graphics.push()
+    love.graphics.translate(0, cur_y)
+
+    local br = (board_color and board_color[1]) or 0.20
+    local bg = (board_color and board_color[2]) or 0.20
+    local bb = (board_color and board_color[3]) or 0.20
+    local board_lum = 0.299 * br + 0.587 * bg + 0.114 * bb
+    local is_light_theme = board_lum > 0.45
+
+    local hr = (help_key_color and help_key_color[1]) or 0.93
+    local hg = (help_key_color and help_key_color[2]) or 0.76
+    local hb = (help_key_color and help_key_color[3]) or 0.18
+    local hr_lum = 0.299 * hr + 0.587 * hg + 0.114 * hb
+
+    local card_alpha = _G.screen_transitions and t or 1.0
+    local function with_a(col_tbl, base_a)
+        return {col_tbl[1], col_tbl[2], col_tbl[3], (base_a or col_tbl[4] or 1.0) * card_alpha}
+    end
+
+    local text_title, text_body, text_muted, divider_col, inner_box_bg, inner_box_border, url_text_col
+    if is_light_theme then
+        text_title       = with_a({0.12, 0.10, 0.08}, 1.0)
+        text_body        = with_a({0.18, 0.16, 0.13}, 1.0)
+        text_muted       = with_a({0.30, 0.26, 0.22}, 1.0)
+        divider_col      = with_a({0.12, 0.10, 0.08}, 0.22)
+        inner_box_bg     = with_a({1.0, 1.0, 1.0}, 0.95)
+        inner_box_border = with_a({0.12, 0.10, 0.08}, 0.25)
+        if hr_lum > 0.42 then
+            url_text_col = with_a({math.max(0, hr * 0.62), math.max(0, hg * 0.50), math.max(0, hb * 0.30)}, 1.0)
+        else
+            url_text_col = with_a({hr, hg, hb}, 1.0)
+        end
+    else
+        text_title       = with_a({0.98, 0.98, 1.0}, 1.0)
+        text_body        = with_a({0.90, 0.92, 0.96}, 1.0)
+        text_muted       = with_a({0.76, 0.79, 0.84}, 1.0)
+        divider_col      = with_a({1.0, 1.0, 1.0}, 0.18)
+        inner_box_bg     = with_a({0.08, 0.09, 0.12}, 0.88)
+        inner_box_border = with_a({hr, hg, hb}, 0.45)
+        if hr_lum < 0.52 then
+            url_text_col = with_a({math.min(1.0, hr + 0.35), math.min(1.0, hg + 0.35), math.min(1.0, hb + 0.35)}, 1.0)
+        else
+            url_text_col = with_a({hr, hg, hb}, 1.0)
+        end
+    end
+
+    -- Outer soft shadow
+    love.graphics.setColor(0, 0, 0, 0.38 * card_alpha)
+    roundedRect("fill", mx + math.floor(3 * scale), my + math.floor(4 * scale), mw, mh, cr)
+
+    -- Card background
+    love.graphics.setColor(br, bg, bb, 0.98 * math.min(1.0, card_alpha * 1.5))
+    roundedRect("fill", mx, my, mw, mh, cr)
+
+    -- Theme accent outline
+    love.graphics.setColor(hr, hg, hb, (is_light_theme and 0.50 or 0.70) * card_alpha)
+    love.graphics.setLineWidth(math.max(1, math.floor(2 * scale)))
+    roundedRect("line", mx, my, mw, mh, cr)
+
+    return {
+        mx = mx,
+        my = my,
+        mw = mw,
+        mh = mh,
+        cr = cr,
+        card_alpha = card_alpha,
+        is_light_theme = is_light_theme,
+        text_title = text_title,
+        text_body = text_body,
+        text_muted = text_muted,
+        divider_col = divider_col,
+        inner_box_bg = inner_box_bg,
+        inner_box_border = inner_box_border,
+        url_text_col = url_text_col,
+    }
+end
+
+function modals.updateClean(dt)
+    local c = modals.clean
+    if not c.active then return end
+    if not _G.screen_transitions then
+        c.active = false
+        c.timer = 0
+        c.canvas = nil
+        if not c.toast_shown then
+            c.toast_shown = true
+            renderer.showToast("Progress Reset!")
+        end
+        return
+    end
+
+    c.timer = c.timer + dt
+    if c.timer >= c.dur then
+        c.active = false
+        c.timer = 0
+        c.canvas = nil
+        if not c.toast_shown then
+            c.toast_shown = true
+            renderer.showToast("Progress Reset!")
+        end
+    end
+end
+
+function modals.drawCleanSweep(w, h, scale)
+    local c = modals.clean
+    if not c.active or not _G.screen_transitions then return end
+    local p = math.max(0, math.min(1, c.timer / c.dur))
+    local s = p < 0.5 and (4 * p * p * p) or (1 - ((-2 * p + 2) ^ 3) / 2)
+    local split_x = math.floor(w * s)
+    local clip_w = w - split_x
+    if clip_w <= 0 or not c.canvas then return end
+
+    local sx, sy, sw, sh = love.graphics.getScissor()
+    love.graphics.setScissor(split_x, 0, clip_w, h)
+
+    local cw, ch = c.canvas:getDimensions()
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(c.canvas, 0, 0, 0, w / math.max(1, cw), h / math.max(1, ch))
+
+    -- Subtle vertical seam shadow separating expanding menu from shrinking settings
+    local shadow_w = math.max(8, math.floor(18 * (scale or 1)))
+    local steps = 6
+    for i = 0, steps - 1 do
+        local frac = 1 - (i / steps)
+        local bx = split_x + (i / steps) * shadow_w
+        local bw = (shadow_w / steps) + 1
+        love.graphics.setColor(0, 0, 0, 0.22 * frac * frac)
+        love.graphics.rectangle("fill", bx, 0, bw, h)
+    end
+
+    if sx then
+        love.graphics.setScissor(sx, sy, sw, sh)
+    else
+        love.graphics.setScissor()
+    end
+end
+
 function renderer.updateTransition(dt)
     -- Update now playing BGM notifications
     local sound = require("sound")
@@ -9229,83 +9413,62 @@ function renderer.updateTransition(dt)
         end
     end
 
-    if text_size_transition_timer > 0 then
-        text_size_transition_timer = math.max(0, text_size_transition_timer - dt)
-        local t_progress = math.max(0, math.min(1, 1 - (text_size_transition_timer / TEXT_SIZE_TRANSITION_DURATION)))
-        local p = 1 - (1 - t_progress) ^ 3
-        menu_anim_x = text_size_pill_from_x + (text_size_pill_to_x - text_size_pill_from_x) * p
-        menu_anim_y = text_size_pill_from_y + (text_size_pill_to_y - text_size_pill_from_y) * p
-        menu_anim_w = text_size_pill_from_w + (text_size_pill_to_w - text_size_pill_from_w) * p
-        menu_anim_h = text_size_pill_from_h + (text_size_pill_to_h - text_size_pill_from_h) * p
-        if text_size_transition_timer == 0 then
-            text_size_new_canvas_ready = false
-            menu_anim_x = text_size_pill_to_x
-            menu_anim_y = text_size_pill_to_y
-            menu_anim_w = text_size_pill_to_w
-            menu_anim_h = text_size_pill_to_h
-            menu_anim_target_x = text_size_pill_to_x
-            menu_anim_target_y = text_size_pill_to_y
-            menu_anim_target_w = text_size_pill_to_w
-            menu_anim_target_h = text_size_pill_to_h
-        end
-    else
-        if menu_anim_target_y then
-            if not _G.screen_transitions then
+    if menu_anim_target_y then
+        if not _G.screen_transitions then
+            menu_anim_y = menu_anim_target_y
+        else
+            if not menu_anim_y then
                 menu_anim_y = menu_anim_target_y
-            else
-                if not menu_anim_y then
-                    menu_anim_y = menu_anim_target_y
-                end
-                local lerp_factor = 1 - math.exp(-25 * dt)
-                menu_anim_y = menu_anim_y + (menu_anim_target_y - menu_anim_y) * lerp_factor
-                if math.abs(menu_anim_y - menu_anim_target_y) < 0.1 then
-                    menu_anim_y = menu_anim_target_y
-                end
+            end
+            local lerp_factor = 1 - math.exp(-25 * dt)
+            menu_anim_y = menu_anim_y + (menu_anim_target_y - menu_anim_y) * lerp_factor
+            if math.abs(menu_anim_y - menu_anim_target_y) < 0.1 then
+                menu_anim_y = menu_anim_target_y
             end
         end
+    end
 
-        if menu_anim_target_x then
-            if not _G.screen_transitions then
+    if menu_anim_target_x then
+        if not _G.screen_transitions then
+            menu_anim_x = menu_anim_target_x
+        else
+            if not menu_anim_x then
                 menu_anim_x = menu_anim_target_x
-            else
-                if not menu_anim_x then
-                    menu_anim_x = menu_anim_target_x
-                end
-                local lerp_factor = 1 - math.exp(-25 * dt)
-                menu_anim_x = menu_anim_x + (menu_anim_target_x - menu_anim_x) * lerp_factor
-                if math.abs(menu_anim_x - menu_anim_target_x) < 0.1 then
-                    menu_anim_x = menu_anim_target_x
-                end
+            end
+            local lerp_factor = 1 - math.exp(-25 * dt)
+            menu_anim_x = menu_anim_x + (menu_anim_target_x - menu_anim_x) * lerp_factor
+            if math.abs(menu_anim_x - menu_anim_target_x) < 0.1 then
+                menu_anim_x = menu_anim_target_x
             end
         end
+    end
 
-        if menu_anim_target_w then
-            if not _G.screen_transitions then
+    if menu_anim_target_w then
+        if not _G.screen_transitions then
+            menu_anim_w = menu_anim_target_w
+        else
+            if not menu_anim_w then
                 menu_anim_w = menu_anim_target_w
-            else
-                if not menu_anim_w then
-                    menu_anim_w = menu_anim_target_w
-                end
-                local lerp_factor = 1 - math.exp(-25 * dt)
-                menu_anim_w = menu_anim_w + (menu_anim_target_w - menu_anim_w) * lerp_factor
-                if math.abs(menu_anim_w - menu_anim_target_w) < 0.1 then
-                    menu_anim_w = menu_anim_target_w
-                end
+            end
+            local lerp_factor = 1 - math.exp(-25 * dt)
+            menu_anim_w = menu_anim_w + (menu_anim_target_w - menu_anim_w) * lerp_factor
+            if math.abs(menu_anim_w - menu_anim_target_w) < 0.1 then
+                menu_anim_w = menu_anim_target_w
             end
         end
+    end
 
-        if menu_anim_target_h then
-            if not _G.screen_transitions then
+    if menu_anim_target_h then
+        if not _G.screen_transitions then
+            menu_anim_h = menu_anim_target_h
+        else
+            if not menu_anim_h then
                 menu_anim_h = menu_anim_target_h
-            else
-                if not menu_anim_h then
-                    menu_anim_h = menu_anim_target_h
-                end
-                local lerp_factor = 1 - math.exp(-25 * dt)
-                menu_anim_h = menu_anim_h + (menu_anim_target_h - menu_anim_h) * lerp_factor
-                if math.abs(menu_anim_h - menu_anim_target_h) < 0.1 then
-                    menu_anim_h = menu_anim_target_h
-                end
+            end
+            local lerp_factor = 1 - math.exp(-25 * dt)
+            menu_anim_h = menu_anim_h + (menu_anim_target_h - menu_anim_h) * lerp_factor
+            if math.abs(menu_anim_h - menu_anim_target_h) < 0.1 then
+                menu_anim_h = menu_anim_target_h
             end
         end
     end
@@ -9406,147 +9569,100 @@ function renderer.updateTransition(dt)
         end
     end
 
-    if _G.jukebox_web_modal then
-        if not prev_jukebox_web_modal then
-            prev_jukebox_web_modal = true
-            if _G.screen_transitions then
-                jukebox_modal_state = "opening"
-                jukebox_modal_timer = 0
-                jukebox_modal_anim = 0
-            else
-                jukebox_modal_state = "open"
-                jukebox_modal_timer = jukebox_modal_duration_open
-                jukebox_modal_anim = 1
-            end
-        end
-    else
-        prev_jukebox_web_modal = false
-        if jukebox_modal_state ~= "closing" then
-            jukebox_modal_state = "closed"
-            jukebox_modal_timer = 0
-            jukebox_modal_anim = 0
-        end
-    end
-
-    if not _G.screen_transitions then
-        if jukebox_modal_state == "closing" then
-            jukebox_modal_state = "closed"
-            jukebox_modal_timer = 0
-            jukebox_modal_anim = 0
-            _G.jukebox_web_modal = false
-            if jukebox_modal_close_cb then
-                local cb = jukebox_modal_close_cb
-                jukebox_modal_close_cb = nil
-                cb()
-            end
-        elseif jukebox_modal_state == "opening" or _G.jukebox_web_modal then
-            jukebox_modal_state = "open"
-            jukebox_modal_timer = jukebox_modal_duration_open
-            jukebox_modal_anim = 1
-        else
-            jukebox_modal_state = "closed"
-            jukebox_modal_timer = 0
-            jukebox_modal_anim = 0
-        end
-    else
-        if jukebox_modal_state == "opening" then
-            jukebox_modal_timer = jukebox_modal_timer + dt
-            local p = math.min(1, jukebox_modal_timer / jukebox_modal_duration_open)
-            local inv = 1 - p
-            jukebox_modal_anim = 1 - inv * inv * inv
-            if p >= 1 then
-                jukebox_modal_state = "open"
-                jukebox_modal_anim = 1
-            end
-        elseif jukebox_modal_state == "closing" then
-            jukebox_modal_timer = jukebox_modal_timer + dt
-            local p = math.min(1, jukebox_modal_timer / jukebox_modal_duration_close)
-            local inv = 1 - p
-            jukebox_modal_anim = inv * inv
-            if p >= 1 then
-                jukebox_modal_state = "closed"
-                jukebox_modal_anim = 0
-                _G.jukebox_web_modal = false
-                if jukebox_modal_close_cb then
-                    local cb = jukebox_modal_close_cb
-                    jukebox_modal_close_cb = nil
-                    cb()
-                end
-            end
-        elseif jukebox_modal_state == "open" then
-            jukebox_modal_anim = 1
-        elseif jukebox_modal_state == "closed" then
-            jukebox_modal_anim = 0
-        end
-    end
+    modals.update(modals.jukebox, _G.jukebox_web_modal, function() _G.jukebox_web_modal = false end, dt)
+    modals.update(modals.reset, _G.reset_progress_confirm, function() _G.reset_progress_confirm = false end, dt)
+    modals.updateClean(dt)
 
     -- Update pause modal transition
     updatePauseTransition(dt)
 end
 
+function renderer.isResetCleanActive()
+    return _G.screen_transitions and modals.clean.active == true
+end
+
+function renderer.startResetCleanAnim(apply_fn)
+    if not _G.screen_transitions then
+        if apply_fn then apply_fn() end
+        renderer.showToast("Progress Reset!")
+        return
+    end
+
+    local is_console = _G.is_console_active and _G.is_console_active()
+    local w = is_console and 640 or love.graphics.getWidth()
+    local h = is_console and 480 or love.graphics.getHeight()
+    local c = modals.clean
+    if not c.canvas or c.canvas:getWidth() ~= w or c.canvas:getHeight() ~= h then
+        c.canvas = love.graphics.newCanvas(w, h)
+    end
+
+    local prev_canvas = love.graphics.getCanvas()
+    love.graphics.setCanvas({c.canvas, stencil = true})
+    love.graphics.clear()
+    if is_console and not _G.android_fullscreen then
+        local real_getDims = love.graphics.getDimensions
+        local real_getW = love.graphics.getWidth
+        local real_getH = love.graphics.getHeight
+        love.graphics.getDimensions = function() return 640, 480 end
+        love.graphics.getWidth = function() return 640 end
+        love.graphics.getHeight = function() return 480 end
+        local prev_scale = _G.scale
+        _G.scale = 1.0
+        renderer.drawSettings(_G.settings_selection or 1, true)
+        _G.scale = prev_scale
+        love.graphics.getDimensions = real_getDims
+        love.graphics.getWidth = real_getW
+        love.graphics.getHeight = real_getH
+    else
+        renderer.drawSettings(_G.settings_selection or 1, true)
+    end
+    if prev_canvas then
+        love.graphics.setCanvas({prev_canvas, stencil = true})
+    else
+        love.graphics.setCanvas()
+    end
+
+    local snap = c.canvas
+    if apply_fn then apply_fn() end
+
+    c.canvas = snap
+    c.active = true
+    c.timer = 0
+    c.toast_shown = false
+end
+
 function renderer.isJukeboxModalClosing()
-    return jukebox_modal_state == "closing"
+    return modals.jukebox.state == "closing"
 end
 
 function renderer.resetJukeboxModalAnim()
-    jukebox_modal_state = "closed"
-    jukebox_modal_timer = 0
-    jukebox_modal_anim = 0
-    jukebox_modal_close_cb = nil
-    prev_jukebox_web_modal = false
+    modals.resetAnim(modals.jukebox)
 end
 
 function renderer.openJukeboxModal()
     _G.jukebox_web_modal = true
-    prev_jukebox_web_modal = true
-    jukebox_modal_close_cb = nil
-    if not _G.screen_transitions then
-        jukebox_modal_state = "open"
-        jukebox_modal_timer = jukebox_modal_duration_open
-        jukebox_modal_anim = 1
-    else
-        if jukebox_modal_state == "closing" then
-            local rem = math.max(0, math.min(1, 1 - jukebox_modal_anim))
-            local tau = 1 - (rem ^ (1/3))
-            jukebox_modal_timer = tau * jukebox_modal_duration_open
-        else
-            jukebox_modal_timer = 0
-            jukebox_modal_anim = 0
-        end
-        jukebox_modal_state = "opening"
-    end
+    modals.open(modals.jukebox)
 end
 
 function renderer.closeJukeboxModal(cb)
-    jukebox_modal_close_cb = cb
-    if not _G.screen_transitions then
-        jukebox_modal_state = "closed"
-        jukebox_modal_timer = 0
-        jukebox_modal_anim = 0
-        prev_jukebox_web_modal = false
-        _G.jukebox_web_modal = false
-        if cb then
-            jukebox_modal_close_cb = nil
-            cb()
-        end
-        return
-    end
-    if jukebox_modal_state == "closed" then
-        prev_jukebox_web_modal = false
-        _G.jukebox_web_modal = false
-        if cb then
-            jukebox_modal_close_cb = nil
-            cb()
-        end
-        return
-    end
-    if jukebox_modal_state == "opening" then
-        local tau = 1 - math.sqrt(math.max(0, math.min(1, jukebox_modal_anim)))
-        jukebox_modal_timer = tau * jukebox_modal_duration_close
-    else
-        jukebox_modal_timer = 0
-    end
-    jukebox_modal_state = "closing"
+    modals.close(modals.jukebox, function() _G.jukebox_web_modal = false end, cb)
+end
+
+function renderer.isResetModalClosing()
+    return modals.reset.state == "closing"
+end
+
+function renderer.resetResetModalAnim()
+    modals.resetAnim(modals.reset)
+end
+
+function renderer.openResetModal()
+    _G.reset_progress_confirm = true
+    modals.open(modals.reset)
+end
+
+function renderer.closeResetModal(cb)
+    modals.close(modals.reset, function() _G.reset_progress_confirm = false end, cb)
 end
 
 function renderer.isPauseClosing()
@@ -9726,7 +9842,7 @@ local function drawToast()
 
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale or 1.0
-    local text_scale = (_G.text_size == "large") and 1.15 or 1.0
+    local text_scale = 1.15
     if not font_toast then
         font_toast = love.graphics.newFont(font_path, math.max(1, math.floor(17 * scale * text_scale)))
     end
@@ -10610,12 +10726,12 @@ function renderer.getSettingsOptions()
 
     return {
         "Audio & Haptics",
-        "Text Size: " .. (_G.text_size == "large" and "Large" or "Normal"),
         anim_speed_lbl,
         transitions_lbl,
         undo_lbl,
         ta_lbl,
         crt_lbl,
+        "Reset Progress",
         "Back"
     }
 end
@@ -10625,7 +10741,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
     local options = renderer.getSettingsOptions()
     selection = math.max(1, math.min(#options, selection or 1))
     love.graphics.setFont(font_message)
-    local gap = (_G.text_size == "large" and 37 or 34) * scale
+    local gap = 37 * scale
     local menu_h = (#options - 1) * gap + font_message:getHeight()
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
@@ -10644,12 +10760,12 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
     local margin = math.floor(20 * scale)
     local max_options = {
         "Audio & Haptics",
-        "Text Size: Normal",
         "Gameplay Animation Speed: Fast",
         "Transitions: Off",
         "Undo Limit (Classic/Huge): Unlimited",
         "Time Attack Max Limit: 90s",
         "CRT Shader: Off",
+        "Reset Progress",
         "Back"
     }
     local max_ow = 0
@@ -10765,101 +10881,117 @@ function renderer.drawSettings(selection, skip_transition)
     local layout = renderer.calculateSettingsLayout(selection, w, h, scale)
     selection = layout.selection
 
-    local in_text_size_transition = false
-    if not skip_transition and _G.screen_transitions and text_size_transition_timer > 0 and text_size_old_canvas and (selection == text_size_transition_selection) then
-        if text_size_old_canvas:getWidth() ~= w or text_size_old_canvas:getHeight() ~= h then
-            text_size_transition_timer = 0
-        else
-            if not text_size_new_canvas_ready or not text_size_new_canvas or text_size_new_canvas:getWidth() ~= w or text_size_new_canvas:getHeight() ~= h then
-                if not text_size_new_canvas or text_size_new_canvas:getWidth() ~= w or text_size_new_canvas:getHeight() ~= h then
-                    text_size_new_canvas = love.graphics.newCanvas(w, h)
-                end
-                text_size_pill_to_x = layout.target_ox
-                text_size_pill_to_y = layout.target_oy
-                text_size_pill_to_w = layout.target_ow
-                text_size_pill_to_h = layout.target_oh
+    menu_anim_target_x = layout.target_ox
+    menu_anim_target_y = layout.target_oy
+    menu_anim_target_w = layout.target_ow
+    menu_anim_target_h = layout.target_oh
 
-                local prev_canvas = love.graphics.getCanvas()
-                love.graphics.setCanvas({text_size_new_canvas, stencil = true})
-                love.graphics.clear(0, 0, 0, 0)
-                renderer.drawSettingsElements(selection, w, h, scale, layout)
-                if prev_canvas then
-                    love.graphics.setCanvas({prev_canvas, stencil = true})
-                else
-                    love.graphics.setCanvas()
-                end
-                text_size_new_canvas_ready = true
-            end
-            in_text_size_transition = true
-        end
+    if not _G.screen_transitions then
+        menu_anim_x = layout.target_ox
+        menu_anim_y = layout.target_oy
+        menu_anim_w = layout.target_ow
+        menu_anim_h = layout.target_oh
+    else
+        if not menu_anim_x then menu_anim_x = layout.target_ox end
+        if not menu_anim_y then menu_anim_y = layout.target_oy end
+        if not menu_anim_w then menu_anim_w = layout.target_ow end
+        if not menu_anim_h then menu_anim_h = layout.target_oh end
     end
 
-    if in_text_size_transition then
-        local t_progress = math.max(0, math.min(1, 1 - (text_size_transition_timer / TEXT_SIZE_TRANSITION_DURATION)))
-        local ease_p = t_progress * t_progress * (3 - 2 * t_progress)
-        local pill_p = 1 - (1 - t_progress) ^ 3
+    love.graphics.setColor(help_key_color)
+    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h, 6 * scale)
 
-        local px = text_size_pill_from_x + (text_size_pill_to_x - text_size_pill_from_x) * pill_p
-        local py = text_size_pill_from_y + (text_size_pill_to_y - text_size_pill_from_y) * pill_p
-        local pw = text_size_pill_from_w + (text_size_pill_to_w - text_size_pill_from_w) * pill_p
-        local ph = text_size_pill_from_h + (text_size_pill_to_h - text_size_pill_from_h) * pill_p
+    renderer.drawSettingsElements(selection, w, h, scale, layout)
 
-        menu_anim_x = px
-        menu_anim_y = py
-        menu_anim_w = pw
-        menu_anim_h = ph
-        menu_anim_target_x = text_size_pill_to_x
-        menu_anim_target_y = text_size_pill_to_y
-        menu_anim_target_w = text_size_pill_to_w
-        menu_anim_target_h = text_size_pill_to_h
+    if _G.reset_progress_confirm or modals.reset.state ~= "closed" or modals.reset.anim > 0 then
+        local t = _G.screen_transitions and modals.reset.anim or 1
+        if t > 0 then
+            local mw = math.min(w - math.floor(24 * scale), math.floor(460 * scale))
+            local pad_x = math.floor(18 * scale)
+            local pad_y = math.floor(12 * scale)
+            local title_font = font_score or font_title
+            local f_body = font_help_label
+            local body_msg = "This permanently deletes all high scores, saved games, coins, achievements, and unlocks."
+            local inner_pad_x = math.floor(12 * scale)
+            local inner_pad_y = math.floor(10 * scale)
+            love.graphics.setFont(f_body)
+            local _, wrapped = f_body:getWrap(body_msg, mw - pad_x * 2 - inner_pad_x * 2)
+            local body_h = #wrapped * f_body:getHeight() + inner_pad_y * 2
+            local header_h = math.floor(42 * scale)
+            local badge_h = math.floor(28 * scale)
+            local mh = header_h + math.floor(10 * scale) + body_h + math.floor(14 * scale) + badge_h + pad_y
 
-        love.graphics.setColor(help_key_color)
-        drawSelectionPill(px, py, pw, ph, 6 * scale)
+            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local mx, my = card.mx, card.my
+            local card_alpha = card.card_alpha
 
-        local pill_pulse = math.sin(t_progress * math.pi)
-        if pill_pulse > 0 then
-            love.graphics.setColor(1, 1, 1, 0.40 * pill_pulse)
+            -- Header
+            local title_x = mx + pad_x
+            local title_y = my + math.floor((header_h - title_font:getHeight()) / 2)
+            love.graphics.setFont(title_font)
+            love.graphics.setColor(card.text_title)
+            love.graphics.print("Reset Progress?", title_x, title_y)
+
+            -- Divider line
+            love.graphics.setColor(card.divider_col)
+            love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+            love.graphics.line(mx + math.floor(16 * scale), my + header_h, mx + mw - math.floor(16 * scale), my + header_h)
+
+            -- Inner warning box
+            local box_x = mx + pad_x
+            local box_y = my + header_h + math.floor(10 * scale)
+            local box_w = mw - pad_x * 2
+            love.graphics.setColor(card.inner_box_bg)
+            roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            love.graphics.setColor(card.inner_box_border)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", px, py, pw, ph, 6 * scale)
-        end
+            roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
 
-        -- Dissolve old layout into new layout
-        local old_alpha = math.max(0, 1 - t_progress * 2.2)
-        local new_t = math.max(0, math.min(1, (t_progress - 0.1) / 0.9))
-        local new_alpha = new_t * new_t * (3 - 2 * new_t)
+            love.graphics.setFont(f_body)
+            love.graphics.setColor(card.text_body)
+            love.graphics.printf(body_msg, box_x + inner_pad_x, box_y + inner_pad_y, box_w - inner_pad_x * 2, "center")
 
-        love.graphics.setBlendMode("alpha", "alphamultiply")
-        if old_alpha > 0.001 then
-            love.graphics.setColor(1, 1, 1, old_alpha)
-            love.graphics.draw(text_size_old_canvas, 0, 0)
+            -- Bottom action row matching Music Manager badge style
+            local btn_y = my + mh - badge_h - math.floor(12 * scale)
+            local label_gap = math.floor(4 * scale)
+            local item_gap = math.floor(16 * scale)
+            local cancel_key_w = renderer.getHelpBadgeWidth("B", font_help_key)
+            local confirm_key_w = renderer.getHelpBadgeWidth("A", font_help_key)
+            local cancel_lbl = "Cancel"
+            local confirm_lbl = "Reset"
+            love.graphics.setFont(f_body)
+            local cancel_lbl_w = f_body:getWidth(cancel_lbl)
+            local confirm_lbl_w = f_body:getWidth(confirm_lbl)
+            local cancel_w = cancel_key_w + label_gap + cancel_lbl_w
+            local confirm_w = confirm_key_w + label_gap + confirm_lbl_w
+            local lbl_y = getFooterLabelY(btn_y, badge_h, f_body)
+
+            local right_x = mx + mw - pad_x
+            local confirm_lbl_x = right_x - confirm_lbl_w
+            local confirm_badge_x = confirm_lbl_x - label_gap - confirm_key_w
+            drawKeyBadge("A", confirm_badge_x, btn_y, confirm_key_w, badge_h, card_alpha)
+            love.graphics.setFont(f_body)
+            love.graphics.setColor(card.text_title)
+            love.graphics.print(confirm_lbl, confirm_lbl_x, lbl_y)
+            _G.reset_confirm_btn_bounds = { x = confirm_badge_x - math.floor(6 * scale), y = btn_y - math.floor(4 * scale), w = confirm_w + math.floor(12 * scale), h = badge_h + math.floor(8 * scale) }
+
+            local cancel_lbl_x = confirm_badge_x - item_gap - cancel_lbl_w
+            local cancel_badge_x = cancel_lbl_x - label_gap - cancel_key_w
+            drawKeyBadge("B", cancel_badge_x, btn_y, cancel_key_w, badge_h, card_alpha)
+            love.graphics.setFont(f_body)
+            love.graphics.setColor(card.text_title)
+            love.graphics.print(cancel_lbl, cancel_lbl_x, lbl_y)
+            _G.reset_cancel_btn_bounds = { x = cancel_badge_x - math.floor(6 * scale), y = btn_y - math.floor(4 * scale), w = cancel_w + math.floor(12 * scale), h = badge_h + math.floor(8 * scale) }
+
+            love.graphics.pop()
         end
-        if new_alpha > 0.001 then
-            love.graphics.setColor(1, 1, 1, new_alpha)
-            love.graphics.draw(text_size_new_canvas, 0, 0)
-        end
-        love.graphics.setColor(1, 1, 1, 1)
     else
-        menu_anim_target_x = layout.target_ox
-        menu_anim_target_y = layout.target_oy
-        menu_anim_target_w = layout.target_ow
-        menu_anim_target_h = layout.target_oh
+        _G.reset_cancel_btn_bounds = nil
+        _G.reset_confirm_btn_bounds = nil
+    end
 
-        if not _G.screen_transitions then
-            menu_anim_x = layout.target_ox
-            menu_anim_y = layout.target_oy
-            menu_anim_w = layout.target_ow
-            menu_anim_h = layout.target_oh
-        else
-            if not menu_anim_x then menu_anim_x = layout.target_ox end
-            if not menu_anim_y then menu_anim_y = layout.target_oy end
-            if not menu_anim_w then menu_anim_w = layout.target_ow end
-            if not menu_anim_h then menu_anim_h = layout.target_oh end
-        end
-
-        love.graphics.setColor(help_key_color)
-        drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h, 6 * scale)
-
-        renderer.drawSettingsElements(selection, w, h, scale, layout)
+    if not skip_transition then
+        modals.drawCleanSweep(w, h, scale)
     end
 
     -- Theme transition overlay
@@ -10885,13 +11017,13 @@ function renderer.drawMainMenu(selection, skip_transition)
     local options = renderer.getMainMenuOptions()
     selection = math.max(1, math.min(#options, selection or 1))
     love.graphics.setFont(font_message)
-    local gap = (_G.text_size == "large" and 36 or 33) * scale
+    local gap = 36 * scale
     local menu_h = (#options - 1) * gap + font_message:getHeight()
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
 
     -- Space theme-colored 2048 tile logo header
-    local header_h = math.floor((_G.text_size == "large" and 92 or 108) * scale)
+    local header_h = math.floor(92 * scale)
 
     local total_h = header_h + math.floor(8 * scale) + menu_h
     local available_h = badge_y - math.floor(10 * scale)
@@ -11167,6 +11299,10 @@ function renderer.drawMainMenu(selection, skip_transition)
     end
 
 
+    if not skip_transition then
+        modals.drawCleanSweep(w, h, scale)
+    end
+
     if not skip_transition and transition_timer > 0 and transition_canvas then
         love.graphics.stencil(drawStencilCircle, "replace", 1)
         love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
@@ -11280,7 +11416,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     local panel_pad_x = math.floor(16 * scale)
     local panel_pad_y = math.floor(16 * scale)
     local card_gap    = math.floor(12 * scale)
-    local card_h_arc  = math.floor((_G.text_size == "large" and 138 or 132) * scale)
+    local card_h_arc  = math.floor(138 * scale)
     local num_rows    = 2
     local header_h    = math.floor(74 * scale)
     local footer_h    = math.floor(44 * scale)
@@ -11340,7 +11476,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     local cards_top = header_y + header_h
     local card_cr = math.floor(12 * scale)
     local card_w0 = math.floor((panel_w - math.floor(32 * scale) - 2 * card_gap) / 3)
-    local card_h0 = math.floor((_G.text_size == "large" and 260 or 252) * scale)
+    local card_h0 = math.floor(260 * scale)
 
     local play_modes = {
         {
@@ -11574,7 +11710,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
 
     -- Arcade Page Cards
     local card_w_arc = math.floor((panel_w - math.floor(32 * scale) - card_gap) / 2)
-    local card_h_arc = math.floor((_G.text_size == "large" and 138 or 132) * scale)
+    local card_h_arc = math.floor(138 * scale)
 
     local arcade_modes = {
         {
@@ -11881,7 +12017,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
     selection = math.max(1, math.min(#options, selection or 1))
 
     love.graphics.setFont(font_message)
-    local gap = (_G.text_size == "large" and 37 or 34) * scale
+    local gap = 37 * scale
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
     if #options > 1 then
@@ -11901,6 +12037,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
         "Undo Limit (Classic/Huge): Unlimited",
         "Time Attack Max Limit: 90s",
         "CRT Shader: Off",
+        "Reset Progress",
         "Back"
     }
     local max_ow = 0
@@ -16841,80 +16978,21 @@ function renderer.drawJukebox(selection, skip_transition)
     })
 
     -- Wireless manager modal
-    if _G.jukebox_web_modal or jukebox_modal_state ~= "closed" or jukebox_modal_anim > 0 then
-        local t = _G.screen_transitions and jukebox_modal_anim or 1
+    if _G.jukebox_web_modal or modals.jukebox.state ~= "closed" or modals.jukebox.anim > 0 then
+        local t = _G.screen_transitions and modals.jukebox.anim or 1
         if t > 0 then
             local mw = math.min(w - math.floor(24 * scale), math.floor(552 * scale))
             local mh = math.min(h - math.floor(20 * scale), math.floor(250 * scale))
-            local mx = math.floor((w - mw) / 2)
-            local my = math.floor((h - mh) / 2)
-            local cr = math.floor(14 * scale)
-
-            love.graphics.setColor(0, 0, 0, 0.72 * t)
-            love.graphics.rectangle("fill", 0, 0, w, h)
-
-            local cur_y = (1 - t) * math.floor(14 * scale)
-
-            love.graphics.push()
-            love.graphics.translate(0, cur_y)
-
-        -- Text color setup
-        local br = (board_color and board_color[1]) or 0.20
-        local bg = (board_color and board_color[2]) or 0.20
-        local bb = (board_color and board_color[3]) or 0.20
-        local board_lum = 0.299 * br + 0.587 * bg + 0.114 * bb
-        local is_light_theme = board_lum > 0.45
-
-        local hr = (help_key_color and help_key_color[1]) or 0.93
-        local hg = (help_key_color and help_key_color[2]) or 0.76
-        local hb = (help_key_color and help_key_color[3]) or 0.18
-        local hr_lum = 0.299 * hr + 0.587 * hg + 0.114 * hb
-
-        local card_alpha = _G.screen_transitions and t or 1.0
-        local function with_a(col_tbl, base_a)
-            return {col_tbl[1], col_tbl[2], col_tbl[3], (base_a or col_tbl[4] or 1.0) * card_alpha}
-        end
-
-        local text_title, text_body, text_muted, divider_col, inner_box_bg, inner_box_border, url_text_col
-
-        if is_light_theme then
-            text_title       = with_a({0.12, 0.10, 0.08}, 1.0)
-            text_body        = with_a({0.18, 0.16, 0.13}, 1.0)
-            text_muted       = with_a({0.30, 0.26, 0.22}, 1.0)
-            divider_col      = with_a({0.12, 0.10, 0.08}, 0.22)
-            inner_box_bg     = with_a({1.0, 1.0, 1.0}, 0.95)
-            inner_box_border = with_a({0.12, 0.10, 0.08}, 0.25)
-            if hr_lum > 0.42 then
-                url_text_col = with_a({math.max(0, hr * 0.62), math.max(0, hg * 0.50), math.max(0, hb * 0.30)}, 1.0)
-            else
-                url_text_col = with_a({hr, hg, hb}, 1.0)
-            end
-        else
-            text_title       = with_a({0.98, 0.98, 1.0}, 1.0)
-            text_body        = with_a({0.90, 0.92, 0.96}, 1.0)
-            text_muted       = with_a({0.76, 0.79, 0.84}, 1.0)
-            divider_col      = with_a({1.0, 1.0, 1.0}, 0.18)
-            inner_box_bg     = with_a({0.08, 0.09, 0.12}, 0.88)
-            inner_box_border = with_a({hr, hg, hb}, 0.45)
-            if hr_lum < 0.52 then
-                url_text_col = with_a({math.min(1.0, hr + 0.35), math.min(1.0, hg + 0.35), math.min(1.0, hb + 0.35)}, 1.0)
-            else
-                url_text_col = with_a({hr, hg, hb}, 1.0)
-            end
-        end
-
-        -- Outer soft shadow
-        love.graphics.setColor(0, 0, 0, 0.38 * card_alpha)
-        roundedRect("fill", mx + math.floor(3 * scale), my + math.floor(4 * scale), mw, mh, cr)
-
-        -- Card background
-        love.graphics.setColor(br, bg, bb, 0.98 * math.min(1.0, card_alpha * 1.5))
-        roundedRect("fill", mx, my, mw, mh, cr)
-
-        -- Theme accent outline
-        love.graphics.setColor(hr, hg, hb, (is_light_theme and 0.50 or 0.70) * card_alpha)
-        love.graphics.setLineWidth(math.max(1, math.floor(2 * scale)))
-        roundedRect("line", mx, my, mw, mh, cr)
+            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local mx, my = card.mx, card.my
+            local card_alpha = card.card_alpha
+            local text_title = card.text_title
+            local text_body = card.text_body
+            local text_muted = card.text_muted
+            local divider_col = card.divider_col
+            local inner_box_bg = card.inner_box_bg
+            local inner_box_border = card.inner_box_border
+            local url_text_col = card.url_text_col
 
         -- Header
         local mgr_img = music_manager_icon

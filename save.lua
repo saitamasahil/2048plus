@@ -419,17 +419,6 @@ function save.loadCustomThemes()
     return nil
 end
 
-local TEXT_SIZE_FILE = "text_size.dat"
-
-function save.saveTextSize(size)
-    local path = getFilePath(TEXT_SIZE_FILE)
-    local file = io.open(path, "w")
-    if file then
-        file:write(size)
-        file:close()
-    end
-end
-
 local MERGE_FX_FILE = "merge_fx.dat"
 
 function save.saveMergeFX(fx)
@@ -509,19 +498,6 @@ function save.loadDogBreed()
         end
     end
     return "roxy"
-end
-
-function save.loadTextSize()
-    local path = getFilePath(TEXT_SIZE_FILE)
-    local file = io.open(path, "r")
-    if file then
-        local content = file:read("*all")
-        file:close()
-        if content and content ~= "" then
-            return content
-        end
-    end
-    return "normal"
 end
 
 local SOUND_FILE = "sound.dat"
@@ -717,9 +693,8 @@ function save.loadState(mode)
     return nil
 end
 
-function save.clearState(mode)
-    cached_has_last_active_game = nil
-    local path = save.getStatePath(mode)
+local function removeFile(path)
+    if not path then return end
     os.remove(path)
     os.remove(path .. ".tmp")
     if love and love.filesystem and love.filesystem.remove then
@@ -727,6 +702,37 @@ function save.clearState(mode)
         pcall(love.filesystem.remove, basename)
         pcall(love.filesystem.remove, basename .. ".tmp")
     end
+end
+
+function save.clearState(mode)
+    cached_has_last_active_game = nil
+    removeFile(save.getStatePath(mode))
+end
+
+-- Remove persistent progress, scores, unlocks, and stats while keeping settings intact
+function save.resetProgress()
+    high_score_cache = {}
+    cached_has_last_active_game = nil
+
+    local modes = {"classic", "plus", "timeattack", "huge", "nomercy", "goose"}
+    for _, m in ipairs(modes) do
+        save.clearState(m)
+        removeFile(save.getPath(m))
+    end
+
+    removeFile(save.getPath("dino"))
+    removeFile("dino_hiscore.dat")
+    removeFile(save.getAchievementsPath())
+    removeFile(getFilePath("stats.dat"))
+    removeFile(getFilePath(CUSTOM_THEMES_FILE))
+    removeFile(getFilePath("last_mode.dat"))
+    removeFile(getFilePath(CHEATS_FILE))
+    removeFile(getFilePath(CHEAT_OPTIONS_FILE))
+
+    save.saveTheme("light")
+    save.saveBoardSkin("default")
+    save.saveCompanion("none")
+    save.saveDogBreed("roxy")
 end
 
 local ANIM_SPEED_FILE = "anim_speed.dat"

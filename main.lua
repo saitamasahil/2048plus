@@ -171,6 +171,134 @@ local function queueTransitionAction(key, delay, action, direction)
     _G.transition_delay_active = true
 end
 
+local function applyStatsDefaults(stats_tbl)
+    stats_tbl = stats_tbl or {}
+    local defaults = {
+        games_played = 0,
+        moves_made = 0,
+        tiles_merged = 0,
+        highest_score = 0,
+        highest_tile = 0,
+        time_played = 0,
+        undos_used = 0,
+        bombs_used = 0,
+        swaps_used = 0,
+        classic_games = 0,
+        plus_games = 0,
+        arcade_games = 0,
+        timeattack_games = 0,
+        huge_games = 0,
+        nomercy_games = 0,
+        goose_games = 0,
+    }
+    for k, v in pairs(defaults) do
+        if stats_tbl[k] == nil then
+            stats_tbl[k] = v
+        end
+    end
+    return stats_tbl
+end
+
+local function resetAllProgress()
+    save.resetProgress()
+
+    if _G.achievements then
+        for k, _ in pairs(_G.achievements) do
+            if k == "bombs_used" or k == "powerups_used_this_run" then
+                _G.achievements[k] = 0
+            else
+                _G.achievements[k] = false
+            end
+        end
+    end
+
+    _G.stats = applyStatsDefaults({
+        coins = 0,
+        total_coins_earned = 0,
+        total_spent_coins = 0,
+        purchased_items = {},
+        claimed_achievements = {},
+        store_sort_mode = 0,
+        second_chance_count = 0,
+    })
+
+    game = nil
+    _G.game = nil
+    _G.cheats_unlocked = false
+    _G.cheat_unlock_all_themes = false
+    _G.cheat_max_powerups = false
+    _G.cheat_start_1024_classic = false
+    _G.cheat_start_1024_plus = false
+    _G.cheat_show_fps = false
+    _G.cheat_debug_layout = "None"
+
+    _G.store_sort_mode = 0
+    _G.store_selection = 1
+    _G.store_scroll = 0
+    _G.store_anim_sel_y = nil
+    _G.store_anim_sel_h = nil
+    _G.achievements_scroll = 0
+    _G.achievements_scroll_target = 0
+    _G.stats_scroll = 0
+    _G.stats_scroll_target = 0
+
+    _G.board_skin = "default"
+    _G.active_companion = "none"
+    _G.active_dog_breed = "roxy"
+    _G.theme = "light"
+    _G.themeSelectInitialTheme = "light"
+
+    if _G.rebuildUnlockedThemes then
+        _G.rebuildUnlockedThemes()
+    end
+    if renderer and renderer.resetProgressState then
+        renderer.resetProgressState()
+    end
+end
+
+local function closeResetModalWithAction(is_confirm, after_close)
+    if renderer.isResetModalClosing and renderer.isResetModalClosing() then return end
+    if transition_delay_action then return end
+    if is_confirm then
+        sound.playMenuSelect()
+    else
+        sound.playMenuBack()
+    end
+    _G.reset_modal_action_active = true
+    queueTransitionAction(is_confirm and "A" or "B", 0.08, function()
+        _G.reset_modal_action_active = false
+        if _G.screen_transitions and renderer.closeResetModal then
+            renderer.closeResetModal(after_close)
+        else
+            if renderer.resetResetModalAnim then
+                renderer.resetResetModalAnim()
+            end
+            after_close()
+        end
+    end)
+end
+
+local function triggerResetConfirm()
+    closeResetModalWithAction(true, function()
+        _G.reset_progress_confirm = false
+        local function applyResetAndReturn()
+            resetAllProgress()
+            _G.appState = "MENU"
+            menuSelection = 1
+            _G.settings_page = "main"
+            _G.settings_selection = 1
+            renderer.resetMenuAnimation()
+            last_app_state = "MENU"
+        end
+        if _G.screen_transitions and renderer.startResetCleanAnim then
+            renderer.startResetCleanAnim(applyResetAndReturn)
+        else
+            applyResetAndReturn()
+            renderer.showToast("Progress Reset!")
+        end
+    end)
+end
+
 function love.load(args)
     love.math.setRandomSeed(os.time())
 
@@ -572,7 +700,6 @@ function love.load(args)
     if _G.cheat_unlock_all_themes and _G.rebuildUnlockedThemes then
         _G.rebuildUnlockedThemes()
     end
-    _G.text_size = save.loadTextSize() or "normal"
     _G.animation_speed = save.loadAnimationSpeed() or "normal"
     _G.screen_transitions = save.loadScreenTransitions()
     _G.undo_mode = save.loadUndoMode() or "classic"
@@ -630,29 +757,7 @@ function love.load(args)
         _G.rebuildUnlockedThemes()
     end
 
-    local defaults = {
-        games_played = 0,
-        moves_made = 0,
-        tiles_merged = 0,
-        highest_score = 0,
-        highest_tile = 0,
-        time_played = 0,
-        undos_used = 0,
-        bombs_used = 0,
-        swaps_used = 0,
-        classic_games = 0,
-        plus_games = 0,
-        arcade_games = 0,
-        timeattack_games = 0,
-        huge_games = 0,
-        nomercy_games = 0,
-        goose_games = 0,
-    }
-    for k, v in pairs(defaults) do
-        if _G.stats[k] == nil then
-            _G.stats[k] = v
-        end
-    end
+    applyStatsDefaults(_G.stats)
 
     -- Apply active theme to renderer
     renderer.applyTheme()
@@ -905,7 +1010,8 @@ function love.update(dt)
 
     -- Process input events
     input.processEvents(function(event)
-        if event == input.events.Y and _G.appState ~= "THEME_SELECT" then
+        if renderer.isResetCleanActive and renderer.isResetCleanActive() then return end
+        if event == input.events.Y and _G.appState ~= "THEME_SELECT" and not (_G.appState == "SETTINGS" and (_G.reset_progress_confirm or (renderer.isResetModalClosing and renderer.isResetModalClosing()))) then
             if _G.cycleTheme then
                 _G.cycleTheme(1)
             end
@@ -1041,6 +1147,11 @@ function love.update(dt)
                         _G.appState = "SETTINGS"
                         _G.settings_selection = 1
                         _G.settings_page = "main"
+                        _G.reset_progress_confirm = false
+                        _G.reset_modal_action_active = false
+                        if renderer.resetResetModalAnim then
+                            renderer.resetResetModalAnim()
+                        end
                     elseif sel == "About" then
                         _G.appState = "ABOUT"
                         _G.about_scroll = 0
@@ -2006,6 +2117,21 @@ function love.update(dt)
             end
             return
         elseif _G.appState == "SETTINGS" then
+            if renderer.isResetCleanActive and renderer.isResetCleanActive() then
+                return
+            end
+            if _G.reset_progress_confirm or (renderer.isResetModalClosing and renderer.isResetModalClosing()) then
+                if not (renderer.isResetModalClosing and renderer.isResetModalClosing()) then
+                    if event == input.events.CONFIRM then
+                        triggerResetConfirm()
+                    elseif event == input.events.BACK then
+                        closeResetModalWithAction(false, function()
+                            _G.reset_progress_confirm = false
+                        end)
+                    end
+                end
+                return
+            end
             local options = renderer.getSettingsOptions()
             local max_sel = #options
             if event == input.events.UP then
@@ -2068,19 +2194,6 @@ function love.update(dt)
                                 screen_transition_timer = screen_transition_duration
                             end
                         end)
-                    elseif sel:match("^Text Size") then
-                        sound.playMenuSelect()
-                        local old_size = _G.text_size
-                        local new_size = (old_size == "large") and "normal" or "large"
-                        if _G.screen_transitions and renderer.startTextSizeTransition then
-                            renderer.startTextSizeTransition(old_size, new_size)
-                        end
-                        _G.text_size = new_size
-                        save.saveTextSize(_G.text_size)
-                        renderer.init()
-                        if _G.screen_transitions and renderer.finishTextSizeTransition then
-                            renderer.finishTextSizeTransition()
-                        end
                     elseif sel:match("Animation Speed") then
                         sound.playMenuSelect()
                         if _G.animation_speed == "normal" then
@@ -2125,6 +2238,17 @@ function love.update(dt)
                         end
                         _G.crt_filter = new_crt
                         save.saveCrtFilter(_G.crt_filter)
+                    elseif sel == "Reset Progress" then
+                        if not _G.reset_progress_confirm and not (renderer.isResetModalClosing and renderer.isResetModalClosing()) and not transition_delay_action then
+                            sound.playMenuSelect()
+                            queueTransitionAction("A", 0.08, function()
+                                if renderer.openResetModal then
+                                    renderer.openResetModal()
+                                else
+                                    _G.reset_progress_confirm = true
+                                end
+                            end)
+                        end
 
                     elseif sel == "Back" then
                         sound.playMenuBack()
@@ -2809,6 +2933,24 @@ function love.mousereleased(x, y, button, istouch, presses)
                 end
             end
         end
+        if _G.appState == "SETTINGS" and (_G.reset_progress_confirm or (renderer.isResetModalClosing and renderer.isResetModalClosing()) or (renderer.isResetCleanActive and renderer.isResetCleanActive())) then
+            if renderer.isResetCleanActive and renderer.isResetCleanActive() then
+                return
+            end
+            local cb = _G.reset_confirm_btn_bounds
+            if cb and x >= cb.x and x <= (cb.x + cb.w) and y >= cb.y and y <= (cb.y + cb.h) then
+                triggerResetConfirm()
+                return
+            end
+            local xb = _G.reset_cancel_btn_bounds
+            if xb and x >= xb.x and x <= (xb.x + xb.w) and y >= xb.y and y <= (xb.y + xb.h) then
+                closeResetModalWithAction(false, function()
+                    _G.reset_progress_confirm = false
+                end)
+                return
+            end
+            return
+        end
         if _G.appState == "STORE" and _G.store_sort_btn_bounds then
             local b = _G.store_sort_btn_bounds
             if x >= b.x and x <= (b.x + b.w) and y >= b.y and y <= (b.y + b.h) then
@@ -2883,6 +3025,7 @@ function love.wheelmoved(x, y)
             end
         end
     elseif _G.appState == "SETTINGS" then
+        if _G.reset_progress_confirm or (renderer.isResetModalClosing and renderer.isResetModalClosing()) or (renderer.isResetCleanActive and renderer.isResetCleanActive()) then return end
         local options = renderer.getSettingsOptions and renderer.getSettingsOptions() or {}
         local max_sel = #options
         local cur = _G.settings_selection or 1

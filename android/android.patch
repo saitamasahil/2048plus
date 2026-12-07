@@ -30,8 +30,7 @@ diff --git a/main.lua b/main.lua
 index 40c9725..0735226 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -172,6 +172,12 @@ local function queueTransitionAction(key, delay, action, direction)
- end
+@@ -301,5 +301,11 @@ function love.load(args)
  
  function love.load(args)
 +    local ok_and, ac = pcall(require, "android.android_console")
@@ -43,7 +42,7 @@ index 40c9725..0735226 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -2699,6 +2705,9 @@ function love.draw()
+@@ -2823,6 +2829,9 @@ function love.draw()
  end
  
  function love.mousereleased(x, y, button, istouch, presses)
@@ -53,7 +52,7 @@ index 40c9725..0735226 100644
      if button == 1 and not istouch and not (_G.is_console_active and _G.is_console_active()) then
          -- Customization tab click
          if _G.appState == "THEME_SELECT" then
-@@ -3005,6 +3014,18 @@ function love.wheelmoved(x, y)
+@@ -3148,6 +3157,18 @@ function love.wheelmoved(x, y)
      end
  end
  
