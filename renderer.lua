@@ -7374,6 +7374,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
     if (w or 0) <= 0 or (h or 0) <= 0 then return end
     local scale = _G.scale or 1
     local badge_a = alpha_override or 1.0
+    if badge_a <= 0 then return end
     local key_font = font_override or ((h < math.floor(22 * scale)) and font_help_key_small) or font_help_key
     local is_small = (key_font == font_help_key_small) or (h < math.floor(22 * scale))
     local original_text = text
@@ -7844,6 +7845,21 @@ function renderer._footer.draw(opts)
     local p = 1 - (1 - t_prog) ^ 3
     local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
 
+    local help_alpha = opts.help_alpha or 1.0
+    if help_alpha <= 0 then
+        if not skip_trans then
+            trans.last_actions = actions
+            trans.last_dpad = dpad_visible
+            trans.last_dpad_label = dpad_label
+        end
+        return
+    end
+
+    local orig_ui_text = ui_text
+    if help_alpha < 1.0 and type(orig_ui_text) == "table" then
+        ui_text = {orig_ui_text[1], orig_ui_text[2], orig_ui_text[3], (orig_ui_text[4] or 1.0) * help_alpha}
+    end
+
     local dpad_x = opts.left_x
     local dpad_size = math.floor(24 * scale)
     local dpad_lbl_x = dpad_x + dpad_size + math.floor(6 * scale)
@@ -7851,7 +7867,7 @@ function renderer._footer.draw(opts)
 
     if not is_trans then
         if dpad_visible then
-            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size)
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, help_alpha)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text)
             love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
@@ -7861,12 +7877,12 @@ function renderer._footer.draw(opts)
         local prev_dpad_label = trans.old_dpad_label or dpad_label
         if dpad_visible and prev_dpad then
             if prev_dpad_label == dpad_label then
-                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size)
+                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, help_alpha)
                 love.graphics.setFont(font_help_label)
                 love.graphics.setColor(ui_text)
                 love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
             else
-                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, nil, nil, nil, pop, t_prog)
+                drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, help_alpha, nil, nil, pop, t_prog)
                 love.graphics.setFont(font_help_label)
                 love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
                 love.graphics.print(prev_dpad_label, dpad_lbl_x, lbl_y)
@@ -7874,12 +7890,12 @@ function renderer._footer.draw(opts)
                 love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
             end
         elseif dpad_visible and not prev_dpad then
-            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, p, nil, nil, pop, t_prog)
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, p * help_alpha, nil, nil, pop, t_prog)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
             love.graphics.print(dpad_label, dpad_lbl_x, lbl_y)
         elseif not dpad_visible and prev_dpad then
-            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, 1 - p)
+            drawKeyBadge("DPAD", dpad_x, dpad_badge_y, dpad_size, dpad_size, (1 - p) * help_alpha)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
             love.graphics.print(prev_dpad_label, dpad_lbl_x, lbl_y)
@@ -7887,22 +7903,6 @@ function renderer._footer.draw(opts)
     end
 
     local right_x = opts.right_x
-    local help_alpha = opts.help_alpha or 1.0
-    local orig_help_key_color = help_key_color
-    local orig_help_key_text = help_key_text
-    local orig_ui_text = ui_text
-
-    if help_alpha < 1.0 then
-        if type(orig_help_key_color) == "table" then
-            help_key_color = {orig_help_key_color[1], orig_help_key_color[2], orig_help_key_color[3], (orig_help_key_color[4] or 1.0) * help_alpha}
-        end
-        if type(orig_help_key_text) == "table" then
-            help_key_text = {orig_help_key_text[1], orig_help_key_text[2], orig_help_key_text[3], (orig_help_key_text[4] or 1.0) * help_alpha}
-        end
-        if type(orig_ui_text) == "table" then
-            ui_text = {orig_ui_text[1], orig_ui_text[2], orig_ui_text[3], (orig_ui_text[4] or 1.0) * help_alpha}
-        end
-    end
 
     if not is_trans then
         for _, action in ipairs(actions) do
@@ -7918,7 +7918,7 @@ function renderer._footer.draw(opts)
                 key_w = badge_h
             end
             right_x = right_x - key_w
-            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
+            drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h, help_alpha)
 
             right_x = right_x - item_gap
         end
@@ -7933,7 +7933,7 @@ function renderer._footer.draw(opts)
                 love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
                 love.graphics.print(old_e.label, lx, lbl_y)
                 local bx = lx - label_gap - old_e.key_w
-                drawKeyBadge(old_e.key, bx, badge_y, old_e.key_w, badge_h, 1 - p)
+                drawKeyBadge(old_e.key, bx, badge_y, old_e.key_w, badge_h, (1 - p) * help_alpha)
             end
         end
 
@@ -7949,14 +7949,14 @@ function renderer._footer.draw(opts)
                     love.graphics.setColor(ui_text)
                     love.graphics.print(new_e.label, lx, lbl_y)
                     local bx = lx - label_gap - key_w
-                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h)
+                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, help_alpha)
                 else
                     love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
                     love.graphics.print(old_e.label, lx + math.floor((lbl_w - old_e.lbl_w) / 2), lbl_y)
                     love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
                     love.graphics.print(new_e.label, lx + math.floor((lbl_w - new_e.lbl_w) / 2), lbl_y)
                     local bx = lx - label_gap - key_w
-                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, nil, nil, nil, pop, t_prog)
+                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, help_alpha, nil, nil, pop, t_prog)
                 end
             else
                 love.graphics.setFont(font_help_label)
@@ -7964,7 +7964,7 @@ function renderer._footer.draw(opts)
                 love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
                 love.graphics.print(new_e.label, lx, lbl_y)
                 local bx = lx - label_gap - new_e.key_w
-                drawKeyBadge(new_e.key, bx, badge_y, new_e.key_w, badge_h, p, nil, nil, pop, t_prog)
+                drawKeyBadge(new_e.key, bx, badge_y, new_e.key_w, badge_h, p * help_alpha, nil, nil, pop, t_prog)
             end
         end
     else
@@ -8005,9 +8005,9 @@ function renderer._footer.draw(opts)
                 local badge_pop = (opts.pop_unchanged or act_changed) and pop or nil
                 local badge_prog = (opts.pop_unchanged or act_changed) and t_prog or nil
                 if old_act.key == new_act.key then
-                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, nil, badge_pop, badge_prog)
+                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, help_alpha, nil, nil, badge_pop, badge_prog)
                 else
-                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, nil, nil, old_act.key, badge_pop, badge_prog)
+                    drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, help_alpha, nil, old_act.key, badge_pop, badge_prog)
                 end
 
                 right_x = right_x - item_gap
@@ -8023,7 +8023,7 @@ function renderer._footer.draw(opts)
                 love.graphics.print(new_act.label, right_x, lbl_y)
 
                 right_x = right_x - label_gap - key_w
-                drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, p, nil, nil, pop, t_prog)
+                drawKeyBadge(new_act.key, right_x, badge_y, key_w, badge_h, p * help_alpha, nil, nil, pop, t_prog)
 
                 right_x = right_x - item_gap
 
@@ -8038,7 +8038,7 @@ function renderer._footer.draw(opts)
                 love.graphics.print(old_act.label, right_x, lbl_y)
 
                 right_x = right_x - label_gap - key_w
-                drawKeyBadge(old_act.key, right_x, badge_y, key_w, badge_h, 1 - p)
+                drawKeyBadge(old_act.key, right_x, badge_y, key_w, badge_h, (1 - p) * help_alpha)
 
                 right_x = right_x - item_gap
             end
@@ -8051,8 +8051,6 @@ function renderer._footer.draw(opts)
         trans.last_dpad_label = dpad_label
     end
 
-    help_key_color = orig_help_key_color
-    help_key_text = orig_help_key_text
     ui_text = orig_ui_text
 end
 
@@ -8223,45 +8221,45 @@ function renderer.drawHelp(game)
             help_trans.c_sc = c_sc
             help_trans.cached_actions = actions
         end
-    end
 
-    local dpad_visible = (game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_WON and game.state ~= Game.STATE_TARGETING_SHIELD)
-    local help_state_key = tostring(game.state) .. (game.timesUp and "_timeup" or "")
+        local dpad_visible = (game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_WON and game.state ~= Game.STATE_TARGETING_SHIELD)
+        local help_state_key = tostring(game.state) .. (game.timesUp and "_timeup" or "")
 
-    if help_trans.last_state == nil then
-        help_trans.last_state = help_state_key
-        help_trans.timer = 0
-        help_trans.old_actions = nil
-        help_trans.old_dpad = dpad_visible
-        help_trans.last_actions = actions
-        help_trans.last_dpad = dpad_visible
-    elseif help_trans.last_state ~= help_state_key then
-        help_trans.last_state = help_state_key
-        if _G.screen_transitions then
-            help_trans.timer = FOOTER_PROMPT_DURATION
-            help_trans.old_actions = help_trans.last_actions
-            help_trans.old_dpad = help_trans.last_dpad
-        else
+        if help_trans.last_state == nil then
+            help_trans.last_state = help_state_key
             help_trans.timer = 0
             help_trans.old_actions = nil
-            help_trans.old_dpad = nil
+            help_trans.old_dpad = dpad_visible
+            help_trans.last_actions = actions
+            help_trans.last_dpad = dpad_visible
+        elseif help_trans.last_state ~= help_state_key then
+            help_trans.last_state = help_state_key
+            if _G.screen_transitions then
+                help_trans.timer = FOOTER_PROMPT_DURATION
+                help_trans.old_actions = help_trans.last_actions
+                help_trans.old_dpad = help_trans.last_dpad
+            else
+                help_trans.timer = 0
+                help_trans.old_actions = nil
+                help_trans.old_dpad = nil
+            end
         end
-    end
 
-    renderer._footer.draw({
-        trans = help_trans,
-        left_x = bar_x + math.floor(10 * scale),
-        right_x = bar_x + bar_w - math.floor(10 * scale),
-        badge_y = badge_y,
-        badge_h = badge_h,
-        item_gap = item_gap,
-        label_gap = label_gap,
-        dpad_visible = dpad_visible,
-        dpad_label = "Move",
-        actions = actions,
-        help_alpha = help_alpha,
-        pop_unchanged = true,
-    })
+        renderer._footer.draw({
+            trans = help_trans,
+            left_x = bar_x + math.floor(10 * scale),
+            right_x = bar_x + bar_w - math.floor(10 * scale),
+            badge_y = badge_y,
+            badge_h = badge_h,
+            item_gap = item_gap,
+            label_gap = label_gap,
+            dpad_visible = dpad_visible,
+            dpad_label = "Move",
+            actions = actions,
+            help_alpha = help_alpha,
+            pop_unchanged = true,
+        })
+    end
 
     -- Draw Coin notification in footer
     if coin_alpha > 0 and coin_toast_text and coin_toast_text ~= "" then
