@@ -680,6 +680,49 @@ function love.load(args)
     splash.load()
 end
 
+local function syncScreenTransition()
+    if _G.appState == last_app_state then
+        return false
+    end
+    local started = false
+    if splash.finished and last_app_state ~= nil then
+        -- Skip global slide for menus with custom panel transitions
+        -- Circle wipe transition into game
+        local going_to_game_from_play = (last_app_state == "PLAY_SELECT" or last_app_state == "ARCADE_MENU") and _G.appState == "GAME"
+        local is_android_fs_game = _G.is_console_active and _G.is_console_active() and _G.android_console and _G.android_console.getViewMode and _G.android_console.getViewMode() == "fullscreen" and _G.appState == "GAME"
+        local skip_slide = is_android_fs_game or (not going_to_game_from_play and
+            (_G.appState == "ARCADE_MENU" or last_app_state == "ARCADE_MENU" or _G.appState == "PLAY_SELECT" or last_app_state == "PLAY_SELECT"))
+        if not skip_slide and _G.screen_transitions then
+            -- Determine direction from hierarchy depth
+            local old_depth = STATE_DEPTH[last_app_state] or 0
+            local new_depth = STATE_DEPTH[_G.appState] or 0
+            if last_app_state == "MENU" and _G.appState == "JUKEBOX" then
+                transition_direction = 2
+            elseif last_app_state == "JUKEBOX" and _G.appState == "MENU" then
+                transition_direction = -2
+            elseif new_depth > old_depth then
+                transition_direction = 1
+            elseif new_depth < old_depth then
+                transition_direction = -1
+            else
+                transition_direction = transition_next_direction
+            end
+            transition_next_direction = 1
+            screen_transition_timer = screen_transition_duration
+            _G.screen_canvas_ready = false
+            _G.screen_transition_active = true
+            started = true
+        else
+            screen_transition_timer = 0
+            _G.screen_canvas_ready = false
+            _G.screen_transition_active = false
+        end
+    end
+    renderer.resetMenuAnimation()
+    last_app_state = _G.appState
+    return started
+end
+
 function love.update(dt)
     -- Clamp first frame after canvas capture to avoid jumping past slide start
     if transition_capture_frame then
@@ -689,43 +732,9 @@ function love.update(dt)
         dt = math.min(dt, 0.05)
     end
 
-    -- Screen slide transitions
-    if _G.appState ~= last_app_state then
-        if splash.finished and last_app_state ~= nil then
-            -- Skip global slide for menus with custom panel transitions
-            -- Circle wipe transition into game
-            local going_to_game_from_play = (last_app_state == "PLAY_SELECT" or last_app_state == "ARCADE_MENU") and _G.appState == "GAME"
-            local is_android_fs_game = _G.is_console_active and _G.is_console_active() and _G.android_console and _G.android_console.getViewMode and _G.android_console.getViewMode() == "fullscreen" and _G.appState == "GAME"
-            local skip_slide = is_android_fs_game or (not going_to_game_from_play and
-                (_G.appState == "ARCADE_MENU" or last_app_state == "ARCADE_MENU" or _G.appState == "PLAY_SELECT" or last_app_state == "PLAY_SELECT"))
-            if not skip_slide and _G.screen_transitions then
-                -- Determine direction from hierarchy depth
-                local old_depth = STATE_DEPTH[last_app_state] or 0
-                local new_depth = STATE_DEPTH[_G.appState] or 0
-                if last_app_state == "MENU" and _G.appState == "JUKEBOX" then
-                    transition_direction = 2
-                elseif last_app_state == "JUKEBOX" and _G.appState == "MENU" then
-                    transition_direction = -2
-                elseif new_depth > old_depth then
-                    transition_direction = 1   -- deeper = slide from right
-                elseif new_depth < old_depth then
-                    transition_direction = -1  -- back = slide from left
-                else
-                    transition_direction = transition_next_direction
-                end
-                transition_next_direction = 1
-                screen_transition_timer = screen_transition_duration
-                _G.screen_canvas_ready = false
-            else
-                screen_transition_timer = 0
-                _G.screen_canvas_ready = false
-            end
-        end
-        renderer.resetMenuAnimation()
-        last_app_state = _G.appState
-    end
+    local started_transition = syncScreenTransition()
 
-    if screen_transition_timer > 0 then
+    if not started_transition and screen_transition_timer > 0 then
         screen_transition_timer = math.max(0, screen_transition_timer - dt)
     end
     _G.screen_transition_active = screen_transition_timer > 0
@@ -763,6 +772,7 @@ function love.update(dt)
                 local action = transition_delay_action
                 transition_delay_action = nil
                 action()
+                syncScreenTransition()
             end
             if transition_delay_key then
                 input.state[transition_delay_key] = false
@@ -887,6 +897,7 @@ function love.update(dt)
             captureOldScreen()
         end
         action()
+        syncScreenTransition()
     end
 
     -- Update input repeat timers
