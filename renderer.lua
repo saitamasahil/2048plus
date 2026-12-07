@@ -243,6 +243,13 @@ function renderer.setArcadeMenuOpen(open)
 
     if open then
         arcade_panel_target = 0
+        if _G.screen_transitions then
+            arcade_panel_y_offset = panel_h
+            arcade_menu_bg_alpha = 0
+        else
+            arcade_panel_y_offset = 0
+            arcade_menu_bg_alpha = 0.75
+        end
         play_select_sel_current = nil
         arcade_sel_col_current = nil
         arcade_sel_row_current = nil
@@ -9343,9 +9350,9 @@ function renderer.updateTransition(dt)
             arcade_panel_y_offset = arcade_panel_target
         end
     end
-    -- Bg alpha fades as panel closes
-    local h = love.graphics.getHeight()
-    local raw_t = 1 - math.min(1, arcade_panel_y_offset / math.max(1, h * 0.7))
+    -- Bg alpha fades as panel closes or opens
+    local panel_h = math.max(1, getArcadePanelHeight(_G.scale or 1))
+    local raw_t = 1 - math.min(1, arcade_panel_y_offset / panel_h)
     arcade_menu_bg_alpha = raw_t * 0.75
 
     -- Horizontal page transition logic
@@ -13549,6 +13556,9 @@ end
 
 -- Game start transition
 function renderer.triggerGameStartTransition(mode, is_continue, game_obj)
+    arcade_panel_y_offset = 9999
+    arcade_panel_target = 9999
+    arcade_menu_bg_alpha = 0
     local g = game_obj or _G.game
     if renderer.clearHeaderLogoMorph then
         renderer.clearHeaderLogoMorph()
