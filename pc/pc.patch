@@ -241,8 +241,7 @@ index 7ec2138..7ab0963 100644
          "Reset Progress",
          "Back"
      }
-     local max_ow = 0
-@@ -10915,7 +10954,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
+@@ -10862,7 +10901,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -251,7 +250,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
  
-@@ -11340,7 +11379,7 @@ function renderer.drawMainMenu(selection, skip_transition)
+@@ -11212,7 +11251,7 @@ function renderer.drawMainMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -260,7 +259,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -11809,7 +11848,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -11685,7 +11724,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x0, lbl_y)
          right_x0 = right_x0 - label_gap
@@ -269,7 +268,7 @@ index 7ec2138..7ab0963 100644
          right_x0 = right_x0 - key_w
          drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
          right_x0 = right_x0 - item_gap
-@@ -12085,7 +12124,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -11961,7 +12000,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x1, lbl_y)
          right_x1 = right_x1 - label_gap
@@ -278,7 +277,7 @@ index 7ec2138..7ab0963 100644
          right_x1 = right_x1 - key_w
          drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
          right_x1 = right_x1 - item_gap
-@@ -12243,7 +12282,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -12119,7 +12158,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -287,7 +286,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -15136,7 +15176,7 @@ function renderer.drawAbout(skip_transition)
+@@ -15012,7 +15051,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -296,7 +295,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -16275,7 +16315,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -16151,7 +16190,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap

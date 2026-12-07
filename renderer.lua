@@ -16239,7 +16239,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local pill_x = card_x + card_w - pill_w
     local pill_y = title_y + math.floor((font_title:getHeight() - pill_h) / 2)
 
-    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.85)
+    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.55)
     roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.70)
     love.graphics.setLineWidth(math.floor(1 * scale))
@@ -16304,17 +16304,17 @@ function renderer.drawJukebox(selection, skip_transition)
     local y_time   = y_pbar + pbar_h + tm_gap
     local card_h   = y_time + artist_fh + pad_v   -- total card height
 
-    -- Card background & Pulsing Beat Aura
+    -- Card background & Pulsing Beat Aura kept translucent so dynamic theme backdrops show through
     local beat_pulse = is_actively_playing and (0.6 + 0.4 * math.abs(math.sin(t * 4.0))) or 0.2
-    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.94 + 0.06 * (1 - progress))
+    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.52 + 0.06 * (1 - progress))
     roundedRect("fill", card_x, card_y, card_w, card_h, math.floor(10 * scale))
     
     -- Glowing outline border
-    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_playing and (0.4 + 0.35 * beat_pulse) or 0.2)
+    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_playing and (0.45 + 0.35 * beat_pulse) or 0.25)
     love.graphics.setLineWidth(math.floor(1.5 * scale))
     roundedRect("line", card_x, card_y, card_w, card_h, math.floor(10 * scale))
 
-    base_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
+    base_text_col = renderer.getContrastTextColor({row_bg_r, row_bg_g, row_bg_b}, ui_text, dark_text)
 
     -- Vinyl disc
     local disc_r  = math.floor(18 * scale)
