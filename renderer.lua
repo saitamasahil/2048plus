@@ -11082,17 +11082,6 @@ function renderer.drawMainMenu(selection, skip_transition)
         right_x = right_x - item_gap
     end
 
-
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
-        love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
-        love.graphics.setBlendMode("alpha", "alphamultiply")
-        love.graphics.setStencilTest()
-    end
-
     -- Draw Store Icon / Coins
     love.graphics.setFont(font_help_label)
     
@@ -11170,6 +11159,17 @@ function renderer.drawMainMenu(selection, skip_transition)
             love.graphics.draw(coin_icon, coin_x + c_w + math.floor(4 * scale), icon_top, 0, sw, sh)
             love.graphics.setShader()
         end
+    end
+
+
+    if not skip_transition and transition_timer > 0 and transition_canvas then
+        love.graphics.stencil(drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.setBlendMode("replace", "premultiplied")
+        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.setBlendMode("alpha", "alphamultiply")
+        love.graphics.setStencilTest()
     end
 
     drawToast()
