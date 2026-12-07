@@ -153,6 +153,9 @@ local function captureOldScreen()
 end
 
 local function queueTransitionAction(key, delay, action, direction)
+    if transition_delay_key and transition_delay_key ~= key then
+        input.state[transition_delay_key] = false
+    end
     if not _G.screen_transitions then
         transition_next_direction = direction or 1
         transition_delay_key = key
@@ -712,6 +715,10 @@ function love.update(dt)
                 end
                 transition_next_direction = 1
                 screen_transition_timer = screen_transition_duration
+                _G.screen_canvas_ready = false
+            else
+                screen_transition_timer = 0
+                _G.screen_canvas_ready = false
             end
         end
         renderer.resetMenuAnimation()

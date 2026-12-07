@@ -77,7 +77,7 @@ diff --git a/main.lua b/main.lua
 index 40c9725..0bd67b3 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -169,6 +169,9 @@ local function queueTransitionAction(key, delay, action, direction)
+@@ -172,6 +172,9 @@ local function queueTransitionAction(key, delay, action, direction)
  end
  
  function love.load(args)
@@ -87,7 +87,7 @@ index 40c9725..0bd67b3 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -200,8 +203,8 @@ function love.load(args)
+@@ -203,8 +206,8 @@ function love.load(args)
          love.filesystem.createDirectory("")
          save.init(save_dir)
      else
@@ -98,7 +98,7 @@ index 40c9725..0bd67b3 100644
      end
  
      sound.init()
-@@ -578,6 +581,7 @@ function love.load(args)
+@@ -581,6 +584,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -106,7 +106,7 @@ index 40c9725..0bd67b3 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2094,7 +2098,19 @@ function love.update(dt)
+@@ -2101,7 +2105,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
