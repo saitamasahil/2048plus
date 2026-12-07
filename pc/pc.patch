@@ -106,7 +106,7 @@ index 40c9725..0bd67b3 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2112,7 +2116,19 @@ function love.update(dt)
+@@ -2125,7 +2129,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -276,7 +276,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -14860,7 +14900,7 @@ function renderer.drawAbout(skip_transition)
+@@ -14865,7 +14905,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -285,7 +285,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -15999,7 +16039,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -16004,7 +16044,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap

@@ -1119,8 +1119,17 @@ function love.update(dt)
                 queueTransitionAction(event, 0.08, function()
                     _G.appState = _G.store_prev_state or "MENU"
                     _G.store_prev_state = nil
-                    if _G.appState == "THEME_SELECT" and (_G.customization_tab or 1) == 4 and renderer.applyStudioPreview then
-                        renderer.applyStudioPreview(true)
+                    if _G.appState == "THEME_SELECT" then
+                        local ctab = _G.customization_tab or 1
+                        if ctab == 4 and renderer.applyStudioPreview then
+                            renderer.applyStudioPreview(true)
+                        elseif ctab == 1 then
+                            local entry = renderer.getSelectedThemeEntry and renderer.getSelectedThemeEntry()
+                            if entry and entry.id then
+                                _G.theme = entry.id
+                                if renderer.applyTheme then renderer.applyTheme(false) end
+                            end
+                        end
                     end
                 end)
             elseif event == input.events.CONFIRM then
@@ -1782,9 +1791,10 @@ function love.update(dt)
 
                 if tab == 1 then
                     -- Theme tab: save theme and stay on screen
-                    local is_unlocked = renderer.isThemeUnlocked and renderer.isThemeUnlocked(_G.theme)
+                    local entry = renderer.getSelectedThemeEntry and renderer.getSelectedThemeEntry()
+                    local preview_t = (entry and entry.id) or _G.theme
+                    local is_unlocked = renderer.isThemeUnlocked and renderer.isThemeUnlocked(preview_t)
                     if not is_unlocked then
-                        local entry = renderer.getSelectedThemeEntry and renderer.getSelectedThemeEntry()
                         if entry and entry.unlock_type == "studio" then
                             local slot = tonumber(entry.id:match("^custom_(%d+)")) or 1
                             _G.studio_slot = slot
@@ -1811,11 +1821,14 @@ function love.update(dt)
                     else
                         sound.playMenuSelect()
                         local initial_theme = _G.themeSelectInitialTheme or "light"
-                        if _G.theme ~= initial_theme then
-                            _G.themeSelectInitialTheme = _G.theme
-                            save.saveTheme(_G.theme)
+                        local norm_cur = renderer.normalizeThemeId and renderer.normalizeThemeId(preview_t) or preview_t
+                        local norm_init = renderer.normalizeThemeId and renderer.normalizeThemeId(initial_theme) or initial_theme
+                        if norm_cur ~= norm_init then
+                            _G.theme = norm_cur
+                            _G.themeSelectInitialTheme = norm_cur
+                            save.saveTheme(norm_cur)
                             if game then game:saveGameState() end
-                            local theme_disp = renderer.getThemeDisplayName(_G.theme, false)
+                            local theme_disp = renderer.getThemeDisplayName(norm_cur, false)
                             renderer.showToast("Equipped " .. theme_disp .. " Theme!")
                         end
                     end
@@ -2705,33 +2718,34 @@ function love.mousereleased(x, y, button, istouch, presses)
                     end
                 end
             end
-            local pb = _G.customization_prev_btn_bounds
-            if pb and x >= pb.x and x <= (pb.x + pb.w) and y >= pb.y and y <= (pb.y + pb.h) then
-                local sound = require("sound")
-                if sound and sound.playMenuMove then sound.playMenuMove() end
-                local tab = _G.customization_tab or 1
-                if tab == 1 then
-                    if renderer.cycleCustomTheme then renderer.cycleCustomTheme(-1) end
-                elseif tab == 2 then
-                    if renderer.cycleBoardSkin then renderer.cycleBoardSkin(-1) end
-                elseif tab == 3 then
-                    if renderer.cyclePet then renderer.cyclePet(-1) end
+            local tab = _G.customization_tab or 1
+            if tab >= 1 and tab <= 3 then
+                local pb = _G.customization_prev_btn_bounds
+                if pb and x >= pb.x and x <= (pb.x + pb.w) and y >= pb.y and y <= (pb.y + pb.h) then
+                    local sound = require("sound")
+                    if sound and sound.playMenuMove then sound.playMenuMove() end
+                    if tab == 1 then
+                        if renderer.cycleCustomTheme then renderer.cycleCustomTheme(-1) end
+                    elseif tab == 2 then
+                        if renderer.cycleBoardSkin then renderer.cycleBoardSkin(-1) end
+                    elseif tab == 3 then
+                        if renderer.cyclePet then renderer.cyclePet(-1) end
+                    end
+                    return
                 end
-                return
-            end
-            local nb = _G.customization_next_btn_bounds
-            if nb and x >= nb.x and x <= (nb.x + nb.w) and y >= nb.y and y <= (nb.y + nb.h) then
-                local sound = require("sound")
-                if sound and sound.playMenuMove then sound.playMenuMove() end
-                local tab = _G.customization_tab or 1
-                if tab == 1 then
-                    if renderer.cycleCustomTheme then renderer.cycleCustomTheme(1) end
-                elseif tab == 2 then
-                    if renderer.cycleBoardSkin then renderer.cycleBoardSkin(1) end
-                elseif tab == 3 then
-                    if renderer.cyclePet then renderer.cyclePet(1) end
+                local nb = _G.customization_next_btn_bounds
+                if nb and x >= nb.x and x <= (nb.x + nb.w) and y >= nb.y and y <= (nb.y + nb.h) then
+                    local sound = require("sound")
+                    if sound and sound.playMenuMove then sound.playMenuMove() end
+                    if tab == 1 then
+                        if renderer.cycleCustomTheme then renderer.cycleCustomTheme(1) end
+                    elseif tab == 2 then
+                        if renderer.cycleBoardSkin then renderer.cycleBoardSkin(1) end
+                    elseif tab == 3 then
+                        if renderer.cyclePet then renderer.cyclePet(1) end
+                    end
+                    return
                 end
-                return
             end
             if (_G.customization_tab or 1) == 4 and _G.studio_row_bounds then
                 local is_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)

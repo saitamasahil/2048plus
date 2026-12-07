@@ -12574,8 +12574,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             love.graphics.printf(sw.label, sx, sy + (swatch_size - th) / 2, swatch_size, "center")
         end
 
-        local initial_theme = _G.themeSelectInitialTheme or "light"
-        local is_theme_equipped = (cur_t == initial_theme)
+        local initial_theme = renderer.normalizeThemeId(_G.themeSelectInitialTheme or "light")
+        local is_theme_equipped = (renderer.normalizeThemeId(cur_t) == initial_theme)
         local is_theme_unlocked = renderer.isThemeUnlocked(cur_t)
         local unowned_text = "PRESS A TO EQUIP"
         if not is_theme_unlocked then
@@ -12803,14 +12803,14 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local text_slide = math.floor(25 * scale)
 
             -- Outgoing pet subtitle
-            local prev_subtitle = prev_pet.name .. " (" .. prev_idx .. "/" .. #pets_catalog .. ")"
+            local prev_subtitle = "◄  " .. prev_pet.name .. " (" .. prev_idx .. "/" .. #pets_catalog .. ")  ►"
             local prev_sw = font_help_label:getWidth(prev_subtitle)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * (1 - pp) * a)
             love.graphics.print(prev_subtitle, (w - prev_sw) / 2 + off - p_dir * text_slide * pp, subtitle_y)
 
             -- Incoming pet subtitle
-            local cur_subtitle = pet.name .. " (" .. cur_idx .. "/" .. #pets_catalog .. ")"
+            local cur_subtitle = "◄  " .. pet.name .. " (" .. cur_idx .. "/" .. #pets_catalog .. ")  ►"
             local cur_sw = font_help_label:getWidth(cur_subtitle)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * pp * a)
             love.graphics.print(cur_subtitle, (w - cur_sw) / 2 + off + p_dir * text_slide * (1 - pp), subtitle_y)
@@ -12853,6 +12853,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
         end
     elseif tab == 4 then
         -- Theme Studio Tab
+        _G.customization_prev_btn_bounds = nil
+        _G.customization_next_btn_bounds = nil
         local is_unlocked = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["theme_studio"] == 1 or _G.stats.purchased_items["theme_studio"] == true)
         local cur_a = a
         local user_coins = _G.stats and _G.stats.coins or 0
@@ -13334,9 +13336,12 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
     local label_gap = math.floor(4 * scale)
     local right_x = w - math.floor(20 * scale)
 
-    local is_theme_eq = (_G.theme == (_G.themeSelectInitialTheme or "light"))
-    local is_theme_unlocked = renderer.isThemeUnlocked and renderer.isThemeUnlocked(_G.theme)
     local cur_entry = renderer.getSelectedThemeEntry and renderer.getSelectedThemeEntry()
+    local cur_t = (cur_entry and cur_entry.id) or _G.theme
+    local norm_t = renderer.normalizeThemeId and renderer.normalizeThemeId(cur_t) or cur_t
+    local norm_init = renderer.normalizeThemeId and renderer.normalizeThemeId(_G.themeSelectInitialTheme or "light") or (_G.themeSelectInitialTheme or "light")
+    local is_theme_eq = (norm_t == norm_init)
+    local is_theme_unlocked = renderer.isThemeUnlocked and renderer.isThemeUnlocked(cur_t)
     local is_theme_store = cur_entry and cur_entry.unlock_type == "store"
     local action_a_label = "Equip"
     if not is_theme_unlocked then
