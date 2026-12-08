@@ -1676,6 +1676,19 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
                 return
             end
         end
+    elseif not is_gameplay and sw and sw.in_screen and not sw.fired and _G.appState == "STORE" then
+        local dur = love.timer.getTime() - sw.time
+        local dist_sq = (x - sw.start_x)^2 + (y - sw.start_y)^2
+        if dur < 0.35 and dist_sq <= (tap_max * tap_max) then
+            local gx = (x - geo.screen_x) / geo.scale_x
+            local gy = (y - geo.screen_y) / geo.scale_y
+            local ok_r, renderer_mod = pcall(require, "renderer")
+            if ok_r and renderer_mod and renderer_mod.tryHandleStoreSortClick and renderer_mod.tryHandleStoreSortClick(gx, gy, 10) then
+                triggerHaptic(0.015)
+                swipe_track[id] = nil
+                return
+            end
+        end
     end
 
     -- Release swipe fallback during gameplay

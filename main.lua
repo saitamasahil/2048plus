@@ -2951,13 +2951,8 @@ function love.mousereleased(x, y, button, istouch, presses)
             end
             return
         end
-        if _G.appState == "STORE" and _G.store_sort_btn_bounds then
-            local b = _G.store_sort_btn_bounds
-            if x >= b.x and x <= (b.x + b.w) and y >= b.y and y <= (b.y + b.h) then
-                if _G.cycleStoreSortMode then
-                    _G.cycleStoreSortMode()
-                end
-            end
+        if _G.appState == "STORE" and renderer and renderer.tryHandleStoreSortClick and renderer.tryHandleStoreSortClick(x, y, 4) then
+            return
         end
     end
 end

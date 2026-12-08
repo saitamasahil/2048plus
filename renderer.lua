@@ -16233,6 +16233,23 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     drawToast()
 end
 
+-- Hit-test Store filter pill with generous padding in current screen space
+function renderer.tryHandleStoreSortClick(x, y, pad)
+    if _G.appState ~= "STORE" then return false end
+    local b = _G.store_sort_btn_bounds
+    if not b or not b.w or b.w <= 0 then return false end
+    local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
+    local s = is_console and 1.0 or (_G.scale or 1)
+    local p = math.floor((pad or 0) * s)
+    if x >= (b.x - p) and x <= (b.x + b.w + p) and y >= (b.y - p) and y <= (b.y + b.h + p) then
+        if _G.cycleStoreSortMode then
+            _G.cycleStoreSortMode()
+            return true
+        end
+    end
+    return false
+end
+
 function renderer.drawJukebox(selection, skip_transition)
     renderer.clearBackground()
     local w, h = love.graphics.getDimensions()

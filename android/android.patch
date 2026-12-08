@@ -52,7 +52,7 @@ index 40c9725..0735226 100644
      if button == 1 and not istouch and not (_G.is_console_active and _G.is_console_active()) then
          -- Customization tab click
          if _G.appState == "THEME_SELECT" then
-@@ -3148,6 +3157,18 @@ function love.wheelmoved(x, y)
+@@ -3143,6 +3152,18 @@ function love.wheelmoved(x, y)
      end
  end
  
