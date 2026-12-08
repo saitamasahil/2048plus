@@ -76,7 +76,7 @@ local modals = {
 }
 
 renderer.MENU_TITLE_Y = 18
-renderer.TITLE_CONTENT_GAP = 10
+renderer.TITLE_CONTENT_GAP = 18
 
 -- Pause and overlay transition state
 local pause_trans = {
@@ -298,6 +298,9 @@ function renderer.resetMenuAnimation()
     store_sort_transition_timer = 0
     store_sort_old_canvas = nil
     help_trans.timer = 0
+    if renderer._resetOptionChipAnim then
+        renderer._resetOptionChipAnim()
+    end
     help_trans.old_actions = nil
     _G.studio_anim_y = nil
     _G.studio_anim_target_y = nil
@@ -2097,12 +2100,39 @@ function renderer.triggerStudioWave()
     end
 end
 
+local STUDIO_TONE_NAMES = {"Dark", "Light", "OLED"}
+local STUDIO_STYLE_NAMES = {"Gradient Ramp", "Duotone", "Neon Cyber", "Pastel Soft", "Monochrome", "Spectrum", "Inverted Ramp"}
+local STUDIO_BOARD_TONE_NAMES = {"Neutral", "Tinted", "Deep Contrast"}
+local STUDIO_GRID_SLOT_NAMES = {"Standard", "Subtle", "Seamless"}
+local STUDIO_FX_NAMES = {"None", "Petals", "Stars", "Glow", "Embers", "Aurora", "Ripples", "Cyber Grid", "Fireflies", "Waves", "Snowfall", "Bubbles"}
+local STUDIO_CONTRAST_NAMES = {"Balanced", "Soft", "Punchy"}
+local STUDIO_ACCENT_NAMES = {"End Hue", "Start Hue", "Neutral"}
+
+local function getStudioRowsData(slot, s_data)
+    return {
+        { label = "Slot", val = "Custom " .. slot },
+        { label = "Base Tone", val = STUDIO_TONE_NAMES[s_data.base_tone or 1] or "Dark" },
+        { label = "Style", val = STUDIO_STYLE_NAMES[s_data.style or 1] or "Gradient Ramp" },
+        { label = "Start Hue", hue = (s_data.start_hue or 200) },
+        { label = "End Hue", hue = (s_data.end_hue or 330) },
+        { label = "Vibrancy", val = (s_data.sat or 80) .. "%" },
+        { label = "Board Tint", val = STUDIO_BOARD_TONE_NAMES[s_data.board_tone or 1] or "Neutral" },
+        { label = "Grid Slots", val = STUDIO_GRID_SLOT_NAMES[s_data.grid_slots or 1] or "Standard" },
+        { label = "Backdrop FX", val = STUDIO_FX_NAMES[s_data.backdrop_fx or 1] or "None" },
+        { label = "Tile Contrast", val = STUDIO_CONTRAST_NAMES[s_data.tile_contrast or 1] or "Balanced" },
+        { label = "UI Accent", val = STUDIO_ACCENT_NAMES[s_data.ui_accent or 1] or "End Hue" },
+    }
+end
+
 function renderer.adjustStudioParameter(delta)
     if not renderer._studio.slots then renderer.initCustomThemes() end
     local slot = _G.studio_slot or 1
     local cur = _G.studio_cursor or 1
     local s_data = renderer._studio.slots[slot]
     if not s_data then return end
+
+    local prev_rows = _G.screen_transitions and getStudioRowsData(slot, s_data) or nil
+    local prev_item = prev_rows and prev_rows[cur] or nil
 
     if cur == 1 then
         _G.studio_slot = ((slot - 1 + delta) % 3) + 1
@@ -2132,6 +2162,19 @@ function renderer.adjustStudioParameter(delta)
         s_data.tile_contrast = (((s_data.tile_contrast or 1) - 1 + delta) % 3) + 1
     elseif cur == 11 then
         s_data.ui_accent = (((s_data.ui_accent or 1) - 1 + delta) % 3) + 1
+    end
+
+    renderer._studio.row_anim = renderer._studio.row_anim or {}
+    if _G.screen_transitions and prev_item then
+        renderer._studio.row_anim[cur] = {
+            timer = 0.24,
+            dur = 0.24,
+            dir = delta >= 0 and 1 or -1,
+            prev_val = prev_item.val,
+            prev_hue = prev_item.hue,
+        }
+    else
+        renderer._studio.row_anim = {}
     end
 
     if cur >= 2 then
@@ -5065,11 +5108,11 @@ local function drawSelectionPill(x, y, w, h, cr)
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
--- Fit pill snugly around actual glyph ink so descenders on adjacent rows never clip it
+-- Fit pill symmetrically around visual letter body while clearing descenders
 function renderer._getSelectionPillBounds(oy, fh, scale)
-    local top_off = math.floor(fh * 0.14)
-    local pill_h = fh - top_off
-    return oy + top_off, pill_h
+    local top_off = math.floor(fh * 0.12)
+    local bot_off = math.floor(fh * 0.96)
+    return oy + top_off, math.max(1, bot_off - top_off)
 end
 
 -- ============================================================================
@@ -9287,7 +9330,13 @@ function renderer.updateTransition(dt)
         help_trans.timer = 0
         uft.timer = 0
         uft.old_actions = nil
+        if renderer._resetOptionChipAnim then
+            renderer._resetOptionChipAnim(true)
+        end
     else
+        if renderer._tickOptionChipAnim then
+            renderer._tickOptionChipAnim(dt)
+        end
         if footer_prompt_anim_timer > 0 then
             footer_prompt_anim_timer = math.max(0, footer_prompt_anim_timer - dt)
             if footer_prompt_anim_timer == 0 then
@@ -10289,7 +10338,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
     local dot_r = math.floor(4 * scale)
     local dot_gap = math.floor(14 * scale)
     local dots_w = total_pages * (dot_r * 2 + dot_gap) - dot_gap
-    local dots_y = padding + font_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local dots_y = padding + font_cheats_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
 
     local function drawSlide(slide_idx, offset_x, alpha_mod)
         local slide_data = slides[slide_idx]
@@ -10299,16 +10348,17 @@ function renderer.drawTutorial(page, skip_transition, static_only)
         love.graphics.translate(offset_x, 0)
 
         -- 1. Header: title
-        love.graphics.setFont(font_title)
+        love.graphics.setFont(font_cheats_title)
         local title_text = renderer.formatText(slide_data.title)
-        local title_w = font_title:getWidth(title_text)
+        local title_w = font_cheats_title:getWidth(title_text)
+        local title_scale = (title_w > w - padding * 2 and title_w > 0) and ((w - padding * 2) / title_w) or 1.0
 
         local r, g, b, a = 1, 1, 1, 1
         if type(ui_text) == "table" then
             r = ui_text[1] or 1; g = ui_text[2] or 1; b = ui_text[3] or 1; a = ui_text[4] or 1
         end
         love.graphics.setColor(r, g, b, a * alpha_mod)
-        love.graphics.print(title_text, math.floor((w - title_w) / 2), padding)
+        love.graphics.print(title_text, math.floor((w - title_w * title_scale) / 2), padding, 0, title_scale, title_scale)
 
         -- 2. Message box area
         local msg_y = dots_y + dot_r * 2 + math.floor(12 * scale)
@@ -10603,6 +10653,417 @@ function renderer.getMainMenuOptions()
     return options
 end
 
+-- Shared layout and row renderer for Settings, Audio & Haptics, and Secret Menu
+local function calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_options, min_card_w)
+    selection = math.max(1, math.min(#options, selection or 1))
+    local f_title = font_cheats_title or font_title
+    local f_row = font_message or font_score
+    local f_val = font_help_label or f_row
+
+    local title_y = math.floor(renderer.MENU_TITLE_Y * scale)
+    local raw_title_w = f_title and f_title:getWidth(title_text) or 0
+    local raw_title_h = f_title and f_title:getHeight() or math.floor(72 * scale)
+    local max_tw = w - math.floor(24 * scale)
+    local title_scale = (raw_title_w > max_tw and raw_title_w > 0) and (max_tw / raw_title_w) or 1.0
+    local title_h = math.floor(raw_title_h * title_scale + 0.5)
+
+    local badge_h = math.floor(28 * scale)
+    local badge_y = h - badge_h - math.floor(7 * scale)
+
+    local avail_top = title_y + title_h + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local avail_h = badge_y - avail_top - math.floor(8 * scale)
+
+    local card_pad_v = math.floor(8 * scale)
+    local base_row_h = math.floor(32 * scale)
+    local max_gap = math.floor(36 * scale)
+    local min_gap = math.floor(22 * scale)
+    local gap = max_gap
+    if #options > 1 then
+        local fit_gap = math.floor((avail_h - card_pad_v * 2 - base_row_h) / (#options - 1))
+        gap = math.max(min_gap, math.min(max_gap, fit_gap))
+    end
+    local row_h = math.floor(math.min(base_row_h, math.max(math.floor(20 * scale), gap - math.floor(3 * scale))))
+
+    local card_h = math.max(row_h + card_pad_v * 2, (#options - 1) * gap + row_h + card_pad_v * 2)
+    local card_y = avail_top + math.max(0, math.floor((avail_h - card_h) * 0.5))
+
+    local need_w = min_card_w or math.floor(380 * scale)
+    local on_off_w = math.max(math.floor(52 * scale), math.max(f_val:getWidth("ON"), f_val:getWidth("OFF")) + math.floor(18 * scale))
+    for _, opt in ipairs(fit_options or options) do
+        local lbl, val = opt:match("^(.-):%s*(.+)$")
+        local lw = f_row:getWidth(lbl or opt)
+        local vw = 0
+        if val then
+            if val == "On" or val == "Off" or val == "ON" or val == "OFF" then
+                vw = on_off_w
+            else
+                vw = math.max(math.floor(42 * scale), f_val:getWidth(val) + math.floor(18 * scale))
+            end
+        end
+        local rw = lw + vw + math.floor(72 * scale)
+        if rw > need_w then need_w = rw end
+    end
+
+    local scr_parity = math.floor(w + 0.5) % 2
+    local max_card_w = math.floor(w - math.floor(32 * scale))
+    local card_w = math.floor(math.min(max_card_w, need_w) + 0.5)
+    if card_w % 2 ~= scr_parity and card_w + 1 <= max_card_w then
+        card_w = card_w + 1
+    elseif card_w % 2 ~= scr_parity and card_w > 2 then
+        card_w = card_w - 1
+    end
+    local card_x = math.floor((w - card_w) * 0.5 + 0.5)
+    local menu_start_y = card_y + card_pad_v
+
+    local row_x = card_x + math.floor(10 * scale)
+    local row_w = card_w - math.floor(20 * scale)
+    local sel_opt = options[selection] or ""
+    local target_ow = row_w
+    if sel_opt == "Reset Progress" or sel_opt == "Lock Secret Menu" or sel_opt == "Back" or sel_opt == "Add 9999 Coins" then
+        local pad_x = math.floor(14 * scale)
+        target_ow = math.floor(math.min(row_w, math.max(math.floor(72 * scale), math.ceil(f_row:getWidth(sel_opt)) + pad_x * 2)))
+    end
+    local target_oy = menu_start_y + (selection - 1) * gap
+
+    return {
+        options = options,
+        selection = selection,
+        title_text = title_text,
+        title_scale = title_scale,
+        f_title = f_title,
+        f_row = f_row,
+        f_val = f_val,
+        title_y = title_y,
+        gap = gap,
+        badge_h = badge_h,
+        badge_y = badge_y,
+        header_h = title_h,
+        start_y = title_y,
+        menu_start_y = menu_start_y,
+        card_x = card_x,
+        card_y = card_y,
+        card_w = card_w,
+        card_h = card_h,
+        row_x = row_x,
+        row_w = row_w,
+        row_h = row_h,
+        block_x = row_x + math.floor(14 * scale),
+        target_ox = row_x,
+        target_oy = target_oy,
+        target_ow = target_ow,
+        target_oh = row_h,
+    }
+end
+
+local function drawOptionPanelCardAndPill(layout, scale, anim_x, anim_y, anim_w, anim_h)
+    local is_matrix = (_G.theme == "matrix")
+    local card_r = math.floor(12 * scale)
+
+    love.graphics.setColor(board_color[1], board_color[2], board_color[3], is_matrix and 0.28 or 0.24)
+    roundedRect("fill", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
+    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.45 or 0.24)
+    love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+    roundedRect("line", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
+
+    local t_sel = love.timer and love.timer.getTime() or 0
+    local sel_pulse = 0.5 + 0.5 * math.sin(t_sel * 3.0)
+    local pill_r = math.floor(7 * scale)
+
+    if is_matrix then
+        local glow_pad = math.floor(3 * scale)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.25 + 0.15 * sel_pulse)
+        love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+        roundedRect("line", anim_x - glow_pad, anim_y - glow_pad, anim_w + glow_pad * 2, anim_h + glow_pad * 2, pill_r + glow_pad)
+    else
+        local g_outer = math.floor(4 * scale)
+        local g_inner = math.floor(2 * scale)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.10 + 0.05 * sel_pulse)
+        love.graphics.rectangle("fill", anim_x - g_outer, anim_y - g_outer, anim_w + g_outer * 2, anim_h + g_outer * 2, pill_r + g_outer)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.18 + 0.07 * sel_pulse)
+        love.graphics.rectangle("fill", anim_x - g_inner, anim_y - g_inner, anim_w + g_inner * 2, anim_h + g_inner * 2, pill_r + g_inner)
+    end
+
+    love.graphics.setColor(help_key_color)
+    drawSelectionPill(anim_x, anim_y, anim_w, anim_h, pill_r)
+end
+
+local function drawOptionPanelCardSynced(layout, scale)
+    menu_anim_target_x = layout.target_ox
+    menu_anim_target_y = layout.target_oy
+    menu_anim_target_w = layout.target_ow
+    menu_anim_target_h = layout.target_oh
+
+    if not _G.screen_transitions then
+        menu_anim_x = layout.target_ox
+        menu_anim_y = layout.target_oy
+        menu_anim_w = layout.target_ow
+        menu_anim_h = layout.target_oh
+    else
+        if not menu_anim_x then menu_anim_x = layout.target_ox end
+        if not menu_anim_y then menu_anim_y = layout.target_oy end
+        if not menu_anim_w then menu_anim_w = layout.target_ow end
+        if not menu_anim_h then menu_anim_h = layout.target_oh end
+    end
+
+    drawOptionPanelCardAndPill(layout, scale, menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h)
+end
+
+local option_chip_anim = {
+    screen = nil,
+    prev_keys = {},
+    prev_labels = {},
+    timers = {},
+    dur = 0.22,
+}
+
+function renderer._resetOptionChipAnim(keep_screen)
+    if not keep_screen then
+        option_chip_anim.screen = nil
+        option_chip_anim.prev_keys = {}
+    end
+    option_chip_anim.prev_labels = {}
+    option_chip_anim.timers = {}
+    if renderer._studio then
+        renderer._studio.row_anim = {}
+    end
+end
+
+function renderer._tickOptionChipAnim(dt)
+    for k, t in pairs(option_chip_anim.timers) do
+        local rem = t - dt
+        if rem <= 0 then
+            option_chip_anim.timers[k] = nil
+            option_chip_anim.prev_labels[k] = nil
+        else
+            option_chip_anim.timers[k] = rem
+        end
+    end
+    if renderer._studio and renderer._studio.row_anim then
+        for k, anim in pairs(renderer._studio.row_anim) do
+            anim.timer = anim.timer - dt
+            if anim.timer <= 0 then
+                renderer._studio.row_anim[k] = nil
+            end
+        end
+    end
+end
+
+local function drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+    local active = (anim_t ~= nil and anim_t > 0)
+    local prog = active and math.max(0, math.min(1, 1 - anim_t / option_chip_anim.dur)) or 0
+    local bounce = active and math.sin(prog * math.pi) or 0
+    local ease = active and (1 - (1 - prog) ^ 3) or 1
+
+    love.graphics.push()
+    if bounce > 0 then
+        local cx = chip_x + chip_w * 0.5
+        local cy = chip_y + chip_h * 0.5
+        local s = 1.0 + bounce * 0.14
+        love.graphics.translate(cx, cy)
+        love.graphics.scale(s, s)
+        love.graphics.translate(-cx, -cy)
+    end
+
+    if glow_col and active then
+        local glow_pad = math.floor(1 + bounce * 2.5 * scale)
+        love.graphics.setColor(glow_col[1], glow_col[2], glow_col[3], (1 - prog) * 0.65)
+        love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
+        love.graphics.rectangle("line", chip_x - glow_pad, chip_y - glow_pad, chip_w + glow_pad * 2, chip_h + glow_pad * 2, chip_r + glow_pad, chip_r + glow_pad)
+    end
+
+    love.graphics.setColor(fill_col[1], fill_col[2], fill_col[3], fill_col[4] or 1)
+    love.graphics.rectangle("fill", chip_x, chip_y, chip_w, chip_h, chip_r, chip_r)
+    if border_col then
+        love.graphics.setColor(border_col[1], border_col[2], border_col[3], border_col[4] or 1)
+        love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+        love.graphics.rectangle("line", chip_x, chip_y, chip_w, chip_h, chip_r, chip_r)
+    end
+
+    love.graphics.setFont(f_val)
+    local base_ty = getFooterLabelY(chip_y, chip_h, f_val)
+    local slide_d = math.floor(4 * scale)
+    if active and prev_disp and prev_disp ~= "" and prev_disp ~= disp then
+        local prev_w = f_val:getWidth(prev_disp)
+        local prev_tx = chip_x + math.floor((chip_w - prev_w) * 0.5)
+        love.graphics.setColor(txt_col[1], txt_col[2], txt_col[3], (txt_col[4] or 1) * (1 - ease))
+        love.graphics.print(prev_disp, prev_tx, base_ty - slide_d * ease)
+    end
+
+    local disp_w = f_val:getWidth(disp)
+    local txt_x = chip_x + math.floor((chip_w - disp_w) * 0.5)
+    local ty = active and (base_ty + slide_d * (1 - ease)) or base_ty
+    love.graphics.setColor(txt_col[1], txt_col[2], txt_col[3], (txt_col[4] or 1) * ease)
+    love.graphics.print(disp, txt_x, ty)
+
+    love.graphics.pop()
+end
+
+local function drawOptionPanelHeaderAndRows(w, scale, layout)
+    local is_matrix = (_G.theme == "matrix")
+    local options = layout.options
+    local selection = layout.selection
+    local f_title = layout.f_title
+    local f_row = layout.f_row
+    local f_val = layout.f_val
+
+    local panel_id = layout.title_text .. ":" .. tostring(#options)
+    if option_chip_anim.screen ~= panel_id then
+        option_chip_anim.screen = panel_id
+        option_chip_anim.prev_keys = {}
+        option_chip_anim.prev_labels = {}
+        option_chip_anim.timers = {}
+    end
+    if not _G.screen_transitions then
+        option_chip_anim.prev_labels = {}
+        option_chip_anim.timers = {}
+    end
+
+    -- Centered display heading using the shared top bar
+    local tw = f_title:getWidth(layout.title_text)
+    local title_scale = layout.title_scale or 1.0
+    local tx = math.floor((w - tw * title_scale) * 0.5)
+    love.graphics.setFont(f_title)
+    love.graphics.setColor(ui_text)
+    love.graphics.print(layout.title_text, tx, layout.title_y, 0, title_scale, title_scale)
+
+    local pad_x = math.floor(14 * scale)
+    local left_x = layout.row_x + pad_x
+    local right_x = layout.row_x + layout.row_w - pad_x
+    local bg_lum = 0.299 * (bg_color[1] or 0) + 0.587 * (bg_color[2] or 0) + 0.114 * (bg_color[3] or 0)
+    local danger_col = is_matrix and ui_text or ((bg_lum > 0.48) and {0.76, 0.18, 0.18} or {0.98, 0.45, 0.45})
+
+    -- Find first trailing action row for subtle divider line
+    local div_idx = nil
+    for i, opt in ipairs(options) do
+        if opt == "Reset Progress" or opt == "Lock Secret Menu" or opt == "Back" then
+            div_idx = i
+            break
+        end
+    end
+
+    for i, opt in ipairs(options) do
+        local is_sel = (i == selection)
+        local ry = layout.menu_start_y + (i - 1) * layout.gap
+
+        if div_idx and i == div_idx and i > 1 then
+            local div_y = ry - math.max(2, math.floor((layout.gap - layout.row_h) * 0.5))
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.12)
+            love.graphics.rectangle("fill", left_x, div_y, layout.row_w - pad_x * 2, math.max(1, math.floor(1 * scale)))
+        end
+
+        local raw_lbl, raw_val = opt:match("^(.-):%s*(.+)$")
+        local label_txt = raw_lbl or opt
+        local widget_reserve = math.floor(24 * scale)
+        local prev_k = option_chip_anim.prev_keys[i]
+        if prev_k == nil then
+            option_chip_anim.prev_keys[i] = opt
+        elseif prev_k ~= opt then
+            local _, pval = prev_k:match("^(.-):%s*(.+)$")
+            if pval == "On" or pval == "ON" then
+                pval = "ON"
+            elseif pval == "Off" or pval == "OFF" then
+                pval = "OFF"
+            end
+            option_chip_anim.prev_keys[i] = opt
+            if _G.screen_transitions then
+                option_chip_anim.prev_labels[i] = pval
+                option_chip_anim.timers[i] = option_chip_anim.dur
+            end
+        end
+        local anim_t = _G.screen_transitions and option_chip_anim.timers[i] or nil
+        local prev_disp = anim_t and option_chip_anim.prev_labels[i] or nil
+
+        -- Right-side control widget
+        if raw_val then
+            if raw_val == "On" or raw_val == "Off" or raw_val == "ON" or raw_val == "OFF" then
+                local is_on = (raw_val == "On" or raw_val == "ON")
+                local disp = is_on and "ON" or "OFF"
+                love.graphics.setFont(f_val)
+                local chip_h = math.floor(22 * scale)
+                local chip_r = math.floor(6 * scale)
+                local pad_x_chip = math.floor(9 * scale)
+                local max_disp_w = math.max(f_val:getWidth("ON"), f_val:getWidth("OFF"))
+                local chip_w = math.max(math.floor(52 * scale), max_disp_w + pad_x_chip * 2)
+                local chip_x = right_x - chip_w
+                local chip_y = math.floor(ry + (layout.row_h - chip_h) * 0.5)
+
+                local fill_col, border_col, txt_col
+                if is_sel then
+                    fill_col = {help_key_text[1], help_key_text[2], help_key_text[3], is_on and 0.24 or 0.08}
+                    border_col = {help_key_text[1], help_key_text[2], help_key_text[3], is_on and 0.72 or 0.36}
+                    txt_col = {help_key_text[1], help_key_text[2], help_key_text[3], is_on and 0.98 or 0.75}
+                elseif is_on then
+                    fill_col = {help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.24 or 0.88}
+                    border_col = {help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.85 or 0.96}
+                    local fg = is_matrix and ui_text or help_key_text
+                    txt_col = {fg[1], fg[2], fg[3], 0.98}
+                else
+                    fill_col = {ui_text[1], ui_text[2], ui_text[3], 0.07}
+                    border_col = {ui_text[1], ui_text[2], ui_text[3], 0.24}
+                    txt_col = {ui_text[1], ui_text[2], ui_text[3], 0.56}
+                end
+                local glow_col = is_sel and help_key_text or help_key_color
+                drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+                widget_reserve = chip_w + math.floor(14 * scale)
+            else
+                love.graphics.setFont(f_val)
+                local chip_pad = math.floor(9 * scale)
+                local chip_h = math.floor(20 * scale)
+                local chip_w = math.max(math.floor(42 * scale), f_val:getWidth(raw_val) + chip_pad * 2)
+                local chip_x = right_x - chip_w
+                local chip_y = math.floor(ry + (layout.row_h - chip_h) * 0.5)
+                local chip_r = math.floor(6 * scale)
+
+                local fill_col, border_col, txt_col
+                if is_sel then
+                    fill_col = {help_key_text[1], help_key_text[2], help_key_text[3], 0.20}
+                    border_col = {help_key_text[1], help_key_text[2], help_key_text[3], 0.48}
+                    txt_col = {help_key_text[1], help_key_text[2], help_key_text[3], help_key_text[4] or 1}
+                else
+                    fill_col = {board_color[1], board_color[2], board_color[3], is_matrix and 0.60 or 0.72}
+                    border_col = {help_key_color[1], help_key_color[2], help_key_color[3], 0.42}
+                    txt_col = {ui_text[1], ui_text[2], ui_text[3], 0.90}
+                end
+                local glow_col = is_sel and help_key_text or help_key_color
+                drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, raw_val, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+                widget_reserve = chip_w + math.floor(14 * scale)
+            end
+        elseif opt == "Audio & Haptics" then
+            local cy = ry + layout.row_h * 0.5
+            local sz = math.max(3, math.floor(4.5 * scale))
+            local cx = right_x - math.floor(4 * scale)
+            love.graphics.setColor(is_sel and help_key_text[1] or ui_text[1], is_sel and help_key_text[2] or ui_text[2], is_sel and help_key_text[3] or ui_text[3], is_sel and 0.90 or 0.55)
+            love.graphics.setLineWidth(math.max(1.5, 1.8 * scale))
+            love.graphics.line(cx - sz * 0.65, cy - sz, cx + sz * 0.35, cy, cx - sz * 0.65, cy + sz)
+            widget_reserve = math.floor(20 * scale)
+        elseif opt == "Add 9999 Coins" or opt == "Reset Progress" or opt == "Lock Secret Menu" or opt == "Back" then
+            widget_reserve = 0
+        end
+
+        -- Left-aligned option label clipped cleanly before right widget
+        love.graphics.setFont(f_row)
+        local max_lbl_w = math.max(40, layout.row_w - pad_x * 2 - widget_reserve)
+        local display = label_txt
+        if f_row:getWidth(display) > max_lbl_w then
+            while #display > 1 and f_row:getWidth(display .. "...") > max_lbl_w do
+                display = display:sub(1, -2)
+            end
+            display = display .. "..."
+        end
+
+        if is_sel then
+            love.graphics.setColor(help_key_text)
+        elseif opt == "Reset Progress" or opt == "Lock Secret Menu" then
+            love.graphics.setColor(danger_col[1], danger_col[2], danger_col[3], 0.90)
+        elseif opt == "Back" then
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.72)
+        else
+            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.92)
+        end
+        love.graphics.print(display, left_x, getFooterLabelY(ry, layout.row_h, f_row))
+    end
+end
+
 function renderer.getSettingsOptions()
     local sound = require("sound")
     if _G.settings_page == "audio" then
@@ -10649,23 +11110,6 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
     local options = renderer.getSettingsOptions()
     selection = math.max(1, math.min(#options, selection or 1))
     love.graphics.setFont(font_message)
-    local gap = 37 * scale
-    local menu_h = (#options - 1) * gap + font_message:getHeight()
-    local badge_h = math.floor(28 * scale)
-    local badge_y = h - badge_h - math.floor(7 * scale)
-
-    local f_title = font_main_menu_title or font_tile_large
-    local header_h = f_title and f_title:getHeight() or math.floor(36 * scale)
-    local start_y = math.floor(renderer.MENU_TITLE_Y * scale)
-    local menu_start_y = start_y + header_h + math.floor(renderer.TITLE_CONTENT_GAP * scale)
-    if #options > 1 then
-        local max_gap = math.floor((badge_y - math.floor(6 * scale) - font_message:getHeight() - menu_start_y) / (#options - 1))
-        if max_gap < gap then
-            gap = math.max(math.floor(22 * scale), max_gap)
-        end
-    end
-
-    local margin = math.floor(20 * scale)
     local max_options = {
         "Audio & Haptics",
         "Gameplay Animation Speed: Fast",
@@ -10676,73 +11120,26 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
         "Reset Progress",
         "Back"
     }
-    local max_ow = 0
-    for _, opt in ipairs(max_options) do
-        local ow = font_message:getWidth(opt)
-        if ow > max_ow then
-            max_ow = ow
-        end
-    end
-    local block_x = math.max(margin, (w - max_ow) / 2)
-
-    local pill_y, pill_h = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, font_message:getHeight(), scale)
-    local target_oy = pill_y
-    local sel_opt = options[selection]
-    local sel_ow = font_message:getWidth(sel_opt)
-
-    local target_ox = block_x - 12 * scale
-    local target_ow = sel_ow + 24 * scale
-    local target_oh = pill_h
-
-    return {
-        options = options,
-        selection = selection,
-        gap = gap,
-        badge_h = badge_h,
-        badge_y = badge_y,
-        header_h = header_h,
-        start_y = start_y,
-        menu_start_y = menu_start_y,
-        block_x = block_x,
-        target_ox = target_ox,
-        target_oy = target_oy,
-        target_ow = target_ow,
-        target_oh = target_oh
+    local audio_max_options = {
+        "Sound Effects: Off",
+        "Music: Off",
+        "Vibration: Off",
+        "Button Vibration: Off",
+        "Back"
     }
+    local is_audio = (_G.settings_page == "audio")
+    local title_text = is_audio and "AUDIO & HAPTICS" or "SETTINGS"
+    local fit_opts = is_audio and audio_max_options or max_options
+    local min_w = is_audio and math.floor(300 * scale) or math.floor(420 * scale)
+    return calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_opts, min_w)
 end
 
 -- Render settings text, header and badges without pill or background
 function renderer.drawSettingsElements(selection, w, h, scale, layout)
     layout = layout or renderer.calculateSettingsLayout(selection, w, h, scale)
-    local options = layout.options
     selection = layout.selection
 
-    local f_title = font_main_menu_title or font_tile_large
-    local title_text = _G.settings_page == "audio" and "AUDIO & HAPTICS" or "SETTINGS"
-    local tw = f_title:getWidth(title_text)
-    local th = f_title:getHeight()
-    local title_scale = 1.0
-    local max_tw = w - math.floor(24 * scale)
-    if tw > max_tw then
-        title_scale = max_tw / tw
-    end
-    local tx = math.floor((w - tw * title_scale) / 2)
-    local ty = layout.start_y
-
-    love.graphics.setColor(ui_text)
-    love.graphics.setFont(f_title)
-    love.graphics.print(title_text, tx, ty, 0, title_scale, title_scale)
-
-    for i, opt in ipairs(options) do
-        local oy = layout.menu_start_y + (i - 1) * layout.gap
-        if i == selection then
-            love.graphics.setColor(help_key_text)
-        else
-            love.graphics.setColor(ui_text)
-        end
-        love.graphics.setFont(font_message)
-        love.graphics.print(opt, layout.block_x, oy)
-    end
+    drawOptionPanelHeaderAndRows(w, scale, layout)
 
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
@@ -10789,25 +11186,7 @@ function renderer.drawSettings(selection, skip_transition)
     local layout = renderer.calculateSettingsLayout(selection, w, h, scale)
     selection = layout.selection
 
-    menu_anim_target_x = layout.target_ox
-    menu_anim_target_y = layout.target_oy
-    menu_anim_target_w = layout.target_ow
-    menu_anim_target_h = layout.target_oh
-
-    if not _G.screen_transitions then
-        menu_anim_x = layout.target_ox
-        menu_anim_y = layout.target_oy
-        menu_anim_w = layout.target_ow
-        menu_anim_h = layout.target_oh
-    else
-        if not menu_anim_x then menu_anim_x = layout.target_ox end
-        if not menu_anim_y then menu_anim_y = layout.target_oy end
-        if not menu_anim_w then menu_anim_w = layout.target_ow end
-        if not menu_anim_h then menu_anim_h = layout.target_oh end
-    end
-
-    love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h, 6 * scale)
+    drawOptionPanelCardSynced(layout, scale)
 
     renderer.drawSettingsElements(selection, w, h, scale, layout)
 
@@ -10933,24 +11312,35 @@ function renderer.drawMainMenu(selection, skip_transition)
     local available_h = badge_y - math.floor(10 * scale)
     local header_h = math.floor((#options >= 8 and 80 or 86) * scale)
     local logo_to_card_gap = math.floor((#options >= 9 and 10 or 12) * scale)
-    local card_pad_v = math.floor(8 * scale)
+    local card_pad_v = math.floor(10 * scale)
+    local _, pill_h_row = renderer._getSelectionPillBounds(0, fh, scale)
     local max_gap = math.floor(35 * scale)
     local min_gap = math.floor(27 * scale)
-    local avail_for_rows = available_h - header_h - logo_to_card_gap - card_pad_v * 2 - fh - math.floor(20 * scale)
+    local avail_for_rows = available_h - header_h - logo_to_card_gap - card_pad_v * 2 - pill_h_row - math.floor(20 * scale)
     local gap = max_gap
     if #options > 1 then
         gap = math.max(min_gap, math.min(max_gap, math.floor(avail_for_rows / (#options - 1))))
     end
 
-    local menu_h = (#options - 1) * gap + fh
+    local menu_h = (#options - 1) * gap + pill_h_row
     local card_h = menu_h + card_pad_v * 2
     local total_h = header_h + logo_to_card_gap + card_h
     local start_y = math.max(math.floor(12 * scale), math.floor((available_h - total_h) * 0.5))
 
+    -- Match width parity to screen width so card, pill, and logo share exact pixel centers
+    local scr_parity = math.floor(w + 0.5) % 2
+    local function matchParity(val)
+        local n = math.floor(val + 0.5)
+        if n % 2 ~= scr_parity then
+            n = n + 1
+        end
+        return n
+    end
+
     -- Draw header
-    local tile_size = math.floor(header_h - math.floor(8 * scale))
+    local tile_size = matchParity(header_h - math.floor(8 * scale))
     if tile_size > 0 then
-        local tile_x = math.floor((w - tile_size) / 2)
+        local tile_x = math.floor((w - tile_size) * 0.5 + 0.5)
         local tile_y = math.floor(start_y + (header_h - tile_size) / 2)
 
         local canvas_w = math.max(2, math.ceil(tile_size * 2))
@@ -11065,36 +11455,32 @@ function renderer.drawMainMenu(selection, skip_transition)
         love.graphics.setBlendMode("alpha", "alphamultiply")
     end
 
-    -- Menu options start inside a centered translucent card with dynamic-width gliding pill
+    -- Menu options start inside a centered translucent card with left-aligned labels
     local is_matrix = (_G.theme == "matrix")
     local max_ow = 0
-    local opt_inks = {}
-    for i, opt in ipairs(options) do
-        local ink = renderer._measureBadgeInk(font_message, 1, opt)
-        local iw = (ink and ink.ink_w) or font_message:getWidth(opt)
-        local cx = (ink and ink.cx) or (iw * 0.5)
-        opt_inks[i] = { w = iw, cx = cx }
-        if iw > max_ow then
-            max_ow = iw
+    for _, opt in ipairs(options) do
+        local ow = font_message:getWidth(opt)
+        if ow > max_ow then
+            max_ow = ow
         end
     end
 
-    local card_pad_x = math.floor(24 * scale)
-    local card_inner_w = math.min(w - math.floor(40 * scale), math.ceil(max_ow) + card_pad_x * 2)
-    local card_w = math.floor(math.min(w - math.floor(24 * scale), card_inner_w + math.floor(16 * scale)))
+    local row_inset_x = math.floor(10 * scale)
+    local text_pad_x = math.floor(16 * scale)
+    local side_pad = row_inset_x + text_pad_x
+    local card_w = matchParity(math.min(w - math.floor(24 * scale), math.ceil(max_ow) + side_pad * 2))
     local card_x = math.floor((w - card_w) * 0.5 + 0.5)
     local card_y = start_y + header_h + logo_to_card_gap
-    local menu_start_y = card_y + card_pad_v
+    local pill_top_off = renderer._getSelectionPillBounds(0, fh, scale)
+    local menu_start_y = card_y + card_pad_v - pill_top_off
 
-    local pill_pad_x = math.floor(18 * scale)
-    local min_pill_w = math.floor(88 * scale)
-    local function getRowPillMetrics(iw)
-        local pw = math.floor(math.min(card_inner_w, math.max(min_pill_w, math.ceil(iw) + pill_pad_x * 2)))
-        return math.floor((w - pw) * 0.5 + 0.5), pw
-    end
+    local row_x = card_x + row_inset_x
+    local row_w = card_w - row_inset_x * 2
+    local left_x = row_x + text_pad_x
 
-    local sel_ink = opt_inks[selection]
-    local target_ox, target_ow = getRowPillMetrics(sel_ink and sel_ink.w or 0)
+    local sel_opt = options[selection] or ""
+    local target_ox = row_x
+    local target_ow = math.floor(math.min(row_w, math.max(math.floor(72 * scale), math.ceil(font_message:getWidth(sel_opt)) + text_pad_x * 2)))
     local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, fh, scale)
 
     menu_anim_target_y = target_oy
@@ -11133,24 +11519,15 @@ function renderer.drawMainMenu(selection, skip_transition)
     love.graphics.setColor(help_key_color)
     drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, pill_r)
 
-    if not is_matrix then
-        local sheen_inset = math.floor(10 * scale)
-        love.graphics.setColor(help_key_text[1], help_key_text[2], help_key_text[3], 0.24)
-        love.graphics.rectangle("fill", menu_anim_x + sheen_inset, menu_anim_y + math.max(1, math.floor(1.5 * scale)), math.max(1, menu_anim_w - sheen_inset * 2), math.max(1, math.floor(1.5 * scale)), math.floor(1 * scale))
-    end
-
     love.graphics.setFont(font_message)
     for i, opt in ipairs(options) do
         local oy = menu_start_y + (i - 1) * gap
-        local row_x, row_w = getRowPillMetrics(opt_inks[i] and opt_inks[i].w or 0)
-        local row_cx = row_x + row_w * 0.5
-        local ox = math.floor(row_cx - (opt_inks[i] and opt_inks[i].cx or (font_message:getWidth(opt) * 0.5)) + 0.5)
         if i == selection then
             love.graphics.setColor(help_key_text)
         else
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.78)
         end
-        love.graphics.print(opt, ox, oy)
+        love.graphics.print(opt, left_x, oy)
     end
 
     -- Footer bar for Main Menu
@@ -11967,16 +12344,6 @@ function renderer.drawSecretMenu(selection, skip_transition)
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
 
-    local f_title = font_main_menu_title or font_tile_large or font_title
-    love.graphics.setFont(f_title)
-    love.graphics.setColor(ui_text)
-    local title = "SECRET MENU"
-    local tw = f_title:getWidth(title)
-    local title_y = math.floor(renderer.MENU_TITLE_Y * scale)
-    love.graphics.print(title, math.floor((w - tw) / 2), title_y)
-
-    local start_y = title_y + f_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
-
     local options = {
         "Unlock All Themes: " .. (_G.cheat_unlock_all_themes and "ON" or "OFF"),
         "Max Powerups: " .. (_G.cheat_max_powerups and "ON" or "OFF"),
@@ -11984,80 +12351,25 @@ function renderer.drawSecretMenu(selection, skip_transition)
         "Add 9999 Coins",
         "Debug Layout: " .. (_G.cheat_debug_layout or "None"),
         "FPS Counter: " .. (_G.cheat_show_fps and "ON" or "OFF"),
+        "Lock Secret Menu",
+        "Back",
     }
-    table.insert(options, "Lock Secret Menu")
-    table.insert(options, "Back")
-    selection = math.max(1, math.min(#options, selection or 1))
 
-    love.graphics.setFont(font_message)
-    local gap = 37 * scale
-    local badge_h = math.floor(28 * scale)
-    local badge_y = h - badge_h - math.floor(7 * scale)
-    if #options > 1 then
-        local max_gap = math.floor((badge_y - math.floor(6 * scale) - font_message:getHeight() - start_y) / (#options - 1))
-        if max_gap < gap then
-            gap = math.max(math.floor(22 * scale), max_gap)
-        end
-    end
-    local menu_h = (#options - 1) * gap + font_message:getHeight()
-
-    local margin = math.floor(20 * scale)
-    local max_settings_options = {
-        "Audio & Haptics",
-        "Text Size: Normal",
-        "Gameplay Animation Speed: Fast",
-        "Transitions: Off",
-        "Undo Limit (Classic/Huge): Unlimited",
-        "Time Attack Max Limit: 90s",
-        "CRT Shader: Off",
-        "Reset Progress",
-        "Back"
+    local max_secret_options = {
+        "Unlock All Themes: OFF",
+        "Max Powerups: OFF",
+        "Start with 1024: OFF",
+        "Add 9999 Coins",
+        "Debug Layout: Two 1024s",
+        "FPS Counter: OFF",
+        "Lock Secret Menu",
+        "Back",
     }
-    local max_ow = 0
-    for _, opt in ipairs(max_settings_options) do
-        local ow = font_message:getWidth(opt)
-        if ow > max_ow then
-            max_ow = ow
-        end
-    end
-    local block_x = math.max(margin, (w - max_ow) / 2)
+    local layout = calculateOptionPanelLayout(options, selection, w, h, scale, "SECRET MENU", max_secret_options, math.floor(360 * scale))
+    selection = layout.selection
 
-    local target_oy, target_oh = renderer._getSelectionPillBounds(start_y + (selection - 1) * gap, font_message:getHeight(), scale)
-    local sel_opt = options[selection]
-    local sel_ow = font_message:getWidth(sel_opt)
-
-    local target_ox = block_x - 12 * scale
-    local target_ow = sel_ow + 24 * scale
-
-    menu_anim_target_y = target_oy
-    menu_anim_target_x = target_ox
-    menu_anim_target_w = target_ow
-
-    if not menu_anim_y then menu_anim_y = target_oy end
-    if not menu_anim_x then menu_anim_x = target_ox end
-    if not menu_anim_w then menu_anim_w = target_ow end
-
-    love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, 6 * scale)
-
-    local max_text_w = w - block_x - margin
-    for i, opt in ipairs(options) do
-        local oy = start_y + (i - 1) * gap
-        if i == selection then
-            love.graphics.setColor(help_key_text)
-        else
-            love.graphics.setColor(ui_text)
-        end
-        -- Truncate text that would overflow the right edge
-        local display = opt
-        if font_message:getWidth(display) > max_text_w then
-            while #display > 1 and font_message:getWidth(display .. "...") > max_text_w do
-                display = display:sub(1, -2)
-            end
-            display = display .. "..."
-        end
-        love.graphics.print(display, block_x, oy)
-    end
+    drawOptionPanelCardSynced(layout, scale)
+    drawOptionPanelHeaderAndRows(w, scale, layout)
 
     -- Footer bar for Secret Menu
     local badge_h = math.floor(28 * scale)
@@ -13153,27 +13465,11 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local row_step = row_h + row_gap
             local deck_py = top_y + math.floor(2 * scale)
 
-            local tone_names = {"Dark", "Light", "OLED"}
-            local style_names = {"Gradient Ramp", "Duotone", "Neon Cyber", "Pastel Soft", "Monochrome", "Spectrum", "Inverted Ramp"}
-            local board_tone_names = {"Neutral", "Tinted", "Deep Contrast"}
-            local grid_slot_names = {"Standard", "Subtle", "Seamless"}
-            local fx_names = {"None", "Petals", "Stars", "Glow", "Embers", "Aurora", "Ripples", "Cyber Grid", "Fireflies", "Waves", "Snowfall", "Bubbles"}
-            local contrast_names = {"Balanced", "Soft", "Punchy"}
-            local accent_names = {"End Hue", "Start Hue", "Neutral"}
-
-            local rows_data = {
-                { label = "Slot", val = "◄ Custom " .. slot .. " ►" },
-                { label = "Base Tone", val = "◄ " .. (tone_names[s_data.base_tone or 1] or "Dark") .. " ►" },
-                { label = "Style", val = "◄ " .. (style_names[s_data.style or 1] or "Gradient Ramp") .. " ►" },
-                { label = "Start Hue", hue = (s_data.start_hue or 200) },
-                { label = "End Hue", hue = (s_data.end_hue or 330) },
-                { label = "Vibrancy", val = "◄ " .. (s_data.sat or 80) .. "% ►" },
-                { label = "Board Tint", val = "◄ " .. (board_tone_names[s_data.board_tone or 1] or "Neutral") .. " ►" },
-                { label = "Grid Slots", val = "◄ " .. (grid_slot_names[s_data.grid_slots or 1] or "Standard") .. " ►" },
-                { label = "Backdrop FX", val = "◄ " .. (fx_names[s_data.backdrop_fx or 1] or "None") .. " ►" },
-                { label = "Tile Contrast", val = "◄ " .. (contrast_names[s_data.tile_contrast or 1] or "Balanced") .. " ►" },
-                { label = "UI Accent", val = "◄ " .. (accent_names[s_data.ui_accent or 1] or "End Hue") .. " ►" }
-            }
+            local rows_data = getStudioRowsData(slot, s_data)
+            if not _G.screen_transitions then
+                renderer._studio.row_anim = {}
+            end
+            local studio_row_anim = _G.screen_transitions and renderer._studio.row_anim or {}
 
             local visible_rows = 7
             local deck_view_h = visible_rows * row_h + (visible_rows - 1) * row_gap
@@ -13240,35 +13536,46 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
                         local val_col = is_sel and ui_text or {ui_text[1], ui_text[2], ui_text[3], 0.85}
                         local row_split_x = right_x + right_w * 0.78
-                        if r_item.hue then
-                            -- Color pill placed between navigation arrows
-                            local arrow_left = "◄"
-                            local arrow_right = "►"
-                            local al_w = font_help_label:getWidth(arrow_left)
-                            local ar_w = font_help_label:getWidth(arrow_right)
-                            local arrow_h = font_help_label:getHeight()
+                        local r_anim = studio_row_anim[r_idx]
+                        local r_active = (r_anim ~= nil and r_anim.timer and r_anim.timer > 0)
+                        local r_dur = (r_anim and r_anim.dur) or 0.24
+                        local r_t = r_active and math.max(0, math.min(1, 1 - r_anim.timer / r_dur)) or 1
+                        local r_pp = r_active and (r_t * r_t * (3 - 2 * r_t)) or 1
+                        local r_dir = r_active and (r_anim.dir or 1) or 1
+                        local text_slide = math.floor(25 * scale)
 
+                        local arrow_left = "◄"
+                        local arrow_right = "►"
+                        local al_w = font_help_label:getWidth(arrow_left)
+                        local ar_w = font_help_label:getWidth(arrow_right)
+                        local arrow_h = font_help_label:getHeight()
+                        local arrow_y = ry + math.floor((row_h - arrow_h) / 2)
+                        local right_edge = right_x + right_w - math.floor(14 * scale)
+
+                        if r_item.hue then
                             local gap = math.floor(8 * scale)
                             local pill_w = math.floor(48 * scale)
                             local pill_h = math.floor(16 * scale)
                             local pill_cr = math.floor(pill_h / 2)
-
-                            local right_edge = right_x + right_w - math.floor(14 * scale)
                             local ar_x = right_edge - ar_w
                             local pill_x = ar_x - gap - pill_w
                             local al_x = pill_x - gap - al_w
                             row_split_x = (al_x + right_edge) / 2
-
-                            local arrow_y = ry + math.floor((row_h - arrow_h) / 2)
                             local arrow_center_y = arrow_y + arrow_h * 0.54
                             local cpill_y = math.floor(arrow_center_y - pill_h / 2)
+                            local sat = (s_data.sat or 80) / 100
+
+                            local disp_hue = r_item.hue
+                            if r_active and r_anim.prev_hue ~= nil then
+                                local dh = ((r_item.hue - r_anim.prev_hue + 540) % 360) - 180
+                                disp_hue = (r_anim.prev_hue + dh * r_pp) % 360
+                            end
 
                             love.graphics.setColor(val_col[1], val_col[2], val_col[3], cur_a)
                             love.graphics.print(arrow_left, al_x, arrow_y)
                             love.graphics.print(arrow_right, ar_x, arrow_y)
 
-                            local sat = (s_data.sat or 80) / 100
-                            local hr, hg, hb = renderer._studio.hslToRgb(r_item.hue, sat, 0.50)
+                            local hr, hg, hb = renderer._studio.hslToRgb(disp_hue, sat, 0.50)
                             love.graphics.setColor(hr, hg, hb, cur_a)
                             roundedRect("fill", pill_x, cpill_y, pill_w, pill_h, pill_cr)
 
@@ -13278,11 +13585,19 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
                             roundedRect("line", pill_x, cpill_y, pill_w, pill_h, pill_cr)
                         else
-                            local right_edge = right_x + right_w - math.floor(14 * scale)
-                            local val_w = font_help_label:getWidth(r_item.val)
+                            local cur_str = "◄ " .. (r_item.val or "") .. " ►"
+                            local val_w = font_help_label:getWidth(cur_str)
                             row_split_x = right_edge - val_w / 2
-                            love.graphics.setColor(val_col[1], val_col[2], val_col[3], cur_a)
-                            love.graphics.printf(r_item.val, right_x, ry + math.floor((row_h - font_help_label:getHeight()) / 2), right_w - math.floor(14 * scale), "right")
+                            if r_active and r_anim.prev_val then
+                                local prev_str = "◄ " .. r_anim.prev_val .. " ►"
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], (1 - r_pp) * cur_a)
+                                love.graphics.printf(prev_str, right_x - r_dir * text_slide * r_pp, arrow_y, right_w - math.floor(14 * scale), "right")
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], r_pp * cur_a)
+                                love.graphics.printf(cur_str, right_x + r_dir * text_slide * (1 - r_pp), arrow_y, right_w - math.floor(14 * scale), "right")
+                            else
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], cur_a)
+                                love.graphics.printf(cur_str, right_x, arrow_y, right_w - math.floor(14 * scale), "right")
+                            end
                         end
 
                         local vis_top = math.max(ry, deck_py)
@@ -13834,7 +14149,7 @@ local function getAchievementsMetrics()
     local h = is_console and 480 or love.graphics.getHeight()
     local scale = is_console and 1.0 or (_G.scale or 1.0)
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
-    local title_h = font_title and font_title:getHeight() or math.floor(36 * scale)
+    local title_h = font_cheats_title and font_cheats_title:getHeight() or math.floor(56 * scale)
     local tab_y = padding + title_h + math.floor(renderer.TITLE_CONTENT_GAP * scale)
     local score_h = font_score and font_score:getHeight() or math.floor(24 * scale)
     local line_y = tab_y + score_h + math.floor(4 * scale)
@@ -13881,7 +14196,7 @@ function renderer.getStatsMaxScroll()
     local h = is_console and 480 or love.graphics.getHeight()
     local scale = is_console and 1.0 or (_G.scale or 1.0)
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
-    local title_h = font_title and font_title:getHeight() or math.floor(36 * scale)
+    local title_h = font_cheats_title and font_cheats_title:getHeight() or math.floor(56 * scale)
     local tab_y = padding + title_h + math.floor(renderer.TITLE_CONTENT_GAP * scale)
     local score_h = font_score and font_score:getHeight() or math.floor(24 * scale)
     local line_y = tab_y + score_h + math.floor(4 * scale)
@@ -14007,7 +14322,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
-    local tab_y = padding + font_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local tab_y = padding + font_cheats_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
     local line_h = math.floor(3 * scale)
     local line_y = tab_y + font_score:getHeight() + math.floor(4 * scale)
     local list_y = line_y + math.floor(12 * scale)
@@ -14561,10 +14876,10 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     end
 
     -- Header Title
-    love.graphics.setFont(font_title)
+    love.graphics.setFont(font_cheats_title)
     love.graphics.setColor(ui_text)
     local title = "Records"
-    local tw = font_title:getWidth(title)
+    local tw = font_cheats_title:getWidth(title)
     local title_x = math.max(padding, math.floor((w - tw) / 2))
     love.graphics.print(title, title_x, padding)
 
@@ -14577,7 +14892,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
 
     local total_tab_w = t1_w + t2_w + tab_gap
     local start_tab_x = (w - total_tab_w) / 2
-    local tab_y = padding + font_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local tab_y = padding + font_cheats_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
 
     -- Draw Tab 1 text
     local t1_x = start_tab_x
@@ -14781,17 +15096,18 @@ function renderer.drawAbout(skip_transition)
     local padding = math.floor(renderer.MENU_TITLE_Y * scale)
 
     -- Header with version
-    love.graphics.setFont(font_title)
+    love.graphics.setFont(font_cheats_title)
     love.graphics.setColor(ui_text)
     local title = "About 2048 Plus"
-    local tw = font_title:getWidth(title)
-    love.graphics.print(title, math.floor((w - tw) / 2), padding)
+    local tw = font_cheats_title:getWidth(title)
+    local title_scale = (tw > w - padding * 2 and tw > 0) and ((w - padding * 2) / tw) or 1.0
+    love.graphics.print(title, math.floor((w - tw * title_scale) / 2), padding, 0, title_scale, title_scale)
 
     love.graphics.setFont(font_label)
     love.graphics.setColor(ui_text)
     local version_text = _G.version or ""
     local vw = font_label:getWidth(version_text)
-    local header_title_h = font_title:getHeight()
+    local header_title_h = math.floor(font_cheats_title:getHeight() * title_scale + 0.5)
     local header_ver_h = font_label:getHeight()
     local ver_y = padding + header_title_h - math.floor(6 * scale)
     love.graphics.print(version_text, math.floor((w - vw) / 2), ver_y)
@@ -15586,10 +15902,10 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         renderer.clearBackground()
 
         -- Header Title
-        love.graphics.setFont(font_title)
+        love.graphics.setFont(font_cheats_title)
         love.graphics.setColor(ui_text)
         local title = "Store"
-        local tw = font_title:getWidth(title)
+        local tw = font_cheats_title:getWidth(title)
         love.graphics.print(title, math.floor((w - tw) / 2), title_y)
 
         -- Coins pill
@@ -15601,7 +15917,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local pill_h = math.floor(24 * scale)
         local pill_w = cw + (coin_icon and (c_icon_sz + 18 * scale) or math.floor(18 * scale))
         local pill_x = w - padding - pill_w
-        local pill_y = title_y + math.floor((font_title:getHeight() - pill_h) / 2)
+        local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
 
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.9)
         roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
@@ -15703,7 +16019,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
 
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
-    local header_bottom = title_y + font_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local header_bottom = title_y + font_cheats_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
     local list_y = header_bottom
     local avail_h = badge_y - list_y - math.floor(10 * scale)
 
@@ -16198,10 +16514,10 @@ function renderer.drawJukebox(selection, skip_transition)
     local card_x  = math.floor(16 * scale)
 
     -- Title Header
-    love.graphics.setFont(font_title)
+    love.graphics.setFont(font_cheats_title)
     love.graphics.setColor(ui_text)
     local title = "Jukebox"
-    local tw = font_title:getWidth(title)
+    local tw = font_cheats_title:getWidth(title)
     local title_y = math.floor(renderer.MENU_TITLE_Y * scale)
     love.graphics.print(title, math.floor((w - tw) / 2), title_y)
 
@@ -16227,7 +16543,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local pill_w = pill_pad_h * 2 + text_w + (has_icon and (icon_sz + icon_gap) or 0)
     local pill_h = math.floor(22 * scale)
     local pill_x = card_x + card_w - pill_w
-    local pill_y = title_y + math.floor((font_title:getHeight() - pill_h) / 2)
+    local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
 
     local header_col = score_bg_color or board_color
     local header_text_col = renderer.getContrastTextColor(header_col, ui_text, dark_text)
@@ -16277,7 +16593,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local prev_track    = _G.jukebox_prev_track
     local current_track = sound_mod.getCurrentTrack and sound_mod.getCurrentTrack()
 
-    local card_y  = title_y + font_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
+    local card_y  = title_y + font_cheats_title:getHeight() + math.floor(renderer.TITLE_CONTENT_GAP * scale)
     local pad_v   = math.floor(8  * scale)   -- vertical padding top/bottom
     local pad_h   = math.floor(14 * scale)   -- horizontal padding sides
 

@@ -1011,7 +1011,7 @@ function love.update(dt)
     -- Process input events
     input.processEvents(function(event)
         if renderer.isResetCleanActive and renderer.isResetCleanActive() then return end
-        if event == input.events.Y and _G.appState ~= "THEME_SELECT" and not (_G.appState == "SETTINGS" and (_G.reset_progress_confirm or (renderer.isResetModalClosing and renderer.isResetModalClosing()))) then
+        if event == input.events.Y and _G.appState ~= "THEME_SELECT" and not (_G.appState == "SETTINGS" and renderer.isResetModalClosing and renderer.isResetModalClosing()) then
             if _G.cycleTheme then
                 _G.cycleTheme(1)
             end
@@ -1783,7 +1783,7 @@ function love.update(dt)
                 _G.cheats_selection = _G.cheats_selection < max_sel and (_G.cheats_selection + 1) or 1
                 sound.playMenuMove()
             elseif event == input.events.CONFIRM then
-                sound.playMenuSelect()
+                if _G.cheats_selection == 8 then sound.playMenuBack() else sound.playMenuSelect() end
                 if _G.cheats_selection == 1 then
                     _G.cheat_unlock_all_themes = not _G.cheat_unlock_all_themes
                     _G.rebuildUnlockedThemes()
