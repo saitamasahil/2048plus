@@ -27,10 +27,11 @@ index 8b3ce51..aa06c77 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/main.lua b/main.lua
-index 40c9725..0735226 100644
+index 4acea06..fe8cce8 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -301,5 +301,11 @@ function love.load(args)
+@@ -300,6 +300,12 @@ local function triggerResetConfirm()
+ end
  
  function love.load(args)
 +    local ok_and, ac = pcall(require, "android.android_console")
@@ -52,7 +53,7 @@ index 40c9725..0735226 100644
      if button == 1 and not istouch and not (_G.is_console_active and _G.is_console_active()) then
          -- Customization tab click
          if _G.appState == "THEME_SELECT" then
-@@ -3143,6 +3152,18 @@ function love.wheelmoved(x, y)
+@@ -3155,6 +3164,18 @@ function love.wheelmoved(x, y)
      end
  end
  

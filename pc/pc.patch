@@ -23,7 +23,7 @@ index 8b3ce51..94814dd 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/globals.lua b/globals.lua
-index 4d935af..7392eee 100644
+index 1c2e5b6..7c51b12 100644
 --- a/globals.lua
 +++ b/globals.lua
 @@ -78,6 +78,8 @@ _G.time_attack_time = 60
@@ -36,10 +36,11 @@ index 4d935af..7392eee 100644
  -- Achievements and Unlockables
  _G.achievements = {
 diff --git a/input.lua b/input.lua
-index 4c5d5af..db3eb2e 100644
+index ee0fddb..24feb7f 100644
 --- a/input.lua
 +++ b/input.lua
-@@ -199,5 +199,18 @@ end
+@@ -198,6 +198,19 @@ local function is_dir_key_held(dir_ev)
+ end
  
  function love.keypressed(key)
 +    if key == "f11" then
@@ -58,7 +59,8 @@ index 4c5d5af..db3eb2e 100644
      local triggered = false
      for event_name, k in pairs(input.events) do
          if key == k then
-@@ -317,5 +330,12 @@ end
+@@ -316,6 +329,13 @@ function love.keyreleased(key)
+ end
  
  function love.gamepadpressed(js, button)
 +    if _G.controls_help == "auto" then
@@ -72,10 +74,11 @@ index 4c5d5af..db3eb2e 100644
      if event then
          input.state[event] = true
 diff --git a/main.lua b/main.lua
-index 40c9725..0bd67b3 100644
+index 4acea06..0b111ad 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -301,5 +301,8 @@ end
+@@ -300,6 +300,9 @@ local function triggerResetConfirm()
+ end
  
  function love.load(args)
 +    if love.mouse then
@@ -103,7 +106,7 @@ index 40c9725..0bd67b3 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2238,16 +2242,29 @@ function love.update(dt)
+@@ -2238,6 +2242,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -123,18 +126,8 @@ index 40c9725..0bd67b3 100644
                      elseif sel == "Reset Progress" then
                          if not _G.reset_progress_confirm and not (renderer.isResetModalClosing and renderer.isResetModalClosing()) and not transition_delay_action then
                              sound.playMenuSelect()
-                             queueTransitionAction("A", 0.08, function()
-                                 if renderer.openResetModal then
-                                     renderer.openResetModal()
-                                 else
-                                     _G.reset_progress_confirm = true
-                                 end
-                             end)
-                         end
- 
-                     elseif sel == "Back" then
 diff --git a/renderer.lua b/renderer.lua
-index 7ec2138..7ab0963 100644
+index 5832f1a..376fb6c 100644
 --- a/renderer.lua
 +++ b/renderer.lua
 @@ -354,7 +354,7 @@ end
@@ -194,7 +187,7 @@ index 7ec2138..7ab0963 100644
      return text
  end
  
-@@ -10470,7 +10505,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -10510,7 +10545,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Capture the new page to tutorial_new_canvas ONCE at the start of transition
          if not _G.tutorial_slide_ready then
@@ -203,7 +196,7 @@ index 7ec2138..7ab0963 100644
                  tutorial_new_canvas = love.graphics.newCanvas(w, h)
                  tutorial_new_canvas:setFilter("linear", "linear")
              end
-@@ -10612,7 +10647,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -10652,7 +10687,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Badge
          right_x = right_x - label_gap
@@ -212,7 +205,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -11093,15 +11128,18 @@ function renderer.getSettingsOptions()
+@@ -11133,6 +11168,8 @@ function renderer.getSettingsOptions()
      local undo_lbl = "Undo Limit (Classic/Huge): " .. undo_val
      local ta_lbl = "Time Attack Max Limit: " .. _G.time_attack_time .. "s"
      local crt_lbl = "CRT Shader: " .. (_G.crt_filter and "On" or "Off")
@@ -221,8 +214,7 @@ index 7ec2138..7ab0963 100644
  
      return {
          "Audio & Haptics",
-         anim_speed_lbl,
-         transitions_lbl,
+@@ -11141,6 +11178,7 @@ function renderer.getSettingsOptions()
          undo_lbl,
          ta_lbl,
          crt_lbl,
@@ -230,8 +222,7 @@ index 7ec2138..7ab0963 100644
          "Reset Progress",
          "Back"
      }
- end
-@@ -11118,6 +11156,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
+@@ -11158,6 +11196,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
          "Undo Limit (Classic/Huge): Unlimited",
          "Time Attack Max Limit: 90s",
          "CRT Shader: Off",
@@ -239,7 +230,7 @@ index 7ec2138..7ab0963 100644
          "Reset Progress",
          "Back"
      }
-@@ -11168,7 +11207,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
+@@ -11208,7 +11247,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -248,7 +239,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
  
-@@ -11563,7 +11602,7 @@ function renderer.drawMainMenu(selection, skip_transition)
+@@ -11603,7 +11642,7 @@ function renderer.drawMainMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -257,7 +248,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -12036,7 +12075,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -12076,7 +12115,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x0, lbl_y)
          right_x0 = right_x0 - label_gap
@@ -266,7 +257,7 @@ index 7ec2138..7ab0963 100644
          right_x0 = right_x0 - key_w
          drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
          right_x0 = right_x0 - item_gap
-@@ -12312,7 +12351,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -12352,7 +12391,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x1, lbl_y)
          right_x1 = right_x1 - label_gap
@@ -275,7 +266,7 @@ index 7ec2138..7ab0963 100644
          right_x1 = right_x1 - key_w
          drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
          right_x1 = right_x1 - item_gap
-@@ -12405,7 +12444,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -12445,7 +12484,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -284,7 +275,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -15302,7 +15341,7 @@ function renderer.drawAbout(skip_transition)
+@@ -15342,7 +15381,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -293,7 +284,7 @@ index 7ec2138..7ab0963 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -16441,7 +16480,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -16481,7 +16520,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -303,7 +294,7 @@ index 7ec2138..7ab0963 100644
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
 diff --git a/save.lua b/save.lua
-index b53adc8..b87e02b 100644
+index 2f06966..969691b 100644
 --- a/save.lua
 +++ b/save.lua
 @@ -125,6 +125,10 @@ local function getFilePath(filename)

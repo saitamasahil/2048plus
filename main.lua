@@ -2961,17 +2961,29 @@ function love.wheelmoved(x, y)
     if _G.appState == "ACHIEVEMENTS" then
         if y > 0 then
             if (_G.achievements_tab or 1) == 1 then
-                local old_target = _G.achievements_scroll_target or 0
-                _G.achievements_scroll_target = math.max(0, old_target - 1)
+                local cur = _G.achievements_selection or 1
+                if cur > 1 then
+                    _G.achievements_selection = cur - 1
+                    if renderer.syncAchievementsScroll then
+                        _G.achievements_scroll_target = renderer.syncAchievementsScroll(_G.achievements_selection, _G.achievements_scroll_target or 0)
+                    end
+                    sound.playMenuMove()
+                end
             else
                 local old_target = _G.stats_scroll_target or 0
                 _G.stats_scroll_target = math.max(0, old_target - 1)
             end
         elseif y < 0 then
             if (_G.achievements_tab or 1) == 1 then
-                local max_scroll = _G.achievements_max_scroll or 0
-                local old_target = _G.achievements_scroll_target or 0
-                _G.achievements_scroll_target = math.min(max_scroll, old_target + 1)
+                local total_items = (renderer.getAchievementsCount and renderer.getAchievementsCount()) or 35
+                local cur = _G.achievements_selection or 1
+                if cur < total_items then
+                    _G.achievements_selection = cur + 1
+                    if renderer.syncAchievementsScroll then
+                        _G.achievements_scroll_target = renderer.syncAchievementsScroll(_G.achievements_selection, _G.achievements_scroll_target or 0)
+                    end
+                    sound.playMenuMove()
+                end
             else
                 local max_scroll = _G.stats_max_scroll or 0
                 local old_target = _G.stats_scroll_target or 0
