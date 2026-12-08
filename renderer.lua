@@ -5016,7 +5016,8 @@ function renderer.init()
     font_header_plus = love.graphics.newFont(font_path, math.max(1, math.floor(13 * scale)))
     font_cheats_title = love.graphics.newFont(font_path, math.max(1, math.floor(56 * scale)))
     font_label      = love.graphics.newFont(font_path, math.max(1, math.floor(16 * scale * text_scale)))
-    font_message    = love.graphics.newFont(font_path, math.max(1, math.floor(28 * scale * text_scale)))
+    local fsz_msg = math.max(1, math.floor(28 * scale * text_scale))
+    font_message    = love.graphics.newFont(font_path, fsz_msg)
     font_toast      = love.graphics.newFont(font_path, math.max(1, math.floor(17 * scale * text_scale)))
     local fsz_key = math.max(1, math.floor(16 * scale * text_scale))
     local fsz_small = math.max(1, math.floor(12 * scale * text_scale))
@@ -5027,6 +5028,7 @@ function renderer.init()
     renderer._badge_ink.font_key_2x = love.graphics.newFont(font_path, fsz_key_2x)
     renderer._badge_ink.font_key_small_2x = love.graphics.newFont(font_path, fsz_small_2x)
     renderer._badge_ink.font_sizes = {
+        [font_message] = fsz_msg,
         [font_help_key] = fsz_key,
         [font_help_key_small] = fsz_small,
         [renderer._badge_ink.font_key_2x] = fsz_key_2x,
@@ -7193,7 +7195,7 @@ function renderer._measureBadgeInk(draw_font, font_scale, text)
 
     local tw = draw_font:getWidth(text)
     local asc = draw_font:getAscent()
-    local fallback = { cx = tw * 0.5 * font_scale, cy = asc * 0.690 * font_scale }
+    local fallback = { cx = tw * 0.5 * font_scale, cy = asc * 0.690 * font_scale, ink_w = tw * font_scale }
 
     local ttf = renderer._getBadgeTtf()
     if not ttf or not text or #text == 0 then
@@ -7247,6 +7249,7 @@ function renderer._measureBadgeInk(draw_font, font_scale, text)
         res = {
             cx = cx_val * font_scale,
             cy = (smin_y + smaxy) * 0.5 * font_scale,
+            ink_w = (smax_x - smin_x) * font_scale,
         }
     end
     by_font[text] = res
@@ -10684,7 +10687,7 @@ function renderer.getMainMenuOptions()
     end
     table.insert(options, "Play Game")
     table.insert(options, "Customization")
-    table.insert(options, "Achievements & Stats")
+    table.insert(options, "Records")
     table.insert(options, "Tutorial")
     if _G.cheats_unlocked then
         table.insert(options, "Secret Menu")
@@ -11157,25 +11160,36 @@ function renderer.drawMainMenu(selection, skip_transition)
         love.graphics.setBlendMode("alpha", "alphamultiply")
     end
 
-    -- Menu options start inside a centered translucent card with fixed-width gliding pill
+    -- Menu options start inside a centered translucent card with dynamic-width gliding pill
     local is_matrix = (_G.theme == "matrix")
     local max_ow = 0
-    for _, opt in ipairs(options) do
-        local ow = font_message:getWidth(opt)
-        if ow > max_ow then
-            max_ow = ow
+    local opt_inks = {}
+    for i, opt in ipairs(options) do
+        local ink = renderer._measureBadgeInk(font_message, 1, opt)
+        local iw = (ink and ink.ink_w) or font_message:getWidth(opt)
+        local cx = (ink and ink.cx) or (iw * 0.5)
+        opt_inks[i] = { w = iw, cx = cx }
+        if iw > max_ow then
+            max_ow = iw
         end
     end
 
-    local row_pad_x = math.floor(28 * scale)
-    local target_ow = math.min(w - math.floor(40 * scale), max_ow + row_pad_x * 2)
-    local target_ox = math.floor((w - target_ow) / 2)
-
-    local card_w = math.min(w - math.floor(24 * scale), target_ow + math.floor(16 * scale))
-    local card_x = math.floor((w - card_w) / 2)
+    local card_pad_x = math.floor(24 * scale)
+    local card_inner_w = math.min(w - math.floor(40 * scale), math.ceil(max_ow) + card_pad_x * 2)
+    local card_w = math.floor(math.min(w - math.floor(24 * scale), card_inner_w + math.floor(16 * scale)))
+    local card_x = math.floor((w - card_w) * 0.5 + 0.5)
     local card_y = start_y + header_h + logo_to_card_gap
     local menu_start_y = card_y + card_pad_v
 
+    local pill_pad_x = math.floor(18 * scale)
+    local min_pill_w = math.floor(88 * scale)
+    local function getRowPillMetrics(iw)
+        local pw = math.floor(math.min(card_inner_w, math.max(min_pill_w, math.ceil(iw) + pill_pad_x * 2)))
+        return math.floor((w - pw) * 0.5 + 0.5), pw
+    end
+
+    local sel_ink = opt_inks[selection]
+    local target_ox, target_ow = getRowPillMetrics(sel_ink and sel_ink.w or 0)
     local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, fh, scale)
 
     menu_anim_target_y = target_oy
@@ -11191,15 +11205,6 @@ function renderer.drawMainMenu(selection, skip_transition)
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.45 or 0.22)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
     roundedRect("line", card_x, card_y, card_w, card_h, math.floor(12 * scale))
-
-    if not is_matrix then
-        local slot_r = math.floor(7 * scale)
-        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.05)
-        for i = 1, #options do
-            local slot_y = renderer._getSelectionPillBounds(menu_start_y + (i - 1) * gap, fh, scale)
-            love.graphics.rectangle("fill", target_ox, slot_y, target_ow, target_oh, slot_r)
-        end
-    end
 
     local t_sel = love.timer and love.timer.getTime() or 0
     local sel_pulse = 0.5 + 0.5 * math.sin(t_sel * 3.0)
@@ -11232,7 +11237,9 @@ function renderer.drawMainMenu(selection, skip_transition)
     love.graphics.setFont(font_message)
     for i, opt in ipairs(options) do
         local oy = menu_start_y + (i - 1) * gap
-        local ox = math.floor(target_ox + (target_ow - font_message:getWidth(opt)) / 2)
+        local row_x, row_w = getRowPillMetrics(opt_inks[i] and opt_inks[i].w or 0)
+        local row_cx = row_x + row_w * 0.5
+        local ox = math.floor(row_cx - (opt_inks[i] and opt_inks[i].cx or (font_message:getWidth(opt) * 0.5)) + 0.5)
         if i == selection then
             love.graphics.setColor(help_key_text)
         else
@@ -14651,7 +14658,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     -- Header Title
     love.graphics.setFont(font_title)
     love.graphics.setColor(ui_text)
-    local title = "Achievements & Stats"
+    local title = "Records"
     local tw = font_title:getWidth(title)
     local title_x = math.max(padding, math.floor((w - tw) / 2))
     love.graphics.print(title, title_x, padding)

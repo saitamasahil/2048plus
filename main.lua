@@ -1125,7 +1125,7 @@ function love.update(dt)
                             renderer.applyStudioPreview(false)
                         end
                         _G.appState = "THEME_SELECT"
-                    elseif sel == "Achievements" or sel == "Achievements & Stats" then
+                    elseif sel == "Records" or sel == "Achievements" or sel == "Achievements & Stats" then
                         _G.appState = "ACHIEVEMENTS"
                         _G.achievements_tab = 1
                         _G.achievements_selection = 1
