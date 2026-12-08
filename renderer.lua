@@ -2579,72 +2579,6 @@ renderer._bg = {
     pts_buffer = {},
     rng1 = love.math and love.math.newRandomGenerator and love.math.newRandomGenerator(1),
     rng2 = love.math and love.math.newRandomGenerator and love.math.newRandomGenerator(2),
-    aurora_segs = 40,
-    aurora_verts = nil,
-    aurora_mesh = nil,
-    dot_img = nil,
-    dot_batch = nil,
-    cherry_petal_img = nil,
-    cherry_petal_batch = nil,
-    ensureSprites = function(self)
-        if not self.dot_img and love.image and love.image.newImageData then
-            local sz = 32
-            local id = love.image.newImageData(sz, sz)
-            local half = (sz - 1) * 0.5
-            id:mapPixel(function(x, y)
-                local dx = (x - half) / half
-                local dy = (y - half) / half
-                local d2 = dx * dx + dy * dy
-                if d2 >= 1 then return 1, 1, 1, 0 end
-                local a = 1 - d2
-                return 1, 1, 1, a * a
-            end)
-            self.dot_img = love.graphics.newImage(id)
-            self.dot_img:setFilter("linear", "linear")
-            self.dot_batch = love.graphics.newSpriteBatch(self.dot_img, 160, "stream")
-        end
-
-        if not self.cherry_petal_img and love.graphics and love.graphics.newCanvas then
-            local cw, ch = 48, 32
-            local c = love.graphics.newCanvas(cw, ch)
-            c:setFilter("linear", "linear")
-            local prev_canvas = love.graphics.getCanvas()
-            local sx, sy, sw, sh = love.graphics.getScissor()
-            love.graphics.setScissor()
-            love.graphics.setCanvas(c)
-            love.graphics.clear(0, 0, 0, 0)
-            love.graphics.push("all")
-            love.graphics.origin()
-            love.graphics.setBlendMode("alpha", "alphamultiply")
-            local rx = 16
-            love.graphics.setColor(0.96, 0.52, 0.68, 0.75)
-            love.graphics.ellipse("fill", cw * 0.5, ch * 0.5, rx, rx * 0.55)
-            love.graphics.setColor(0.92, 0.35, 0.55, 0.45)
-            love.graphics.circle("fill", cw * 0.5 - rx * 0.3, ch * 0.5, rx * 0.35, 24)
-            love.graphics.pop()
-            if prev_canvas then
-                love.graphics.setCanvas({prev_canvas, stencil = true})
-            else
-                love.graphics.setCanvas()
-            end
-            if sx then
-                love.graphics.setScissor(sx, sy, sw, sh)
-            end
-            self.cherry_petal_img = c
-            self.cherry_petal_batch = love.graphics.newSpriteBatch(c, 36, "stream")
-        end
-    end,
-    ensureAuroraMesh = function(self)
-        if not self.aurora_mesh and love.graphics and love.graphics.newMesh then
-            local count = (self.aurora_segs + 1) * 2
-            local verts = {}
-            for i = 1, count do
-                verts[i] = {0, 0, 0, 0, 1, 1, 1, 0}
-            end
-            self.aurora_verts = verts
-            self.aurora_mesh = love.graphics.newMesh(count, "strip", "stream")
-        end
-    end,
     cosmic_dust_clouds = {
         {0.2, 0.25, 0.45, 0.15, 0.70, 260, 0.08},
         {0.7, 0.65, 0.85, 0.10, 0.40, 290, 0.06},
@@ -3095,7 +3029,6 @@ function renderer.drawDynamicBackground(themeName)
 
     if themeName == "cosmic" then
         local t = love.timer.getTime()
-        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
         -- Layer 1: Soft deep-space nebula dust clouds
@@ -3103,36 +3036,28 @@ function renderer.drawDynamicBackground(themeName)
             local cx = w * cloud[1] + math.sin(t * 0.12 + idx * 1.8) * 75 * scale
             local cy = h * cloud[2] + math.cos(t * 0.10 + idx * 2.2) * 55 * scale
             love.graphics.setColor(cloud[3], cloud[4], cloud[5], cloud[7] * 0.6)
-            love.graphics.circle("fill", cx, cy, cloud[6] * 1.4 * scale, 40)
+            love.graphics.circle("fill", cx, cy, cloud[6] * 1.4 * scale)
             love.graphics.setColor(cloud[3] + 0.1, cloud[4] + 0.1, cloud[5] + 0.1, cloud[7])
-            love.graphics.circle("fill", cx, cy, cloud[6] * scale, 40)
+            love.graphics.circle("fill", cx, cy, cloud[6] * scale)
         end
 
-        -- Layer 2: Floating Cosmic Stars batched into a single draw call
+        -- Layer 2: Floating Cosmic Stars with gentle twinkle
         local star_pad = math.max(8 * scale, 8)
         local max_star_y = h - math.floor(70 * scale)
-        local dot_batch = renderer._bg.dot_batch
-        if dot_batch then
-            dot_batch:clear()
-            local inv_r = 1 / 14
-            for i = 1, 45 do
-                local golden = 0.6180339887
-                local sx_pos = star_pad + (((i * golden * 1.2) % 1.0) * (w - star_pad * 2))
-                local sy_pos = star_pad + (((i * golden * 1.7) % 1.0) * (max_star_y - star_pad * 2))
-                local speed = 0.8 + (i % 6) * 0.3
-                local twinkle = math.sin(t * speed + i * 2.5) * 0.5 + 0.5
-                local size_base = 0.7 + (i % 3) * 0.4
-                local sr = size_base * scale * inv_r
+        for i = 1, 45 do
+            local golden = 0.6180339887
+            local sx_pos = star_pad + (((i * golden * 1.2) % 1.0) * (w - star_pad * 2))
+            local sy_pos = star_pad + (((i * golden * 1.7) % 1.0) * (max_star_y - star_pad * 2))
+            local speed = 0.8 + (i % 6) * 0.3
+            local twinkle = math.sin(t * speed + i * 2.5) * 0.5 + 0.5
+            local size_base = 0.7 + (i % 3) * 0.4
 
-                dot_batch:setColor(0.9, 0.85, 1.0, twinkle * 0.5)
-                dot_batch:add(sx_pos, sy_pos, 0, sr, sr, 16, 16)
-                if twinkle > 0.75 and i % 3 == 0 then
-                    dot_batch:setColor(0.95, 0.8, 1.0, (twinkle - 0.75) * 0.4)
-                    dot_batch:add(sx_pos, sy_pos, 0, sr * 3.2, sr * 3.2, 16, 16)
-                end
+            love.graphics.setColor(0.9, 0.85, 1.0, twinkle * 0.5)
+            love.graphics.circle("fill", sx_pos, sy_pos, size_base * scale)
+            if twinkle > 0.75 and i % 3 == 0 then
+                love.graphics.setColor(0.95, 0.8, 1.0, (twinkle - 0.75) * 0.4)
+                love.graphics.circle("fill", sx_pos, sy_pos, size_base * 3.2 * scale)
             end
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(dot_batch)
         end
 
         -- Layer 3: Cosmic shooting star streak
@@ -3147,7 +3072,7 @@ function renderer.drawDynamicBackground(themeName)
             local cx = sx_start + (sx_end - sx_start) * progress
             local cy = sy_start + (sy_end - sy_start) * progress
             love.graphics.setColor(1.0, 0.9, 0.6, 0.65 * (1.0 - progress))
-            love.graphics.circle("fill", cx, cy, 2.5 * scale, 16)
+            love.graphics.circle("fill", cx, cy, 2.5 * scale)
             love.graphics.setColor(0.95, 0.7, 0.3, 0.35 * (1.0 - progress))
             love.graphics.line(cx, cy, cx - (sx_end - sx_start) * 0.12, cy - (sy_end - sy_start) * 0.12)
         end
@@ -3156,117 +3081,97 @@ function renderer.drawDynamicBackground(themeName)
 
     elseif themeName == "cherry" or themeName == "cherry_blossom" then
         local t = love.timer.getTime()
-        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
         -- Layer 1: Soft radiant pink glow aura
         love.graphics.setColor(0.98, 0.75, 0.85, 0.18 + math.sin(t * 0.6) * 0.04)
-        love.graphics.circle("fill", w * 0.2, h * 0.25, 240 * scale, 48)
+        love.graphics.circle("fill", w * 0.2, h * 0.25, 240 * scale)
         love.graphics.setColor(0.95, 0.65, 0.80, 0.14 + math.cos(t * 0.5) * 0.03)
-        love.graphics.circle("fill", w * 0.8, h * 0.75, 280 * scale, 48)
+        love.graphics.circle("fill", w * 0.8, h * 0.75, 280 * scale)
 
-        -- Layer 2: Drifting Sakura Petals in a single batched draw call
-        local batch = renderer._bg.cherry_petal_batch
-        if batch then
-            batch:clear()
-            local petal_count = 28
+        -- Layer 2: Drifting Sakura Petals
+        local petal_count = 28
+        for i = 1, petal_count do
             local golden = 0.6180339887
-            local h_span = h + 40 * scale
-            local inv_rx = 1 / 16
-            for i = 1, petal_count do
-                local seed = i * golden * 3.7
-                local speed = 25 * scale + ((i % 5) * 8 * scale)
-                local drift = math.sin(t * 0.8 + i * 1.3) * (20 * scale)
+            local seed = i * golden * 3.7
+            local speed = 25 * scale + ((i % 5) * 8 * scale)
+            local drift = math.sin(t * 0.8 + i * 1.3) * (20 * scale)
 
-                local py = ((t * speed + seed * h) % h_span) - 20 * scale
-                local px = (seed * w * 1.5 + drift) % w
-                local rot = (t * 0.4 + i) % (math.pi * 2)
-                local petal_sz = (4.5 + (i % 4) * 1.5) * scale
-                local s = petal_sz * inv_rx
-                local a = (0.45 + math.sin(t + i) * 0.15) / 0.75
-                batch:setColor(a, a, a, a)
-                batch:add(px, py, rot, s, s, 24, 16)
-            end
-            love.graphics.setBlendMode("alpha", "premultiplied")
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(batch)
-            love.graphics.setBlendMode("alpha", "alphamultiply")
+            local py = ((t * speed + seed * h) % (h + 40 * scale)) - 20 * scale
+            local px = (((seed * w * 1.5 + drift) % w))
+            local rot = (t * 0.4 + i) % (math.pi * 2)
+            local petal_sz = (4.5 + (i % 4) * 1.5) * scale
+
+            love.graphics.push()
+            love.graphics.translate(px, py)
+            love.graphics.rotate(rot)
+
+            love.graphics.setColor(0.96, 0.52, 0.68, 0.45 + math.sin(t + i) * 0.15)
+            love.graphics.ellipse("fill", 0, 0, petal_sz, petal_sz * 0.55)
+            love.graphics.setColor(0.92, 0.35, 0.55, 0.3)
+            love.graphics.circle("fill", -petal_sz * 0.3, 0, petal_sz * 0.35)
+
+            love.graphics.pop()
         end
 
         love.graphics.pop()
 
     elseif themeName == "aurora" then
         local t = love.timer.getTime()
-        renderer._bg:ensureAuroraMesh()
-        renderer._bg:ensureSprites()
         love.graphics.push("all")
 
-        -- Layer 1: Wide layered curtain bands drawn via reusable triangle strip mesh
+        -- Layer 1: Wide layered curtain bands
         local aurora_colors = renderer._bg.aurora_palette
-        local mesh = renderer._bg.aurora_mesh
-        local verts = renderer._bg.aurora_verts
-        if mesh and verts then
-            local seg_count = renderer._bg.aurora_segs
-            love.graphics.setColor(1, 1, 1, 1)
-            for band = 1, 5 do
-                local c = aurora_colors[band]
-                local band_offset = (band - 1) * 0.18
-                local sway_freq = 0.18 + band * 0.04
-                local sway_amp = (55 + band * 18) * scale
-                local vi = 1
-                for seg = 0, seg_count do
-                    local frac = seg / seg_count
-                    local x = w * frac
-                    local bot_wave = math.sin(frac * math.pi * 2.5 + t * sway_freq + band * 1.3) * sway_amp
-                                 + math.sin(frac * math.pi * 4.0 + t * (sway_freq * 1.7) - band * 0.8) * (sway_amp * 0.5)
-                    local bot_y = h * (0.45 + band_offset) + bot_wave
-                    local brightness = 0.4 + 0.6 * math.sin(frac * math.pi * 3 + t * 0.25 + band * 0.7)
-                    local alpha = (0.05 + brightness * 0.09) * (1.0 - frac * 0.15)
+        local seg_count = 60
+        for band = 1, 5 do
+            local c = aurora_colors[band]
+            local band_offset = (band - 1) * 0.18
+            -- Each band sways at a slightly different frequency
+            local sway_freq = 0.18 + band * 0.04
+            local sway_amp = (55 + band * 18) * scale
+            for seg = 0, seg_count do
+                local frac = seg / seg_count
+                local x = w * frac
+                -- Top edge stays fixed near top, bottom edge waves dramatically
+                local top_y = h * 0.0
+                local bot_wave = math.sin(frac * math.pi * 2.5 + t * sway_freq + band * 1.3) * sway_amp
+                             + math.sin(frac * math.pi * 4.0 + t * (sway_freq * 1.7) - band * 0.8) * (sway_amp * 0.5)
+                local bot_y = h * (0.45 + band_offset) + bot_wave
 
-                    local top_v = verts[vi]
-                    top_v[1] = x; top_v[2] = 0
-                    top_v[5] = c[1]; top_v[6] = c[2]; top_v[7] = c[3]; top_v[8] = alpha
+                -- Brightness pulses along the length
+                local brightness = 0.4 + 0.6 * math.sin(frac * math.pi * 3 + t * 0.25 + band * 0.7)
+                local alpha = (0.05 + brightness * 0.09) * (1.0 - frac * 0.15)
 
-                    local bot_v = verts[vi + 1]
-                    bot_v[1] = x; bot_v[2] = bot_y
-                    bot_v[5] = c[1]; bot_v[6] = c[2]; bot_v[7] = c[3]; bot_v[8] = alpha
-                    vi = vi + 2
-                end
-                mesh:setVertices(verts)
-                love.graphics.draw(mesh)
+                -- Draw tall thin rectangle for this segment
+                local seg_w = (w / seg_count) + 1
+                love.graphics.setColor(c[1], c[2], c[3], alpha)
+                love.graphics.rectangle("fill", x, top_y, seg_w, bot_y - top_y)
             end
         end
 
-        -- Layer 2 and 3: Soft curtain fringe glows and shimmer stars batched together
-        local dot_batch = renderer._bg.dot_batch
-        if dot_batch then
-            dot_batch:clear()
-            local inv_r = 1 / 14
-            for band = 1, 5 do
-                local c = aurora_colors[band]
-                local band_offset = (band - 1) * 0.18
-                for glow = 1, 16 do
-                    local gx = w * (glow / 17)
-                    local sway = math.sin(gx / w * math.pi * 2.5 + t * (0.18 + band * 0.04) + band * 1.3) * (55 + band * 18) * scale
-                    local gy = h * (0.45 + band_offset) + sway
-                    local pulse = 0.5 + 0.5 * math.sin(t * 1.1 + glow * 0.5 + band)
-                    local s = (20 + pulse * 15) * scale * inv_r
-                    dot_batch:setColor(c[1], c[2], c[3], 0.12 + pulse * 0.10)
-                    dot_batch:add(gx, gy, 0, s, s, 16, 16)
-                end
+        -- Layer 2: Soft glow fringe at curtain bottom edges
+        for band = 1, 5 do
+            local c = aurora_colors[band]
+            local band_offset = (band - 1) * 0.18
+            for glow = 1, 16 do
+                local gx = w * (glow / 17)
+                local sway = math.sin(gx / w * math.pi * 2.5 + t * (0.18 + band * 0.04) + band * 1.3) * (55 + band * 18) * scale
+                local gy = h * (0.45 + band_offset) + sway
+                local pulse = 0.5 + 0.5 * math.sin(t * 1.1 + glow * 0.5 + band)
+                love.graphics.setColor(c[1], c[2], c[3], 0.12 + pulse * 0.10)
+                love.graphics.circle("fill", gx, gy, (20 + pulse * 15) * scale)
             end
+        end
+
+        -- Layer 3: Drifting shimmer stars
+        for i = 1, 35 do
             local golden = 0.6180339887
-            for i = 1, 35 do
-                local sx = ((i * golden) % 1.0) * w
-                local sy = ((i * golden * 1.41) % 1.0) * (h * 0.55)
-                local twinkle = math.sin(t * (1.5 + (i % 5) * 0.4) + i * 2.3) * 0.5 + 0.5
-                local c = aurora_colors[(i % 5) + 1]
-                local s = (0.8 + twinkle * 1.8) * scale * inv_r
-                dot_batch:setColor(c[1], c[2], c[3], twinkle * 0.4)
-                dot_batch:add(sx + math.sin(t * 0.2 + i) * 8 * scale, sy, 0, s, s, 16, 16)
-            end
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(dot_batch)
+            local sx = ((i * golden) % 1.0) * w
+            local sy = ((i * golden * 1.41) % 1.0) * (h * 0.55)
+            local twinkle = math.sin(t * (1.5 + (i % 5) * 0.4) + i * 2.3) * 0.5 + 0.5
+            local c = aurora_colors[(i % 5) + 1]
+            love.graphics.setColor(c[1], c[2], c[3], twinkle * 0.4)
+            love.graphics.circle("fill", sx + math.sin(t * 0.2 + i) * 8 * scale, sy, (0.8 + twinkle * 1.8) * scale)
         end
 
         love.graphics.pop()
@@ -16324,17 +16229,20 @@ function renderer.drawJukebox(selection, skip_transition)
     local pill_x = card_x + card_w - pill_w
     local pill_y = title_y + math.floor((font_title:getHeight() - pill_h) / 2)
 
-    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.55)
+    local header_col = score_bg_color or board_color
+    local header_text_col = renderer.getContrastTextColor(header_col, ui_text, dark_text)
+
+    love.graphics.setColor(header_col[1], header_col[2], header_col[3], 0.92)
     roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
-    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.70)
-    love.graphics.setLineWidth(math.floor(1 * scale))
+    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.78)
+    love.graphics.setLineWidth(math.max(1, math.floor(1.2 * scale)))
     roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
 
     if has_icon then
         local icon_x = pill_x + pill_pad_h
         local icon_y = pill_y + math.floor((pill_h - icon_sz) / 2)
         if icon_shader then love.graphics.setShader(icon_shader) end
-        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.90)
+        love.graphics.setColor(header_text_col[1], header_text_col[2], header_text_col[3], 0.90)
         local sw = icon_sz / p_icon:getWidth()
         local sh = icon_sz / p_icon:getHeight()
         love.graphics.draw(p_icon, icon_x, icon_y, 0, sw, sh)
@@ -16343,7 +16251,7 @@ function renderer.drawJukebox(selection, skip_transition)
 
     local count_text_x = has_icon and (pill_x + pill_pad_h + icon_sz + icon_gap) or (pill_x + pill_pad_h)
     local count_text_y = pill_y + math.floor((pill_h - count_font:getHeight()) / 2) - math.max(1, math.floor(1 * scale))
-    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.95)
+    love.graphics.setColor(header_text_col[1], header_text_col[2], header_text_col[3], 0.95)
     love.graphics.print(count_str, count_text_x, count_text_y)
 
     -- Update vinyl rotation angle
@@ -16389,17 +16297,29 @@ function renderer.drawJukebox(selection, skip_transition)
     local y_time   = y_pbar + pbar_h + tm_gap
     local card_h   = y_time + artist_fh + pad_v   -- total card height
 
-    -- Card background & Pulsing Beat Aura kept translucent so dynamic theme backdrops show through
+    -- Card background styled cleanly like the in-game score boxes without hazy translucency
     local beat_pulse = is_actively_playing and (0.6 + 0.4 * math.abs(math.sin(t * 4.0))) or 0.2
-    love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.52 + 0.06 * (1 - progress))
-    roundedRect("fill", card_x, card_y, card_w, card_h, math.floor(10 * scale))
-    
-    -- Glowing outline border
-    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_playing and (0.45 + 0.35 * beat_pulse) or 0.25)
-    love.graphics.setLineWidth(math.floor(1.5 * scale))
-    roundedRect("line", card_x, card_y, card_w, card_h, math.floor(10 * scale))
+    local is_matrix_theme = (_G.theme == "matrix")
+    local card_r = math.floor(10 * scale)
+    if not is_matrix_theme then
+        love.graphics.setColor(0, 0, 0, 0.14)
+        love.graphics.rectangle("fill", card_x + math.floor(2 * scale), card_y + math.floor(2 * scale), card_w, card_h, card_r)
+    end
+    love.graphics.setColor(header_col[1], header_col[2], header_col[3], 0.94 + 0.06 * (1 - progress))
+    roundedRect("fill", card_x, card_y, card_w, card_h, card_r)
 
-    base_text_col = renderer.getContrastTextColor({row_bg_r, row_bg_g, row_bg_b}, ui_text, dark_text)
+    if not is_matrix_theme then
+        local sheen_in = math.floor(14 * scale)
+        love.graphics.setColor(1, 1, 1, 0.10)
+        love.graphics.rectangle("fill", card_x + sheen_in, card_y + math.max(1, math.floor(1.5 * scale)), math.max(1, card_w - sheen_in * 2), math.max(1, math.floor(1 * scale)))
+    end
+
+    -- Crisp glowing accent border
+    love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_playing and (0.55 + 0.35 * beat_pulse) or 0.30)
+    love.graphics.setLineWidth(math.floor(1.5 * scale))
+    roundedRect("line", card_x, card_y, card_w, card_h, card_r)
+
+    base_text_col = header_text_col
 
     -- Vinyl disc
     local disc_r  = math.floor(18 * scale)
