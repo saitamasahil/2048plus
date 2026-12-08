@@ -5108,11 +5108,12 @@ local function drawSelectionPill(x, y, w, h, cr)
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
--- Fit pill symmetrically around visual letter body while clearing descenders
-function renderer._getSelectionPillBounds(oy, fh, scale)
-    local top_off = math.floor(fh * 0.12)
-    local bot_off = math.floor(fh * 0.96)
-    return oy + top_off, math.max(1, bot_off - top_off)
+-- Match Settings and Secret Menu pill vertical height centered on visual glyph body
+function renderer._getSelectionPillBounds(oy, fh, scale, font)
+    local pill_h = math.floor(32 * (scale or 1))
+    local f = font or font_message
+    local cy_off = f and (f:getAscent() * 0.690) or (fh * 0.54)
+    return math.floor(oy + cy_off - pill_h * 0.5 + 0.5), pill_h
 end
 
 -- ============================================================================
