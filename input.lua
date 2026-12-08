@@ -163,6 +163,40 @@ local function is_directional(event)
         or event == input.events.UP or event == input.events.DOWN
 end
 
+local wasd_map = {
+    w = input.events.UP,
+    a = input.events.LEFT,
+    s = input.events.DOWN,
+    d = input.events.RIGHT,
+}
+
+local function resolve_dir_key(key)
+    if is_directional(key) then
+        return key
+    end
+    if use_fallback then
+        return wasd_map[key]
+    end
+    return nil
+end
+
+local function is_dir_key_held(dir_ev)
+    if not (love.keyboard and love.keyboard.isDown) then
+        return false
+    end
+    if love.keyboard.isDown(dir_ev) then
+        return true
+    end
+    if use_fallback then
+        for wk, wdir in pairs(wasd_map) do
+            if wdir == dir_ev and love.keyboard.isDown(wk) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function love.keypressed(key)
     local triggered = false
     for event_name, k in pairs(input.events) do
@@ -172,6 +206,15 @@ function love.keypressed(key)
             emit(k, false)
             triggered = true
         end
+    end
+
+    -- WASD directional movement on PC
+    if not triggered and use_fallback and wasd_map[key] then
+        local dir_ev = wasd_map[key]
+        input.state[key] = true
+        input.state[dir_ev] = true
+        emit(dir_ev, false)
+        triggered = true
     end
 
     -- Back key bindings for PC and Web
@@ -188,7 +231,7 @@ function love.keypressed(key)
 
     -- Select key fallbacks
     if not triggered and use_fallback then
-        if key == "tab" or key == "rshift" or key == "lshift" or key == "v" or key == "s" then
+        if key == "tab" or key == "rshift" or key == "lshift" or key == "v" then
             local k = input.events.SELECT
             input.state[key] = true
             input.state[k] = true
@@ -208,8 +251,9 @@ function love.keypressed(key)
         end
     end
 
-    if is_directional(key) then
-        holding.dir = key
+    local hold_dir = resolve_dir_key(key)
+    if hold_dir then
+        holding.dir = hold_dir
         holding.start_time = love.timer.getTime()
         holding.started = false
         holding.last_fire = holding.start_time
@@ -221,23 +265,33 @@ function love.keyreleased(key)
 
     for _, k in pairs(input.events) do
         if key == k then
-            input.state[k] = false
+            if is_directional(k) then
+                if not is_dir_key_held(k) then
+                    input.state[k] = false
+                end
+            else
+                input.state[k] = false
+            end
         end
     end
 
     if use_fallback then
-        if key == "backspace" or key == "b" then
+        if wasd_map[key] then
+            local dir_ev = wasd_map[key]
+            if not is_dir_key_held(dir_ev) then
+                input.state[dir_ev] = false
+            end
+        elseif key == "backspace" or key == "b" then
             local k = input.events.BACK
             input.state["backspace"] = false
             input.state["b"] = false
             input.state[k] = false
-        elseif key == "tab" or key == "rshift" or key == "lshift" or key == "v" or key == "s" then
+        elseif key == "tab" or key == "rshift" or key == "lshift" or key == "v" then
             local k = input.events.SELECT
             input.state["tab"] = false
             input.state["rshift"] = false
             input.state["lshift"] = false
             input.state["v"] = false
-            input.state["s"] = false
             input.state[k] = false
         elseif key == "p" or key == "space" then
             local k = input.events.START
@@ -247,7 +301,8 @@ function love.keyreleased(key)
         end
     end
 
-    if key == holding.dir then
+    local rel_dir = resolve_dir_key(key)
+    if rel_dir and rel_dir == holding.dir and not is_dir_key_held(rel_dir) then
         holding.dir = nil
         holding.started = false
     end

@@ -39,8 +39,7 @@ diff --git a/input.lua b/input.lua
 index 4c5d5af..db3eb2e 100644
 --- a/input.lua
 +++ b/input.lua
-@@ -164,6 +164,19 @@ local function is_directional(event)
- end
+@@ -199,5 +199,18 @@ end
  
  function love.keypressed(key)
 +    if key == "f11" then
@@ -59,8 +58,7 @@ index 4c5d5af..db3eb2e 100644
      local triggered = false
      for event_name, k in pairs(input.events) do
          if key == k then
-@@ -261,6 +274,13 @@ function love.keyreleased(key)
- end
+@@ -317,5 +330,12 @@ end
  
  function love.gamepadpressed(js, button)
 +    if _G.controls_help == "auto" then
