@@ -548,6 +548,16 @@ function renderer.getContrastTextColor(bg_col, desired_text_col, dark_fallback)
     end
 end
 
+local function blendRgb(bg, fg, alpha)
+    local a = alpha or 1
+    local inv = 1 - a
+    return {
+        (bg and bg[1] or 0) * inv + (fg and fg[1] or 0) * a,
+        (bg and bg[2] or 0) * inv + (fg and fg[2] or 0) * a,
+        (bg and bg[3] or 0) * inv + (fg and fg[3] or 0) * a,
+    }
+end
+
 function renderer.getHighlightColor(bg_col, preferred_col)
     local bg = bg_col or board_color or {0.15, 0.15, 0.15, 1}
     local r_bg, g_bg, b_bg = bg[1] or 0, bg[2] or 0, bg[3] or 0
@@ -8563,15 +8573,22 @@ function renderer.drawOverlay(game)
                 local total_h = th + gap + mh
                 local start_y = by + math.floor((bs - total_h) / 2)
 
+                local lose_bg = blendRgb(board_color, overlay_lose, 0.5)
+                local lose_lum = 0.299 * lose_bg[1] + 0.587 * lose_bg[2] + 0.114 * lose_bg[3]
+                local ui_lum = 0.299 * (ui_text[1] or 0) + 0.587 * (ui_text[2] or 0) + 0.114 * (ui_text[3] or 0)
+                local lose_col = (math.abs(lose_lum - ui_lum) < 0.25)
+                    and renderer.getContrastTextColor(lose_bg, ui_text, dark_text)
+                    or ui_text
+
                 -- Draw Game Over
                 love.graphics.setFont(font_message)
-                local ui_a = (ui_text[4] or 1.0) * ease_gt
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], ui_a)
+                local ui_a = (lose_col[4] or 1.0) * ease_gt
+                love.graphics.setColor(lose_col[1], lose_col[2], lose_col[3], ui_a)
                 love.graphics.print(msg, bx + math.floor((bs - tw) / 2), start_y)
 
                 -- Draw Game Mode Name
                 love.graphics.setFont(font_help_label)
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.75 * ease_gt)
+                love.graphics.setColor(lose_col[1], lose_col[2], lose_col[3], 0.75 * ease_gt)
                 love.graphics.print(mode_name, bx + math.floor((bs - mw) / 2), start_y + th + gap)
             end
 
@@ -10932,6 +10949,10 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
     local right_x = layout.row_x + layout.row_w - pad_x
     local bg_lum = 0.299 * (bg_color[1] or 0) + 0.587 * (bg_color[2] or 0) + 0.114 * (bg_color[3] or 0)
     local danger_col = is_matrix and ui_text or ((bg_lum > 0.48) and {0.76, 0.18, 0.18} or {0.98, 0.45, 0.45})
+    local card_bg = blendRgb(bg_color, board_color, is_matrix and 0.28 or 0.24)
+    local val_pill_a = is_matrix and 0.60 or 0.72
+    local val_pill_bg = blendRgb(card_bg, board_color, val_pill_a)
+    local val_pill_txt = renderer.getContrastTextColor(val_pill_bg, ui_text, dark_text)
 
     -- Find first trailing action row for subtle divider line
     local div_idx = nil
@@ -11021,9 +11042,9 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
                     border_col = {help_key_text[1], help_key_text[2], help_key_text[3], 0.48}
                     txt_col = {help_key_text[1], help_key_text[2], help_key_text[3], help_key_text[4] or 1}
                 else
-                    fill_col = {board_color[1], board_color[2], board_color[3], is_matrix and 0.60 or 0.72}
+                    fill_col = {board_color[1], board_color[2], board_color[3], val_pill_a}
                     border_col = {help_key_color[1], help_key_color[2], help_key_color[3], 0.42}
-                    txt_col = {ui_text[1], ui_text[2], ui_text[3], 0.90}
+                    txt_col = {val_pill_txt[1], val_pill_txt[2], val_pill_txt[3], 0.92}
                 end
                 local glow_col = is_sel and help_key_text or help_key_color
                 drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, raw_val, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
@@ -12964,9 +12985,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
         local grid_dim = swatch_size * 2 + swatch_gap
         local pad = math.floor((board_size - grid_dim) / 2)
 
+        local board_swatch_txt = renderer.getContrastTextColor(board_color, ui_text, dark_text)
         local swatches = {
-            { color = bg_color, label = "BG", textColor = ui_text, hasOutline = true },
-            { color = board_color, label = "BOARD", textColor = ui_text, hasOutline = true },
+            { color = bg_color, label = "BG", textColor = ui_text, outlineColor = ui_text, hasOutline = true },
+            { color = board_color, label = "BOARD", textColor = board_swatch_txt, outlineColor = board_swatch_txt, hasOutline = true },
             { color = tile_colors[2], label = "2", textColor = getTileTextColor(2) },
             { color = tile_colors[2048] or tile_colors[2], label = "2048", textColor = getTileTextColor(2048) }
         }
@@ -12993,7 +13015,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             roundedRect("fill", sx, sy, swatch_size, swatch_size, swatch_cr)
 
             if sw.hasOutline then
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.2 * a)
+                local oc = sw.outlineColor or ui_text
+                love.graphics.setColor(oc[1], oc[2], oc[3], 0.2 * a)
                 love.graphics.setLineWidth(math.floor(1 * scale))
                 roundedRect("line", sx, sy, swatch_size, swatch_size, swatch_cr)
             end
@@ -13297,9 +13320,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local card_y = board_y
             local card_cr = cr * 2
 
+            local card_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
             love.graphics.setColor(board_color[1], board_color[2], board_color[3], (board_color[4] or 1.0) * cur_a)
             roundedRect("fill", card_x, card_y, card_w, card_h, card_cr)
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.12 * cur_a)
+            love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.14 * cur_a)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
             roundedRect("line", card_x, card_y, card_w, card_h, card_cr)
 
@@ -13327,14 +13351,14 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
             -- Header inside card
             love.graphics.setFont(font_score)
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.95 * cur_a)
+            love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.95 * cur_a)
             local lock_title = "THEME STUDIO"
             local title_y = start_cy + icon_sz + gap_icon_title
             love.graphics.printf(lock_title, card_x, title_y, card_w, "center")
 
             -- Description inside card
             love.graphics.setFont(font_help_label)
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.65 * cur_a)
+            love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.70 * cur_a)
             local lock_desc = "Design, preview, and save your own custom themes."
             local desc_y = title_y + title_h + gap_title_desc
             local desc_pad = math.floor(28 * scale)
@@ -14375,6 +14399,8 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
         local vis_top = list_y - sc_pad
         local vis_bottom = h - footer_h + sc_pad
         local hl_col = renderer.getHighlightColor(board_color, help_key_color)
+        local base_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
+        local bg_text_col = renderer.getContrastTextColor(bg_color, ui_text, dark_text)
         local card_w = w - padding * 2
         local card_h = item_h - math.floor(10 * scale)
         local sc_h = math.max(0, h - list_y - footer_h + sc_pad)
@@ -14425,11 +14451,10 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                 end
 
                 if custom_ach_img then
-                    local base_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
                     local alpha = isUnlocked and 1.0 or 0.45
                     local sw = icon_s / custom_ach_img:getWidth()
                     local sh = icon_s / custom_ach_img:getHeight()
-                    love.graphics.setColor(base_col[1], base_col[2], base_col[3], alpha)
+                    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], alpha)
                     love.graphics.setShader(icon_shader)
                     love.graphics.draw(custom_ach_img, icon_x, icon_y, 0, sw, sh)
                     love.graphics.setShader()
@@ -14492,18 +14517,17 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                             cx + check_s, cy - check_s * 0.6
                         )
                     else
-                        -- Muted circle background using ui_text at low alpha
                         local cx = icon_x + icon_s / 2
                         local cy = icon_y + icon_s / 2
                         local r = icon_s / 2
-                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.15)
+                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.15)
                         love.graphics.circle("fill", cx, cy, r)
-                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.3)
+                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.3)
                         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
                         love.graphics.circle("line", cx, cy, r)
 
                         -- Draw padlock icon
-                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.7)
+                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.7)
                         local lock_w = math.floor(20 * scale)
                         local lock_h = math.floor(15 * scale)
                         local lock_x = cx - lock_w / 2
@@ -14513,12 +14537,12 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                         roundedRect("fill", lock_x, lock_y, lock_w, lock_h, math.floor(3 * scale))
 
                         -- Lock keyhole
-                        love.graphics.setColor(bg_color[1], bg_color[2], bg_color[3], 0.8)
+                        love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.85)
                         love.graphics.circle("fill", lock_x + lock_w/2, lock_y + lock_h * 0.4, math.max(1, math.floor(2 * scale)))
                         love.graphics.rectangle("fill", lock_x + lock_w/2 - math.floor(1 * scale), lock_y + lock_h * 0.4, math.floor(2 * scale), math.floor(5 * scale))
 
                         -- Lock shackle lines
-                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.7)
+                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.7)
                         local shackle_r = math.floor(7 * scale)
                         local shackle_cy = lock_y - math.floor(1 * scale)
                         love.graphics.setLineWidth(math.max(2, math.floor(2.5 * scale)))
@@ -14530,7 +14554,6 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
 
                 -- Name & Desc
                 local text_x = icon_x + icon_s + math.floor(15 * scale)
-                local base_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
 
                 local tag_text_color = base_text_col
 
@@ -14686,12 +14709,11 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
             local thumb_progress = active_scroll / _G.achievements_max_scroll
             thumb_progress = math.max(0, math.min(1, thumb_progress))
             local thumb_y = scroll_track_y + thumb_progress * (scroll_track_h - thumb_h)
-            local base_bar_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
 
-            love.graphics.setColor(base_bar_col[1], base_bar_col[2], base_bar_col[3], 0.15)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.15)
             roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
 
-            love.graphics.setColor(base_bar_col[1], base_bar_col[2], base_bar_col[3], 0.5)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.5)
             roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
         end
     elseif active_tab == 2 then
@@ -14703,6 +14725,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
         local sec_h = math.floor(26 * scale)
         local stat_step = card_h + card_gap
         local base_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
+        local bg_text_col = renderer.getContrastTextColor(bg_color, ui_text, dark_text)
 
         -- Load mode high scores
         local save_mod = require("save")
@@ -14745,12 +14768,12 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
         local function drawSectionHeader(text, sec_y)
             if sec_y + sec_h < vis_top or sec_y > vis_bottom then return end
             love.graphics.setFont(font_help_label)
-            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.9)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.9)
             love.graphics.print(text, padding, sec_y)
 
             local txt_w = font_help_label:getWidth(text)
             local line_y = sec_y + math.floor(font_help_label:getHeight() / 2)
-            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.22)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.22)
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
             love.graphics.line(padding + txt_w + math.floor(12 * scale), line_y, w - padding, line_y)
         end
@@ -14855,10 +14878,10 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
             thumb_progress = math.max(0, math.min(1, thumb_progress))
             local thumb_y = scroll_track_y + thumb_progress * (scroll_track_h - thumb_h)
 
-            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.15)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.15)
             roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
 
-            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.5)
+            love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.5)
             roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
         end
     end
@@ -15920,6 +15943,9 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local pill_x = w - padding - pill_w
         local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
 
+        local header_pill_bg = blendRgb(bg_color, board_color, 0.9)
+        local header_pill_txt = renderer.getContrastTextColor(header_pill_bg, ui_text, dark_text)
+
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.9)
         roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
         love.graphics.setColor(help_key_color)
@@ -15929,11 +15955,11 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local text_y = pill_y + math.floor((pill_h - font_h) / 2) - 1.5 * scale
         local icon_y = pill_y + math.floor((pill_h - c_icon_sz) / 2)
 
-        love.graphics.setColor(ui_text)
+        love.graphics.setColor(header_pill_txt)
         love.graphics.print(coin_str, pill_x + math.floor(8 * scale), text_y)
 
         if coin_icon then
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.9)
+            love.graphics.setColor(header_pill_txt[1], header_pill_txt[2], header_pill_txt[3], 0.9)
             love.graphics.setShader(icon_shader)
             local sw = c_icon_sz / coin_icon:getWidth()
             local sh = c_icon_sz / coin_icon:getHeight()
@@ -15983,7 +16009,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
 
         local text_x_offset = math.floor(8 * scale)
         if sort_icon then
-            love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.9)
+            love.graphics.setColor(header_pill_txt[1], header_pill_txt[2], header_pill_txt[3], 0.9)
             love.graphics.setShader(icon_shader)
             local sw = sort_icon_sz / sort_icon:getWidth()
             local sh = sort_icon_sz / sort_icon:getHeight()
@@ -15992,7 +16018,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
             text_x_offset = math.floor(8 * scale) + sort_icon_sz + math.floor(4 * scale)
         end
 
-        love.graphics.setColor(ui_text)
+        love.graphics.setColor(header_pill_txt)
         love.graphics.print(mode_txt, sort_pill_x + text_x_offset, sort_text_y)
 
         if is_sort_anim then
