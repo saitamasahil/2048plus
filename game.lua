@@ -404,9 +404,10 @@ function Game:addStartTiles()
     if _G.cheat_debug_layout == "Fill Board" then
         _G.cheat_debug_layout = "None"
         local val = 2
-        for r = 1, 4 do
-            for c = 1, 4 do
-                if self.mode == "goose" and r == 4 and c == 4 then
+        local max_sz = self.size or 4
+        for r = 1, max_sz do
+            for c = 1, max_sz do
+                if self.mode == "goose" and r == max_sz and c == max_sz then
                     local goose = Tile.new(c, r, "goose")
                     goose.isNew = true
                     self.grid:insertTile(goose)
@@ -415,6 +416,9 @@ function Game:addStartTiles()
                     tile.isNew = true
                     self.grid:insertTile(tile)
                     val = val * 2
+                    if val > 65536 then
+                        val = 2
+                    end
                 end
             end
         end
