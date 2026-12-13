@@ -34,6 +34,17 @@ local vectors = {
     [3] = {x = -1, y =  0},  -- left
 }
 
+local function getConfiguredAnimationDuration()
+    if _G.animation_speed == "fast" then
+        return 0.06
+    elseif _G.animation_speed == "instant" then
+        return 0
+    elseif _G.animation_speed == "slow" then
+        return 0.24
+    end
+    return 0.12
+end
+
 function Game.new(mode)
     local self = setmetatable({}, Game)
     self.mode = mode or "classic"
@@ -127,6 +138,8 @@ function Game.new(mode)
         self.won = savedState.won or false
         self.canUndo = savedState.canUndo or false
         self.grid:restoreState(savedState.gridState)
+        -- Recover empty saved boards so gameplay cannot stay softlocked
+        self:ensureNonEmptyBoard(false)
         if savedState.undoHistory then
             self.undoHistory = savedState.undoHistory
         else
@@ -507,6 +520,19 @@ function Game:addRandomTile()
             self.grid:insertTile(tile)
         end
     end
+end
+
+-- Spawn a replacement tile if a bomb or loaded save leaves zero tiles
+function Game:ensureNonEmptyBoard(animate)
+    if not self.grid:hasAnyTile() then
+        self:addRandomTile()
+        if animate then
+            self.animationDuration = getConfiguredAnimationDuration()
+            self.animationTimer = self.animationDuration
+        end
+        return true
+    end
+    return false
 end
 
 function Game:prepareTiles()
@@ -1349,6 +1375,7 @@ function Game:confirmTarget()
             end
 
             self:recordPowerupUse(false)
+            self:ensureNonEmptyBoard(true)
 
             self.state = self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
             self:flushSaveState()

@@ -60,6 +60,17 @@ function Grid:cellsAvailable()
     return false
 end
 
+function Grid:hasAnyTile()
+    for x = 1, self.sizeX do
+        for y = 1, self.sizeY do
+            if self.cells[x][y] ~= nil then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Grid:cellAvailable(x, y)
     return self:withinBounds(x, y) and self.cells[x][y] == nil
 end
