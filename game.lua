@@ -76,15 +76,7 @@ function Game.new(mode)
     self:syncSecondChanceCount(0)
 
     -- Plus Mode state
-    local initial_powerups = _G.cheat_max_powerups and 99 or 0
-    local extra_undo, extra_bomb, extra_swap = 0, 0, 0
-    if self.mode == "plus" and _G.stats then
-        local pi = _G.stats.purchased_items or {}
-        extra_undo = (pi["extra_undo"] or 0) + (_G.stats.powerup_undo_count or 0)
-        extra_bomb = (pi["extra_bomb"] or 0) + (_G.stats.powerup_bomb_count or 0)
-        extra_swap = (pi["extra_swap"] or 0) + (_G.stats.powerup_swap_count or 0)
-    end
-    self.powerups = { undo = initial_powerups + extra_undo, bomb = initial_powerups + extra_bomb, swap = initial_powerups + extra_swap }
+    self.powerups = { undo = 0, bomb = 0, swap = 0 }
     self.milestonesReached = {}
     self.floatingNotifications = {}
     self.cursorX = 1
@@ -241,6 +233,7 @@ function Game.new(mode)
         end
     else
         -- Start a fresh game if no save state exists
+        local consumed_plus_store = self:initPlusPowerups(true)
         self.powerups_used_this_run = 0
         if _G.achievements then
             _G.achievements.powerups_used_this_run = 0
@@ -287,6 +280,10 @@ function Game.new(mode)
 
         if _G.active_companion == "dog" and _G.recordDogBreedPlayed and self.mode ~= "huge" then
             _G.recordDogBreedPlayed(_G.active_dog_breed)
+        end
+
+        if consumed_plus_store then
+            self:flushSaveState()
         end
     end
 
@@ -506,6 +503,42 @@ function Game:addStartTiles()
     for _ = 1, starting_tiles do
         self:addRandomTile()
     end
+end
+
+-- Grant Plus Mode starting powerups and consume queued Store charges for new runs
+function Game:initPlusPowerups(consume_store)
+    local cheat_active = _G.cheat_max_powerups and true or false
+    local initial_powerups = cheat_active and 99 or 0
+    local extra_undo, extra_bomb, extra_swap = 0, 0, 0
+    local store_consumed = false
+    if self.mode == "plus" and _G.stats then
+        local pi = _G.stats.purchased_items or {}
+        extra_undo = pi["extra_undo"] or 0
+        extra_bomb = pi["extra_bomb"] or 0
+        extra_swap = pi["extra_swap"] or 0
+        if not cheat_active then
+            local store_undo = _G.stats.powerup_undo_count or 0
+            local store_bomb = _G.stats.powerup_bomb_count or 0
+            local store_swap = _G.stats.powerup_swap_count or 0
+            extra_undo = extra_undo + store_undo
+            extra_bomb = extra_bomb + store_bomb
+            extra_swap = extra_swap + store_swap
+            if consume_store and (store_undo > 0 or store_bomb > 0 or store_swap > 0) then
+                _G.stats.powerup_undo_count = 0
+                _G.stats.powerup_bomb_count = 0
+                _G.stats.powerup_swap_count = 0
+                store_consumed = true
+                save.saveStats(_G.stats)
+            end
+        end
+    end
+    self.powerups = {
+        undo = initial_powerups + extra_undo,
+        bomb = initial_powerups + extra_bomb,
+        swap = initial_powerups + extra_swap
+    }
+    self.milestonesReached = {}
+    return store_consumed
 end
 
 function Game:addRandomTile()
@@ -1034,9 +1067,6 @@ function Game:undo()
     if self.mode == "plus" then
         if self.powerups.undo <= 0 then return end
         self.powerups.undo = self.powerups.undo - 1
-        if _G.stats and (_G.stats.powerup_undo_count or 0) > 0 then
-            _G.stats.powerup_undo_count = _G.stats.powerup_undo_count - 1
-        end
         self.undo_used_this_run = (self.undo_used_this_run or 0) + 1
         if (self.undo_used_this_run or 0) >= 3 and (self.swap_used_this_run or 0) >= 3 and _G.unlockAchievement then
             _G.unlockAchievement("ach_tactician")
@@ -1203,16 +1233,7 @@ function Game:restart()
     self.undoHistory = {}
     self.animationTimer = 0
     if self.mode == "plus" then
-        local initial_powerups = _G.cheat_max_powerups and 99 or 0
-        local extra_undo, extra_bomb, extra_swap = 0, 0, 0
-        if _G.stats then
-            local pi = _G.stats.purchased_items or {}
-            extra_undo = (pi["extra_undo"] or 0) + (_G.stats.powerup_undo_count or 0)
-            extra_bomb = (pi["extra_bomb"] or 0) + (_G.stats.powerup_bomb_count or 0)
-            extra_swap = (pi["extra_swap"] or 0) + (_G.stats.powerup_swap_count or 0)
-        end
-        self.powerups = { undo = initial_powerups + extra_undo, bomb = initial_powerups + extra_bomb, swap = initial_powerups + extra_swap }
-        self.milestonesReached = {}
+        self:initPlusPowerups(true)
     end
     -- Reset Time Attack timer
     if self.mode == "timeattack" then
@@ -1358,9 +1379,6 @@ function Game:confirmTarget()
             self.powerups.bomb = self.powerups.bomb - 1
             if _G.stats then
                 _G.stats.bombs_used = (_G.stats.bombs_used or 0) + 1
-                if (_G.stats.powerup_bomb_count or 0) > 0 then
-                    _G.stats.powerup_bomb_count = _G.stats.powerup_bomb_count - 1
-                end
                 if save and save.saveStats then save.saveStats(_G.stats) end
             end
 
@@ -1449,9 +1467,6 @@ function Game:confirmTarget()
             end
             if _G.stats then
                 _G.stats.swaps_used = (_G.stats.swaps_used or 0) + 1
-                if (_G.stats.powerup_swap_count or 0) > 0 then
-                    _G.stats.powerup_swap_count = _G.stats.powerup_swap_count - 1
-                end
                 if save and save.saveStats then save.saveStats(_G.stats) end
             end
             self.swapTarget = nil
