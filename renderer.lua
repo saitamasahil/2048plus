@@ -9349,7 +9349,10 @@ function renderer.updateTransition(dt)
         uft.timer = 0
         uft.old_actions = nil
         if renderer._resetOptionChipAnim then
-            renderer._resetOptionChipAnim(true)
+            renderer._resetOptionChipAnim(true, true)
+        end
+        if renderer._tickOptionChipAnim then
+            renderer._tickOptionChipAnim(dt)
         end
     else
         if renderer._tickOptionChipAnim then
@@ -10831,16 +10834,26 @@ local option_chip_anim = {
     prev_keys = {},
     prev_labels = {},
     timers = {},
+    force_idx = nil,
     dur = 0.22,
 }
 
-function renderer._resetOptionChipAnim(keep_screen)
+function renderer._resetOptionChipAnim(keep_screen, preserve_forced)
     if not keep_screen then
         option_chip_anim.screen = nil
         option_chip_anim.prev_keys = {}
     end
-    option_chip_anim.prev_labels = {}
-    option_chip_anim.timers = {}
+    local keep_idx = preserve_forced and option_chip_anim.force_idx or nil
+    if keep_idx and option_chip_anim.timers[keep_idx] then
+        local kt = option_chip_anim.timers[keep_idx]
+        local kl = option_chip_anim.prev_labels[keep_idx]
+        option_chip_anim.prev_labels = { [keep_idx] = kl }
+        option_chip_anim.timers = { [keep_idx] = kt }
+    else
+        option_chip_anim.prev_labels = {}
+        option_chip_anim.timers = {}
+        option_chip_anim.force_idx = nil
+    end
     if renderer._studio then
         renderer._studio.row_anim = {}
     end
@@ -10852,6 +10865,9 @@ function renderer._tickOptionChipAnim(dt)
         if rem <= 0 then
             option_chip_anim.timers[k] = nil
             option_chip_anim.prev_labels[k] = nil
+            if option_chip_anim.force_idx == k then
+                option_chip_anim.force_idx = nil
+            end
         else
             option_chip_anim.timers[k] = rem
         end
@@ -10930,10 +10946,12 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
         option_chip_anim.prev_keys = {}
         option_chip_anim.prev_labels = {}
         option_chip_anim.timers = {}
+        option_chip_anim.force_idx = nil
     end
     if not _G.screen_transitions then
-        option_chip_anim.prev_labels = {}
-        option_chip_anim.timers = {}
+        renderer._resetOptionChipAnim(true, true)
+    else
+        option_chip_anim.force_idx = nil
     end
 
     -- Centered display heading using the shared top bar
@@ -10987,12 +11005,16 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
                 pval = "OFF"
             end
             option_chip_anim.prev_keys[i] = opt
-            if _G.screen_transitions then
+            local turning_off_trans = (prev_k == "Transitions: On" and opt == "Transitions: Off")
+            if _G.screen_transitions or turning_off_trans then
                 option_chip_anim.prev_labels[i] = pval
                 option_chip_anim.timers[i] = option_chip_anim.dur
+                if turning_off_trans then
+                    option_chip_anim.force_idx = i
+                end
             end
         end
-        local anim_t = _G.screen_transitions and option_chip_anim.timers[i] or nil
+        local anim_t = (_G.screen_transitions or option_chip_anim.force_idx == i) and option_chip_anim.timers[i] or nil
         local prev_disp = anim_t and option_chip_anim.prev_labels[i] or nil
 
         -- Right-side control widget
