@@ -92,6 +92,9 @@ function Game.new(mode)
 
     -- Animation tracking
     self.animationTimer = 0
+    self:clearTransientAnimations()
+    self.floatingNotifications = {}
+    self.prevShieldState = nil
     self.animationDuration = 0.12  -- seconds
     if _G.animation_speed == "fast" then
         self.animationDuration = 0.06
@@ -568,6 +571,19 @@ function Game:ensureNonEmptyBoard(animate)
     return false
 end
 
+-- Clear transient bomb/swap/targeting visuals on reset, undo, or overlapping move
+function Game:clearTransientAnimations(keep_bomb)
+    if not keep_bomb then
+        self.bombAnimation = nil
+    end
+    if self.swapAnimation then
+        if self.swapAnimation.t1Ref then self.swapAnimation.t1Ref.isSwapping = false end
+        if self.swapAnimation.t2Ref then self.swapAnimation.t2Ref.isSwapping = false end
+        self.swapAnimation = nil
+    end
+    self.swapTarget = nil
+end
+
 function Game:prepareTiles()
     self.grid:eachCell(function(x, y, tile)
         if tile then
@@ -837,6 +853,7 @@ function Game:move(direction)
     end
 
     if moved then
+        self:clearTransientAnimations(true)
         if _G.active_companion == "dog" and _G.recordDogBreedPlayed and self.mode ~= "huge" then
             _G.recordDogBreedPlayed(_G.active_dog_breed)
         end
@@ -1126,13 +1143,14 @@ function Game:undo()
             self.won = false
         end
     end
-    self.swapTarget = nil
+    self:clearTransientAnimations()
 
     -- Clear animation states from newly restored grid
     self.grid:eachCell(function(x, y, tile)
         if tile then
             tile.isNew = false
             tile.isMerged = false
+            tile.isSwapping = false
             tile.previousPosition = nil
             tile.undoSourcePosition = nil
         end
@@ -1232,6 +1250,9 @@ function Game:restart()
     self.canUndo = false
     self.undoHistory = {}
     self.animationTimer = 0
+    self:clearTransientAnimations()
+    self.floatingNotifications = {}
+    self.prevShieldState = nil
     if self.mode == "plus" then
         self:initPlusPowerups(true)
     end
@@ -1497,6 +1518,9 @@ function Game:update(dt)
         self.animationTimer = self.animationTimer - dt
         if self.animationTimer <= 0 then
             self.animationTimer = 0
+    self:clearTransientAnimations()
+    self.floatingNotifications = {}
+    self.prevShieldState = nil
         end
     end
 
