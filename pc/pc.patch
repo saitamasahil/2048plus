@@ -91,7 +91,7 @@ index 4acea06..0b111ad 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -331,8 +334,8 @@ function love.load(args)
+@@ -334,8 +337,8 @@ function love.load(args)
          love.filesystem.createDirectory("")
          save.init(save_dir)
      else
@@ -102,7 +102,7 @@ index 4acea06..0b111ad 100644
      end
  
      sound.init()
-@@ -708,6 +711,7 @@ function love.load(args)
+@@ -711,6 +714,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -110,7 +110,7 @@ index 4acea06..0b111ad 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2238,6 +2242,19 @@ function love.update(dt)
+@@ -2241,6 +2245,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -313,7 +313,7 @@ index 2f06966..969691b 100644
  function save.init(dir)
      high_score_cache = {}
      local is_android = love and love.system and love.system.getOS and love.system.getOS() == "Android"
-@@ -1014,4 +1018,28 @@ function save.loadFullscreenTutorialSeen()
+@@ -1023,4 +1027,28 @@ function save.loadFullscreenTutorialSeen()
      return false
  end
  

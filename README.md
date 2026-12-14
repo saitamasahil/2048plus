@@ -70,7 +70,7 @@ Download `2048plus.apk` from the [Releases](https://github.com/saitamasahil/2048
 | **Show Coin Balance** | `Select` | `Tab` / `Shift` / `V` |
 | **Pause Menu / Resume** | `Start` | `Space` / `P` |
 | **Toggle Fullscreen** | — | `F11` |
-| **Force Quit App** | `Menu + Start` | `Alt + F4` |
+| **Force Quit App** | `Menu + Start` | `Escape + P` / `Escape + Space` |
 
 *Note: Your progress is automatically saved after every move. You can safely close the game and pick up exactly where you left off.*
 

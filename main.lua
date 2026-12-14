@@ -318,7 +318,10 @@ function love.load(args)
             h = tonumber(parts[2]) or 480
             _G.resolution = args[1]
         end
-        love.window.setMode(w, h)
+        if love.window and love.window.setMode then
+            local _, _, flags = love.window.getMode and love.window.getMode()
+            love.window.setMode(w, h, flags)
+        end
         update_ui_scale()
     end
 

@@ -141,9 +141,18 @@ function save.init(dir)
     end
     -- Ensure save directory exists
     if SAVE_DIR ~= "" and SAVE_DIR ~= "/" then
-        pcall(function() os.execute('mkdir -p "' .. SAVE_DIR .. '"') end)
         if love and love.filesystem and love.filesystem.createDirectory then
             pcall(function() love.filesystem.createDirectory("") end)
+        end
+        local love_save = love and love.filesystem and love.filesystem.getSaveDirectory and love.filesystem.getSaveDirectory()
+        if SAVE_DIR ~= love_save then
+            local is_win = (love and love.system and love.system.getOS and love.system.getOS() == "Windows") or package.config:sub(1, 1) == "\\"
+            if is_win then
+                local win_dir = SAVE_DIR:gsub("/", "\\")
+                pcall(function() os.execute('if not exist "' .. win_dir .. '" mkdir "' .. win_dir .. '"') end)
+            else
+                pcall(function() os.execute('mkdir -p "' .. SAVE_DIR .. '"') end)
+            end
         end
     end
 end
