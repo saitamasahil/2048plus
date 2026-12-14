@@ -65,11 +65,14 @@ download_cached() {
 # ------------------------------------------------------------------------------
 # Helper: Prepare Staged PC .love Package
 # ------------------------------------------------------------------------------
+PC_LOVE_READY=0
+
 prepare_pc_love() {
     LOVE_FILE="$BUILD_DIR/2048plus.love"
-    if [ -f "$LOVE_FILE" ]; then
+    if [ "$PC_LOVE_READY" -eq 1 ] && [ -f "$LOVE_FILE" ]; then
         return 0
     fi
+    rm -f "$LOVE_FILE"
 
     echo "Staging PC build..."
     TMP_STAGE="$TEMP_DIR/pc_stage_$$"
@@ -106,6 +109,7 @@ prepare_pc_love() {
         zip -9 -q -r "$LOVE_FILE" .
     )
     rm -rf "$TMP_STAGE"
+    PC_LOVE_READY=1
     echo "[OK] 2048plus.love created ($(du -h "$LOVE_FILE" | cut -f1))"
 }
 
@@ -206,6 +210,7 @@ build_portmaster() {
 
     if [ -f "$PM_SOURCE_DIR/2048 Plus.sh" ]; then
         cp "$PM_SOURCE_DIR/2048 Plus.sh" "$ZIP_STAGE/"
+        chmod +x "$ZIP_STAGE/2048 Plus.sh"
     fi
 
     [ -f "$PM_SOURCE_DIR/README.md" ] && cp "$PM_SOURCE_DIR/README.md" "$ZIP_STAGE/2048plus/2048plus.md"
