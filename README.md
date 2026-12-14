@@ -59,16 +59,16 @@ Download `2048plus.apk` from the [Releases](https://github.com/saitamasahil/2048
 
 | Action | Gamepad Button | Keyboard Key |
 |:---|:---|:---|
-| **Move Tiles** | D-Pad / Left Stick | Arrow Keys |
+| **Move Tiles** | D-Pad / Left Stick | Arrow Keys / `WASD` |
 | **Confirm / Select Item** | `A` | `Enter` |
-| **Undo Move / Back / Cancel** | `B` | `Backspace` |
+| **Undo Move / Back / Cancel** | `B` | `Backspace` / `B` |
 | **Quit to Menu (Pause / Game Over)** | `X` | `X` |
 | **Cycle Unlocked Themes** | `Y` | `Y` |
 | **Activate Swap Powerup** | `L1` | `Q` |
 | **Activate Bomb Powerup** | `R1` | `E` |
-| **Seek Music** | D-Pad Left / Right | Arrow Left / Right |
-| **Show Coin Balance** | `Select` | `Tab/Shift` |
-| **Pause Menu / Resume** | `Start` | `Space` |
+| **Seek Music** | D-Pad Left / Right | Arrow Left / Right or `A` / `D` |
+| **Show Coin Balance** | `Select` | `Tab` / `Shift` / `V` |
+| **Pause Menu / Resume** | `Start` | `Space` / `P` |
 | **Toggle Fullscreen** | — | `F11` |
 | **Force Quit App** | `Menu + Start` | `Alt + F4` |
 
@@ -94,6 +94,7 @@ If Wine or Pillow is not installed, the Windows package will build with the defa
 
 ### Android Prerequisites & APK Packaging
 The Android build target (`./build.sh android`) builds a standalone signed `.apk` file (`build/2048plus.apk`):
+- **Java JDK (`java` and `keytool`)**: Required to run `apktool` / `apksigner` and to auto-generate a debug keystore on first build (`sudo apt install default-jdk` or via your package manager).
 - **`apktool`**: Decompiles and packages the Android template (`sudo apt install apktool` or via your package manager).
 - **Android SDK Build-Tools** (`zipalign` and `apksigner`): Included with the Android SDK. Ensure either `$ANDROID_HOME` is set or build tools are in your `$PATH`.
 - **Python Pillow**: Used for generating high-resolution launcher icons across all screen densities (see the Pillow install commands above).
