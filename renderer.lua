@@ -354,14 +354,19 @@ end
 
 function renderer.captureOldAchievementsSlide(tab)
     local w, h = love.graphics.getDimensions()
-    if not achievements_old_canvas then
+    if not achievements_old_canvas or achievements_old_canvas:getWidth() ~= w or achievements_old_canvas:getHeight() ~= h then
         achievements_old_canvas = love.graphics.newCanvas(w, h)
     end
+    local prev_canvas = love.graphics.getCanvas()
     love.graphics.setCanvas({achievements_old_canvas, stencil = true})
     love.graphics.clear()
     local s = (tab == 2) and (_G.stats_scroll or 0) or (_G.achievements_scroll or 0)
     renderer.drawAchievements(s, true, true, tab)
-    love.graphics.setCanvas()
+    if prev_canvas then
+        love.graphics.setCanvas({prev_canvas, stencil = true})
+    else
+        love.graphics.setCanvas()
+    end
 end
 
 function renderer.captureOldStoreScreen()
@@ -1081,7 +1086,7 @@ local themes = {
         overlay_lose     = {hex("#27272a")},
         help_bg_color    = {hex("#27272a")},
         help_key_color   = {hex("#eab308")},
-        help_key_text    = {hex("#ffffff")},
+        help_key_text    = {hex("#18181b")},
     },
     cyberpunk = {
         tile_colors = {
@@ -1813,7 +1818,7 @@ local themes = {
         overlay_lose     = {hex("#d8e2dc")},
         help_bg_color    = {hex("#d8e2dc")},
         help_key_color   = {hex("#f19c79")},
-        help_key_text    = {hex("#ffffff")},
+        help_key_text    = {hex("#2b2d42")},
     },
     pawprint = {
         tile_colors = {
@@ -3511,11 +3516,13 @@ function renderer.drawDynamicBackground(themeName)
         local w, h = love.graphics.getDimensions()
         local scale = _G.scale
         local font = font_label or love.graphics.getFont()
-        local char_h = math.floor(15 * scale)
-        local col_w = math.floor(16 * scale)
+        local char_h = math.max(1, math.floor(15 * scale))
+        local col_w = math.max(1, math.floor(16 * scale))
         local num_cols = math.floor(w / col_w) + 1
 
-        if not matrix_cols or #matrix_cols ~= num_cols then
+        if not matrix_cols or #matrix_cols ~= num_cols or renderer._bg.matrix_w ~= w or renderer._bg.matrix_h ~= h then
+            renderer._bg.matrix_w = w
+            renderer._bg.matrix_h = h
             matrix_cols = {}
             for i = 1, num_cols do
                 local col = {}
@@ -7362,7 +7369,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
     end
 
     local function drawBadgeContent(target_text, cur_badge_a)
-        if original_text == "DPAD" or target_text == "DPAD" then
+        if target_text == "DPAD" then
             local aw = w * 0.32
             local cr = math.floor(aw * 0.25)
 
@@ -7465,7 +7472,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             return
         end
 
-        if original_text == "L1" or original_text == "R1" or original_text == "L" or original_text == "R" or original_text == "START" or original_text == "SELECT" or original_text == "DOWN" or string.len(target_text) > 1 then
+        if target_text == "L1" or target_text == "R1" or target_text == "L" or target_text == "R" or target_text == "START" or target_text == "SELECT" or target_text == "DOWN" or string.len(target_text) > 1 then
             local cr = math.floor(h * 0.4)
             local cx = x + w / 2
             local cy = y + h / 2 + press_shift_y
@@ -9922,8 +9929,17 @@ local function drawToast()
     local y = target_y - (1.0 - alpha) * slide_dist
     local box_x = (w - boxW) / 2
 
-    love.graphics.setColor(0.1, 0.1, 0.1, 0.88 * alpha)
-    roundedRect("fill", box_x, y, boxW, boxH, math.floor(9 * scale))
+    if _G.theme == "matrix" then
+        local br = math.floor(9 * scale)
+        love.graphics.setColor(0, 0, 0, 0.90 * alpha)
+        love.graphics.rectangle("fill", box_x, y, boxW, boxH, br, br)
+        love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.85 * alpha)
+        love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
+        love.graphics.rectangle("line", box_x, y, boxW, boxH, br, br)
+    else
+        love.graphics.setColor(0.1, 0.1, 0.1, 0.88 * alpha)
+        roundedRect("fill", box_x, y, boxW, boxH, math.floor(9 * scale))
+    end
 
     local content_x = box_x + padX
     if ach_img then
@@ -10536,7 +10552,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
 
         -- Capture the new page to tutorial_new_canvas ONCE at the start of transition
         if not _G.tutorial_slide_ready then
-            if not tutorial_new_canvas then
+            if not tutorial_new_canvas or tutorial_new_canvas:getWidth() ~= w or tutorial_new_canvas:getHeight() ~= h then
                 tutorial_new_canvas = love.graphics.newCanvas(w, h)
                 tutorial_new_canvas:setFilter("linear", "linear")
             end
@@ -13624,10 +13640,12 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                         local is_sel = (cur == r_idx)
                         love.graphics.setFont(font_help_label)
                         local lbl_col = is_sel and ui_text or {ui_text[1], ui_text[2], ui_text[3], 0.70}
-                        love.graphics.setColor(lbl_col[1], lbl_col[2], lbl_col[3], cur_a)
+                        local lbl_a = (lbl_col[4] or 1) * cur_a
+                        love.graphics.setColor(lbl_col[1], lbl_col[2], lbl_col[3], lbl_a)
                         love.graphics.print(r_item.label, right_x + math.floor(14 * scale), ry + math.floor((row_h - font_help_label:getHeight()) / 2))
 
                         local val_col = is_sel and ui_text or {ui_text[1], ui_text[2], ui_text[3], 0.85}
+                        local val_a = (val_col[4] or 1) * cur_a
                         local row_split_x = right_x + right_w * 0.78
                         local r_anim = studio_row_anim[r_idx]
                         local r_active = (r_anim ~= nil and r_anim.timer and r_anim.timer > 0)
@@ -13664,7 +13682,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                                 disp_hue = (r_anim.prev_hue + dh * r_pp) % 360
                             end
 
-                            love.graphics.setColor(val_col[1], val_col[2], val_col[3], cur_a)
+                            love.graphics.setColor(val_col[1], val_col[2], val_col[3], val_a)
                             love.graphics.print(arrow_left, al_x, arrow_y)
                             love.graphics.print(arrow_right, ar_x, arrow_y)
 
@@ -13683,12 +13701,12 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                             row_split_x = right_edge - val_w / 2
                             if r_active and r_anim.prev_val then
                                 local prev_str = "◄ " .. r_anim.prev_val .. " ►"
-                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], (1 - r_pp) * cur_a)
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], (1 - r_pp) * val_a)
                                 love.graphics.printf(prev_str, right_x - r_dir * text_slide * r_pp, arrow_y, right_w - math.floor(14 * scale), "right")
-                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], r_pp * cur_a)
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], r_pp * val_a)
                                 love.graphics.printf(cur_str, right_x + r_dir * text_slide * (1 - r_pp), arrow_y, right_w - math.floor(14 * scale), "right")
                             else
-                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], cur_a)
+                                love.graphics.setColor(val_col[1], val_col[2], val_col[3], val_a)
                                 love.graphics.printf(cur_str, right_x, arrow_y, right_w - math.floor(14 * scale), "right")
                             end
                         end
@@ -13850,7 +13868,7 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
         renderer.drawCustomizationTabContent(from_tab, -t_dir * slide_w * tp, 1 - tp, true)
         renderer.drawCustomizationTabContent(to_tab, t_dir * slide_w * (1 - tp), tp, true)
     else
-        renderer.drawCustomizationTabContent(tab, 0, 1.0)
+        renderer.drawCustomizationTabContent(tab, 0, 1.0, skip_transition)
     end
 
 
@@ -14087,8 +14105,8 @@ function renderer.triggerGameStartTransition(mode, is_continue, game_obj)
     local is_ended = g and (g.isGameOver and g:isGameOver() or g.state == Game.STATE_LOST or (g.mode == "timeattack" and (g.timesUp or (g.timeLeft and g.timeLeft <= 0))) or g.state == Game.STATE_WON)
     if is_ended then
         game_start_transition.active = false
-        pause_trans.game_over_timer = 0
-        win_timer = 0
+        pause_trans.game_over_timer = pause_trans.game_over_dur
+        win_timer = 0.8
         return
     end
     if not _G.screen_transitions then
