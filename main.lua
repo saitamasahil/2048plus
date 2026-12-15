@@ -3209,6 +3209,9 @@ local function handleFocusLost()
     if input and input.resetAll then
         pcall(input.resetAll)
     end
+    if _G.android_console and _G.android_console.resetTouches then
+        pcall(_G.android_console.resetTouches)
+    end
     if sound and sound.onPause then
         pcall(sound.onPause)
     end

@@ -418,8 +418,29 @@ local coin_toast_text = ""
 local pending_logo_morph_text = nil
 local pending_coin_total = 0
 
-local function spawnToastParticles()
+local function getToastViewportMetrics()
     local w, h = love.graphics.getDimensions()
+    local s = _G.scale or 1
+    local ac = _G.android_console
+    local in_console = (_G.is_console_active and _G.is_console_active())
+    if in_console and ac then
+        local is_fs = (_G.appState == "GAME") and (ac.getViewMode and ac.getViewMode() == "fullscreen")
+        if is_fs then
+            local vw = _G.android_fs_vw or 390
+            local vh = _G.android_fs_vh or math.floor(vw * (h / math.max(1, w)))
+            return vw, vh, 1.0, (_G.android_toast_y or 46)
+        end
+        return 640, 480, 1.0, 10
+    end
+    local target_y = 10 * s
+    if _G.android_fullscreen and h > w then
+        target_y = (_G.android_toast_y or 46) * s
+    end
+    return w, h, s, target_y
+end
+
+local function spawnToastParticles()
+    local w, _, p_scale, target_y = getToastViewportMetrics()
     local theme_gold, theme_super = renderer.getThemeHighlightColors()
     local tile_colors_t = renderer.getThemeTileColors()
     
@@ -435,26 +456,21 @@ local function spawnToastParticles()
         possible_colors = { {0.93, 0.76, 0.18}, {0.95, 0.69, 0.39}, {0.96, 0.49, 0.25}, {0.96, 0.37, 0.23} }
     end
     
-    local target_y = 10 * _G.scale
-    local is_portrait_fs = _G.android_fullscreen and (love.graphics.getHeight() > love.graphics.getWidth())
-    if is_portrait_fs then
-        target_y = (_G.android_toast_y or 46) * _G.scale
-    end
     local cx = w / 2
-    local cy = target_y + 19 * _G.scale
+    local cy = target_y + 19 * p_scale
     
     for i = 1, 45 do
         local angle = love.math.random() * math.pi * 2
-        local speed = love.math.random(100, 300) * _G.scale
+        local speed = love.math.random(100, 300) * p_scale
         local p_color = possible_colors[love.math.random(#possible_colors)]
         
         table.insert(toast_particles, {
-            x = cx + (love.math.random() - 0.5) * 120 * _G.scale,
-            y = cy + (love.math.random() - 0.5) * 16 * _G.scale,
+            x = cx + (love.math.random() - 0.5) * 120 * p_scale,
+            y = cy + (love.math.random() - 0.5) * 16 * p_scale,
             vx = math.cos(angle) * speed,
-            vy = math.sin(angle) * speed - love.math.random(40, 100) * _G.scale,
+            vy = math.sin(angle) * speed - love.math.random(40, 100) * p_scale,
             life = 0.5 + love.math.random() * 0.4,
-            size = love.math.random(2, 5) * _G.scale,
+            size = love.math.random(2, 5) * p_scale,
             color = p_color,
             drag = 0.94 + love.math.random() * 0.04
         })
@@ -4626,6 +4642,36 @@ end
 
 function renderer.getLayout()
     return layout
+end
+
+-- Map viewport coordinates to a powerup or shield target cell when targeting is active
+function renderer.tryTargetAtPoint(vx, vy)
+    local g = _G.game
+    if not g or not layout then return false end
+    local st = g.state
+    local is_targeting = _G.powerup_targeting or (st == 5 or st == 6 or st == 7 or st == 8)
+    if not is_targeting then return false end
+
+    local bx = layout.board_x or 16
+    local by = layout.board_y or 124
+    local bs = layout.board_size or 358
+    local gap = layout.cell_gap or 7
+    local csize = layout.cell_size or 80
+    local size = g.size or 4
+    if bs <= 0 or (csize + gap) <= 0 then return false end
+    if vx < bx or vx > (bx + bs) or vy < by or vy > (by + bs) then return false end
+
+    local col = math.floor((vx - bx - gap) / (csize + gap)) + 1
+    local row = math.floor((vy - by - gap) / (csize + gap)) + 1
+    if col < 1 or col > size or row < 1 or row > size then return false end
+
+    if st == 8 then
+        g.shield_index = (g.shield_mode == "col") and col or row
+    else
+        g.cursorX = col
+        g.cursorY = row
+    end
+    return true
 end
 
 function renderer.getScoreBoxColors()

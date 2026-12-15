@@ -459,10 +459,12 @@ end
 
 local deferred_release_active = {}
 local deferred_release_gen = {}
+local console_emitted_events = {}
 
 local function releaseEvent(event)
     if not event or not input then return end
     deferred_release_active[event] = nil
+    console_emitted_events[event] = nil
     if input.state then input.state[event] = false end
     if love.keyreleased then
         love.keyreleased(event)
@@ -473,6 +475,7 @@ local function emitEvent(event)
     if not event or not input then return end
     deferred_release_active[event] = nil
     deferred_release_gen[event] = (deferred_release_gen[event] or 0) + 1
+    console_emitted_events[event] = true
     if love.keypressed then
         love.keypressed(event)
     elseif input.emit then
@@ -535,6 +538,41 @@ function android_console.getViewMode()
     return android_view_mode
 end
 
+local function clearAllTouches()
+    fs_button_pressed = nil
+    for k in pairs(button_states) do button_states[k] = nil end
+    for id, touch in pairs(fs_active_touches) do
+        if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
+        if touch.event then releaseEvent(touch.event) end
+        fs_active_touches[id] = nil
+    end
+    for id, touch in pairs(active_touches) do
+        if touch.event and (touch.type ~= "button" or touch.immediate) then releaseEvent(touch.event) end
+        if touch.type == "dpad" then
+            releaseEvent(input.events.UP)
+            releaseEvent(input.events.DOWN)
+            releaseEvent(input.events.LEFT)
+            releaseEvent(input.events.RIGHT)
+        end
+        active_touches[id] = nil
+    end
+    for id in pairs(swipe_track) do
+        swipe_track[id] = nil
+    end
+    for id, sw in pairs(fs_swipe_track) do
+        if sw and sw.event then releaseEvent(sw.event) end
+        fs_swipe_track[id] = nil
+    end
+    for ev in pairs(console_emitted_events) do
+        releaseEvent(ev)
+    end
+    if input and input.resetTouch then input.resetTouch() end
+end
+
+function android_console.resetTouches()
+    clearAllTouches()
+end
+
 local function clearStaleTransition()
     if transition_active and _G.appState ~= "GAME" then
         transition_active = false
@@ -558,25 +596,7 @@ function android_console.setViewMode(mode)
     if mode ~= "fullscreen" and mode ~= "console" then return end
     if mode == android_view_mode and not transition_active then return end
 
-    fs_button_pressed = nil
-    for k in pairs(button_states) do button_states[k] = false end
-    for _, touch in pairs(fs_active_touches) do
-        if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
-        if touch.event then releaseEvent(touch.event) end
-    end
-    fs_active_touches = {}
-    for _, touch in pairs(active_touches) do
-        if touch.event then releaseEvent(touch.event) end
-        if touch.type == "dpad" then
-            releaseEvent(input.events.UP)
-            releaseEvent(input.events.DOWN)
-            releaseEvent(input.events.LEFT)
-            releaseEvent(input.events.RIGHT)
-        end
-    end
-    active_touches = {}
-    fs_swipe_track = {}
-    swipe_track = {}
+    clearAllTouches()
     fs_footer_anim_timer = 0
     old_fs_buttons = nil
     last_fs_buttons = nil
@@ -630,34 +650,16 @@ function android_console.getFullscreenCanvas()
     return fs_canvas
 end
 
+function android_console.getGeometry()
+    return geo
+end
+
 function android_console.updateLayout()
     local real_w, real_h = love.graphics.getDimensions()
     if real_w > real_h then
         -- Clear active touches and transitions on orientation change
-        for id, touch in pairs(active_touches) do
-            if touch.event and (touch.type ~= "button" or touch.immediate) then releaseEvent(touch.event) end
-            if touch.type == "dpad" then
-                releaseEvent(input.events.UP)
-                releaseEvent(input.events.DOWN)
-                releaseEvent(input.events.LEFT)
-                releaseEvent(input.events.RIGHT)
-            end
-            active_touches[id] = nil
-        end
-        for id, touch in pairs(fs_active_touches) do
-            if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
-            if touch.event then releaseEvent(touch.event) end
-            fs_active_touches[id] = nil
-        end
-        for k in pairs(button_states) do button_states[k] = nil end
-        for id, sw in pairs(swipe_track) do swipe_track[id] = nil end
-        for id, sw in pairs(fs_swipe_track) do
-            if sw and sw.event then releaseEvent(sw.event) end
-            fs_swipe_track[id] = nil
-        end
-        fs_button_pressed = nil
+        clearAllTouches()
         transition_active = false
-        if input and input.resetTouch then input.resetTouch() end
 
         -- In landscape orientation, console is inactive and fullscreen resets
         _G.android_fullscreen = false
@@ -691,21 +693,37 @@ function android_console.updateLayout()
     geo.safe_top = safe_top
     geo.safe_bottom = safe_bottom
 
-    local bezel_margin = math.max(6, math.floor(w * 0.022))
+    -- Cap control span so square, foldable, and 4:3 portrait screens keep balanced controls
+    local ctrl_w = math.min(w, math.floor(h * 0.62))
+    local ctrl_origin_x = origin_x + math.floor((w - ctrl_w) / 2)
+    local ui_scale = ctrl_w / 390
+
+    local bezel_margin = math.max(6, math.floor(ctrl_w * 0.022))
     local bezel_w = w - bezel_margin * 2
-    local pad_x = math.max(6, math.floor(w * 0.02))
-    local pad_top = math.max(18, math.floor(w * 0.048))
-    local pad_bottom = math.max(30, math.floor(w * 0.082)) -- Generous chin for centered branding
+    local pad_x = math.max(6, math.floor(ctrl_w * 0.02))
+    local pad_top = math.max(14, math.floor(ctrl_w * 0.048))
+    local pad_bottom = math.max(24, math.floor(ctrl_w * 0.082))
 
     local screen_w = bezel_w - pad_x * 2
     local screen_h = math.floor(screen_w * (480 / 640))
-    local screen_x = origin_x + bezel_margin + pad_x
 
     -- Clear punch hole camera: safe area top + minimum 5.2% screen height
-    local top_margin = math.max(safe_top + math.floor(12 * (w / 390)), math.floor(h * 0.052), math.floor(36 * (w / 390)))
-    local bezel_x = origin_x + bezel_margin
-    local bezel_y = top_margin
+    local top_margin = math.max(safe_top + math.floor(12 * ui_scale), math.floor(h * 0.052), math.floor(32 * ui_scale))
+    local bottom_pad = math.max(safe_bottom + 6, math.floor(h * 0.034))
+    local avail_h = math.max(180, h - top_margin - bottom_pad)
+    local max_bezel_h = math.floor(avail_h * 0.56)
+
     local bezel_h = screen_h + pad_top + pad_bottom
+    if bezel_h > max_bezel_h then
+        screen_h = math.max(120, max_bezel_h - pad_top - pad_bottom)
+        screen_w = math.floor(screen_h * (640 / 480))
+        bezel_w = math.min(w - bezel_margin * 2, screen_w + pad_x * 2)
+        bezel_h = screen_h + pad_top + pad_bottom
+    end
+
+    local bezel_x = origin_x + math.floor((w - bezel_w) / 2)
+    local bezel_y = top_margin
+    local screen_x = bezel_x + pad_x
     local screen_y = bezel_y + pad_top
 
     geo.bezel_x = bezel_x
@@ -722,13 +740,19 @@ function android_console.updateLayout()
     geo.scale_x = screen_w / 640
     geo.scale_y = screen_h / 480
 
+    -- Select and Start pill dimensions resolved early so controls stay cleanly above them
+    local pill_w = math.floor(ctrl_w * 0.20)
+    local pill_h = math.floor(pill_w * (27 / 48))
+    local pill_y = h - pill_h - bottom_pad
+
     -- Shoulder buttons below bezel
-    local shoulder_y = bezel_y + bezel_h + math.floor(26 * (w / 390))
-    local shoulder_w = math.floor(w * 0.19)
+    local shoulder_gap = math.max(8, math.floor(26 * ui_scale))
+    local shoulder_y = bezel_y + bezel_h + shoulder_gap
+    local shoulder_w = math.floor(ctrl_w * 0.19)
     local shoulder_h = math.floor(shoulder_w * (237 / 250))
 
     geo.buttons["l"] = {
-        x = origin_x + bezel_margin + math.floor(8 * (w / 390)),
+        x = ctrl_origin_x + bezel_margin + math.floor(8 * ui_scale),
         y = shoulder_y,
         w = shoulder_w,
         h = shoulder_h,
@@ -736,7 +760,7 @@ function android_console.updateLayout()
         color = {0.25, 0.75, 0.95},
     }
     geo.buttons["r"] = {
-        x = origin_x + w - bezel_margin - math.floor(8 * (w / 390)) - shoulder_w,
+        x = ctrl_origin_x + ctrl_w - bezel_margin - math.floor(8 * ui_scale) - shoulder_w,
         y = shoulder_y,
         w = shoulder_w,
         h = shoulder_h,
@@ -745,25 +769,25 @@ function android_console.updateLayout()
     }
 
     -- 3. Thumb Controller Area
-    local ctrl_top = shoulder_y + shoulder_h + math.floor(12 * (w / 390))
-    local ctrl_bottom = h - math.floor(h * 0.085)
-    -- Shift D-pad and ABXY buttons up slightly for ergonomic thumb reach
-    local up_shift = math.floor(18 * (h / 844))
+    local ctrl_top = shoulder_y + shoulder_h + math.max(6, math.floor(12 * ui_scale))
+    local ctrl_bottom = math.max(ctrl_top + 48, math.min(h - math.floor(h * 0.085), pill_y - math.floor(12 * (h / 844))))
+    -- Shift D-pad and ABXY buttons up slightly when enough space exists below shoulders
+    local up_shift = math.min(math.floor(18 * (h / 844)), math.max(0, math.floor((ctrl_bottom - ctrl_top) * 0.08)))
     local ctrl_mid_y = math.floor((ctrl_top + ctrl_bottom) / 2) - up_shift
 
     -- D-Pad on left side
-    local dpad_size = math.min(math.floor(w * 0.40), math.floor((ctrl_bottom - ctrl_top) * 0.62))
+    local dpad_size = math.max(36, math.min(math.floor(ctrl_w * 0.40), math.floor((ctrl_bottom - ctrl_top) * 0.62)))
     local dpad_y = ctrl_mid_y
 
     -- Action buttons diamond cluster in menu mode, row during gameplay
-    local btn_size = math.floor(dpad_size * 0.43)
-    local center_act_x = origin_x + math.floor(w * 0.76)
+    local btn_size = math.max(16, math.floor(dpad_size * 0.43))
+    local center_act_x = ctrl_origin_x + math.floor(ctrl_w * 0.76)
     local center_act_y = ctrl_mid_y
     local offset_r = math.floor(btn_size * 0.82)
 
     -- Match D-pad left gap with button A right gap
-    local a_right_gap = (origin_x + w) - (center_act_x + offset_r + math.floor(btn_size / 2))
-    local dpad_x = origin_x + a_right_gap + math.floor(dpad_size / 2)
+    local a_right_gap = (ctrl_origin_x + ctrl_w) - (center_act_x + offset_r + math.floor(btn_size / 2))
+    local dpad_x = ctrl_origin_x + a_right_gap + math.floor(dpad_size / 2)
 
     geo.dpad_x = dpad_x
     geo.dpad_y = dpad_y
@@ -840,11 +864,8 @@ function android_console.updateLayout()
     end
 
     -- Select and Start pill buttons
-    local pill_w = math.floor(w * 0.20)
-    local pill_h = math.floor(pill_w * (27 / 48))
-    local pill_y = h - pill_h - math.floor(h * 0.034)
-    local pill_gap = math.floor(w * 0.05)
-    local center_pill_x = origin_x + math.floor(w / 2)
+    local pill_gap = math.floor(ctrl_w * 0.05)
+    local center_pill_x = ctrl_origin_x + math.floor(ctrl_w / 2)
 
     geo.buttons["select"] = {
         x = math.floor(center_pill_x - pill_w - pill_gap / 2),
@@ -861,11 +882,11 @@ function android_console.updateLayout()
         event = input and input.events and input.events.START or "space",
     }
 
-    local pad_w = math.floor(w * 0.78)
-    local pad_x = origin_x + math.floor((w - pad_w) / 2)
+    local pad_w = math.floor(ctrl_w * 0.78)
+    local pad_x = ctrl_origin_x + math.floor((ctrl_w - pad_w) / 2)
     local pad_top = ctrl_top + math.floor(10 * (h / 844))
     local pad_bottom = pill_y - math.floor(14 * (h / 844))
-    local pad_h = pad_bottom - pad_top
+    local pad_h = math.max(0, pad_bottom - pad_top)
 
     geo.swipe_box = {
         x = pad_x,
@@ -995,6 +1016,30 @@ local function getSwipeThreshold(w, h)
     return math.max(48, math.floor(42 * scale))
 end
 
+local function getFsVirtualSize(console_w, console_h)
+    local cw = math.max(1, console_w or 390)
+    local ch = math.max(1, console_h or 800)
+    local vw = math.max(390, math.floor(640 * (cw / ch) + 0.5))
+    local vh = math.floor(vw * (ch / cw))
+    return vw, vh
+end
+
+local function getFsVirtualCoords(x, y, w, h)
+    local origin_x = geo.origin_x or 0
+    local console_w = geo.console_w or w
+    local console_h = geo.console_h or h
+    local vw, vh = getFsVirtualSize(console_w, console_h)
+    local vx = (x - origin_x) * (vw / console_w)
+    local vy = y * (vh / console_h)
+    return vx, vy
+end
+
+local function isPointInFsRect(btn, vx, vy, pad)
+    if not btn then return false end
+    local p = pad or 0
+    return vx >= btn.x - p and vx <= btn.x + btn.w + p and vy >= btn.y - p and vy <= btn.y + btn.h + p
+end
+
 local function isPointInConsoleButton(btn, px, py, circle_mult, rect_pad)
     if not btn then return false end
     if btn.cx and btn.cy then
@@ -1022,36 +1067,27 @@ function android_console.touchpressed(id, x, y, dx, dy, pressure)
 
     -- Fullscreen mode touch handling
     if is_gameplay and android_view_mode == "fullscreen" then
-        local origin_x = geo.origin_x or 0
-        local console_w = geo.console_w or w
-        local console_h = geo.console_h or h
-        local vw = 390
-        local vh = math.floor(vw * (console_h / console_w))
-        local vx = (x - origin_x) * (vw / console_w)
-        local vy = y * (vh / console_h)
+        local vx, vy = getFsVirtualCoords(x, y, w, h)
 
         -- Top bar pause button
         local pb = fs_top_buttons.pause
-        if pb and vx >= pb.x - 4 and vx <= pb.x + pb.w + 4 and vy >= pb.y - 4 and vy <= pb.y + pb.h + 4 then
+        if isPointInFsRect(pb, vx, vy, 4) then
             fs_button_pressed = "pause"
-            fs_active_touches[id] = {type = "top_button", id = "pause", event = input.events.START}
-            emitEvent(input.events.START)
-            triggerHaptic(0.018)
+            fs_active_touches[id] = {type = "top_button", id = "pause", btn = pb, event = input.events.START}
             return
         end
 
         -- Top bar console mode switch
         local cb = fs_top_buttons.console
-        if cb and vx >= cb.x - 4 and vx <= cb.x + cb.w + 4 and vy >= cb.y - 4 and vy <= cb.y + cb.h + 4 then
+        if isPointInFsRect(cb, vx, vy, 4) then
             fs_button_pressed = "console"
-            fs_active_touches[id] = {type = "top_button", id = "console", action = "console"}
-            triggerHaptic(0.018)
+            fs_active_touches[id] = {type = "top_button", id = "console", btn = cb, action = "console"}
             return
         end
 
-        -- Bottom action buttons
+        -- Bottom action buttons do not enter swipe tracking
         for _, btn in ipairs(fs_buttons) do
-            if vx >= btn.x and vx <= btn.x + btn.w and vy >= btn.y and vy <= btn.y + btn.h then
+            if isPointInFsRect(btn, vx, vy, 0) then
                 if not btn.disabled then
                     fs_button_pressed = btn.id
                     fs_active_touches[id] = {
@@ -1064,15 +1100,6 @@ function android_console.touchpressed(id, x, y, dx, dy, pressure)
                         vy = vy,
                     }
                 end
-                fs_swipe_track[id] = {
-                    start_x = x,
-                    start_y = y,
-                    fired = false,
-                    time = love.timer.getTime(),
-                    vx = vx,
-                    vy = vy,
-                    from_button = true,
-                }
                 return
             end
         end
@@ -1203,13 +1230,11 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
     -- Fullscreen swipe tracking
     if is_gameplay and android_view_mode == "fullscreen" then
         local btn_touch = fs_active_touches[id]
-        if btn_touch and btn_touch.type == "fs_button" then
-            local diff_x = x - btn_touch.start_x
-            local diff_y = y - btn_touch.start_y
-            local threshold = getSwipeThreshold(w, h)
-            local tap_max = math.floor(threshold * 0.45)
-            if (diff_x * diff_x + diff_y * diff_y) > (tap_max * tap_max) then
-                if fs_button_pressed == btn_touch.btn.id then
+        if btn_touch and (btn_touch.type == "fs_button" or btn_touch.type == "top_button") then
+            local vx, vy = getFsVirtualCoords(x, y, w, h)
+            local active_id = (btn_touch.btn and btn_touch.btn.id) or btn_touch.id
+            if not isPointInFsRect(btn_touch.btn, vx, vy, 6) then
+                if active_id and fs_button_pressed == active_id then
                     fs_button_pressed = nil
                 end
                 fs_active_touches[id] = nil
@@ -1223,7 +1248,7 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
                 return
             end
             local nav_margin = getBottomNavMargin(w, h)
-            if not sw.from_button and sw.start_y >= h - nav_margin then
+            if sw.start_y >= h - nav_margin then
                 return
             end
             local diff_x = x - sw.start_x
@@ -1288,10 +1313,7 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
     end
 
     if touch and touch.type == "button" and not touch.immediate then
-        local diff_x = x - touch.start_x
-        local diff_y = y - touch.start_y
-        local tap_max = math.floor(getSwipeThreshold(w, h) * 0.45)
-        if (diff_x * diff_x + diff_y * diff_y) > (tap_max * tap_max) then
+        if not isPointInConsoleButton(touch.btn, x, y, 0.58, 6) then
             button_states[touch.name] = nil
             active_touches[id] = nil
         end
@@ -1387,63 +1409,18 @@ end
 
 -- Map virtual screen tap coordinates to a powerup target tile or row/column
 local function tryHandleTargetingTap(vx, vy)
-    local g = _G.game
-    local state = g and g.state
-    local is_targeting = _G.powerup_targeting or (g and (
-        state == Game.STATE_TARGETING_BOMB
-        or state == Game.STATE_TARGETING_SWAP_1
-        or state == Game.STATE_TARGETING_SWAP_2
-        or state == Game.STATE_TARGETING_SHIELD
-    ))
-    if not is_targeting then
-        return false
+    if renderer and renderer.tryTargetAtPoint and renderer.tryTargetAtPoint(vx, vy) then
+        emitEvent(input.events.CONFIRM)
+        triggerHaptic(0.02)
+        scheduleDeferredRelease(input.events.CONFIRM, 0.08)
+        return true
     end
-
-    local r_layout = renderer.getLayout and renderer.getLayout()
-    if not r_layout then
-        return false
-    end
-
-    local bx = r_layout.board_x or 16
-    local by = r_layout.board_y or 124
-    local bs = r_layout.board_size or 358
-    local gap = r_layout.cell_gap or 7
-    local csize = r_layout.cell_size or 80
-    local size = (g and g.size) or 4
-    if bs <= 0 or (csize + gap) <= 0 then
-        return false
-    end
-    if vx < bx or vx > (bx + bs) or vy < by or vy > (by + bs) then
-        return false
-    end
-
-    local col = math.floor((vx - bx - gap) / (csize + gap)) + 1
-    local row = math.floor((vy - by - gap) / (csize + gap)) + 1
-    if col < 1 or col > size or row < 1 or row > size then
-        return false
-    end
-
-    if g then
-        if state == Game.STATE_TARGETING_SHIELD then
-            if g.shield_mode == "col" then
-                g.shield_index = col
-            else
-                g.shield_index = row
-            end
-        else
-            g.cursorX = col
-            g.cursorY = row
-        end
-    end
-    emitEvent(input.events.CONFIRM)
-    triggerHaptic(0.02)
-    scheduleDeferredRelease(input.events.CONFIRM, 0.08)
-    return true
+    return false
 end
 
 function android_console.touchreleased(id, x, y, dx, dy, pressure)
     local fs_touch_curr = fs_active_touches[id]
-    if fs_button_pressed and ((fs_touch_curr and fs_touch_curr.type == "fs_button") or next(fs_active_touches) == nil) then
+    if fs_button_pressed and (not fs_touch_curr or fs_touch_curr.type == "fs_button" or fs_touch_curr.type == "top_button" or next(fs_active_touches) == nil) then
         fs_button_pressed = nil
     end
 
@@ -1483,48 +1460,47 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
     if is_gameplay and android_view_mode == "fullscreen" then
         local touch = fs_active_touches[id]
         if touch then
-            if touch.action == "console" or (touch.btn and touch.btn.action == "console") then
-                fs_active_touches[id] = nil
-                android_console.setViewMode("console")
-                return
-            end
+            local vx, vy = getFsVirtualCoords(x, y, w, h)
             if touch.type == "top_button" then
-                if touch.event then releaseEvent(touch.event) end
                 fs_active_touches[id] = nil
+                if isPointInFsRect(touch.btn, vx, vy, 6) then
+                    if touch.action == "console" then
+                        triggerHaptic(0.018)
+                        android_console.setViewMode("console")
+                    elseif touch.event then
+                        emitEvent(touch.event)
+                        triggerHaptic(0.018)
+                        scheduleDeferredRelease(touch.event, 0.08)
+                    end
+                end
                 return
             elseif touch.type == "fs_button" then
-                local dur = love.timer.getTime() - touch.time
-                local diff_x = x - touch.start_x
-                local diff_y = y - touch.start_y
-                local threshold = getSwipeThreshold(w, h)
-                local tap_max = math.floor(threshold * 0.45)
-                local dist_sq = diff_x * diff_x + diff_y * diff_y
                 local btn = touch.btn
-
-                local origin_x = geo.origin_x or 0
-                local console_w = geo.console_w or w
-                local console_h = geo.console_h or h
-                local vw = 390
-                local vh = math.floor(vw * (console_h / console_w))
-                local vx = (x - origin_x) * (vw / console_w)
-                local vy = y * (vh / console_h)
-                local inside = btn and (vx >= btn.x - 4 and vx <= btn.x + btn.w + 4 and vy >= btn.y - 4 and vy <= btn.y + btn.h + 4)
-
-                if dur < 0.35 and dist_sq <= (tap_max * tap_max) and inside and not btn.disabled then
+                local inside = isPointInFsRect(btn, vx, vy, 6)
+                fs_active_touches[id] = nil
+                fs_swipe_track[id] = nil
+                if inside and btn and not btn.disabled then
                     if btn.action == "console" then
-                        fs_active_touches[id] = nil
+                        triggerHaptic(0.018)
                         android_console.setViewMode("console")
-                        return
+                    elseif btn.action == "toggle_shield_axis" then
+                        local g = _G.game
+                        if g and g.state == Game.STATE_TARGETING_SHIELD then
+                            g.shield_mode = (g.shield_mode == "col") and "row" or "col"
+                            g.shield_index = math.max(1, math.min(g.size or 4, g.shield_index or 1))
+                            local ok_snd, sound = pcall(require, "sound")
+                            if ok_snd and sound and sound.playMenuMove then
+                                sound.playMenuMove()
+                            end
+                            triggerHaptic(0.015)
+                        end
                     elseif btn.event then
                         emitEvent(btn.event)
                         triggerHaptic(0.018)
                         scheduleDeferredRelease(btn.event, 0.08)
                     end
-                    fs_active_touches[id] = nil
-                    fs_swipe_track[id] = nil
-                    return
                 end
-                fs_active_touches[id] = nil
+                return
             else
                 if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
                 if touch.event then releaseEvent(touch.event) end
@@ -1601,14 +1577,8 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
             return
         end
 
-        local dur = love.timer.getTime() - (touch.time or 0)
-        local diff_x = x - (touch.start_x or x)
-        local diff_y = y - (touch.start_y or y)
-        local dist_sq = diff_x * diff_x + diff_y * diff_y
-        local tap_max = math.floor(getSwipeThreshold(w, h) * 0.45)
-        local inside = isPointInConsoleButton(touch.btn, x, y, 0.54, 4)
-
-        if dur < 0.35 and dist_sq <= (tap_max * tap_max) and inside then
+        local inside = isPointInConsoleButton(touch.btn, x, y, 0.58, 6)
+        if inside then
             local ev = touch.event
             emitEvent(ev)
             triggerHaptic(0.018)
@@ -2217,7 +2187,13 @@ local function getFullscreenButtons(game)
         end
         table.insert(buttons, {id = "quit", label = "Quit", icon = "quit", event = input.events.X})
 
-    elseif game.state == Game.STATE_TARGETING_BOMB or game.state == Game.STATE_TARGETING_SWAP_1 or game.state == Game.STATE_TARGETING_SWAP_2 or game.state == Game.STATE_TARGETING_SHIELD then
+    elseif game.state == Game.STATE_TARGETING_SHIELD then
+        local toggle_lbl = (game.shield_mode == "col") and "Use Row" or "Use Col"
+        table.insert(buttons, {id = "shield_axis", label = toggle_lbl, icon = "swap", action = "toggle_shield_axis"})
+        table.insert(buttons, {id = "confirm", label = "Confirm", icon = "confirm", event = input.events.CONFIRM})
+        table.insert(buttons, {id = "cancel", label = "Cancel", icon = "quit", event = input.events.BACK})
+
+    elseif game.state == Game.STATE_TARGETING_BOMB or game.state == Game.STATE_TARGETING_SWAP_1 or game.state == Game.STATE_TARGETING_SWAP_2 then
         table.insert(buttons, {id = "confirm", label = "Confirm", icon = "confirm", event = input.events.CONFIRM})
         table.insert(buttons, {id = "cancel", label = "Cancel", icon = "quit", event = input.events.BACK})
 
@@ -2247,8 +2223,7 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
     local origin_x = geo.origin_x or 0
     local console_w = geo.console_w or real_w
     local console_h = geo.console_h or real_h
-    local vw = 390
-    local vh = math.floor(vw * (console_h / console_w))
+    local vw, vh = getFsVirtualSize(console_w, console_h)
     local scale_fs_x = console_w / vw
     local scale_fs_y = console_h / vh
     _G.android_fs_vw = vw
@@ -2261,13 +2236,20 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
         fs_canvas_h = vh
     end
 
-    local safe_top = getCachedSafeArea()
+    local safe_top, safe_bottom = getCachedSafeArea()
     local virt_safe_top = math.max(12, math.floor(safe_top / scale_fs_y))
+    local virt_safe_bottom = math.ceil(safe_bottom / scale_fs_y)
+
+    local buttons = getFullscreenButtons(_G.game)
+    local n = #buttons
+    local reserve_btn_h = (n > 4) and 112 or ((n > 0) and 70 or 0)
+    local max_bottom_y = vh - math.max(virt_safe_bottom + 6, 8)
 
     local board_sz = 358
     local ideal_board_y = math.floor((vh - board_sz) / 2)
-    local min_board_y = virt_safe_top + 110
-    _G.android_board_y = math.max(min_board_y, ideal_board_y)
+    local max_board_y = math.max(virt_safe_top + 74, max_bottom_y - reserve_btn_h - board_sz - 10)
+    local min_board_y = math.min(virt_safe_top + 110, max_board_y)
+    _G.android_board_y = math.max(min_board_y, math.min(ideal_board_y, max_board_y))
 
     local box_h = 56
     local ideal_header_y = _G.android_board_y - box_h - 20
@@ -2372,13 +2354,11 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
     love.graphics.rectangle("line", c_x, c_y + c_offset, c_w, c_h, 8, 8)
     drawButtonIcon("console", c_x + c_w / 2, c_y + c_offset + c_h / 2, 22, top_icon_col)
 
-    -- Bottom action buttons
+    -- Bottom action buttons clamped cleanly above bottom safe area
     local board_bottom = _G.android_board_y + 358
-    local bottom_space = vh - board_bottom
-    local buttons = getFullscreenButtons(_G.game)
+    local usable_bottom_h = math.max(0, max_bottom_y - board_bottom)
     fs_buttons = buttons
 
-    local n = #buttons
     local f_lbl = assets.font_btn_label or love.graphics.getFont()
     love.graphics.setFont(f_lbl)
 
@@ -2386,10 +2366,10 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
         local gap = 8
         if n <= 4 then
             local btn_w = math.floor((vw - 32 - (n - 1) * gap) / n)
-            local btn_h = 62
-            local total_content_h = btn_h + 30
-            local pad_y = math.max(14, math.floor((bottom_space - total_content_h) * 0.42))
-            local btn_y = board_bottom + pad_y + bottom_slide
+            local btn_h = math.min(62, math.max(36, usable_bottom_h - 12))
+            local total_content_h = btn_h + 24
+            local pad_y = math.max(6, math.floor((usable_bottom_h - total_content_h) * 0.42))
+            local btn_y = math.min(board_bottom + pad_y, max_bottom_y - btn_h) + bottom_slide
             for i, btn in ipairs(buttons) do
                 btn.x = 16 + (i - 1) * (btn_w + gap)
                 btn.y = btn_y
@@ -2401,10 +2381,11 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
                 end
             end
         else
-            local btn_h = 54
-            local total_content_h = btn_h * 2 + gap + 28
-            local pad_y = math.max(12, math.floor((bottom_space - total_content_h) * 0.38))
-            local y_start = board_bottom + pad_y + bottom_slide
+            local btn_h = math.min(54, math.max(30, math.floor((usable_bottom_h - gap - 10) / 2)))
+            local total_btns_h = btn_h * 2 + gap
+            local total_content_h = total_btns_h + 20
+            local pad_y = math.max(6, math.floor((usable_bottom_h - total_content_h) * 0.38))
+            local y_start = math.min(board_bottom + pad_y, max_bottom_y - total_btns_h) + bottom_slide
             local row1_count = 3
             local btn_w1 = math.floor((vw - 32 - (row1_count - 1) * gap) / row1_count)
             for i = 1, 3 do
@@ -2642,19 +2623,14 @@ function android_console.drawConsole(game_draw_fn, dt, chassis_slide_y, chassis_
         love.graphics.setCanvas({canvas, stencil = true})
         love.graphics.clear(0, 0, 0, 1)
 
-        -- Ensure input states clear when touches and tactile holds are inactive
-        if next(active_touches) == nil and next(swipe_track) == nil and not _G.transition_delay_active and input and input.state and input.events then
-            if not love.keyboard or not (love.keyboard.isDown("up") or love.keyboard.isDown("down") or love.keyboard.isDown("left") or love.keyboard.isDown("right")) then
-                if input.state[input.events.UP] and not deferred_release_active[input.events.UP] then releaseEvent(input.events.UP) end
-                if input.state[input.events.DOWN] and not deferred_release_active[input.events.DOWN] then releaseEvent(input.events.DOWN) end
-                if input.state[input.events.LEFT] and not deferred_release_active[input.events.LEFT] then releaseEvent(input.events.LEFT) end
-                if input.state[input.events.RIGHT] and not deferred_release_active[input.events.RIGHT] then releaseEvent(input.events.RIGHT) end
-            end
-            if not love.keyboard or not love.keyboard.isDown("return") then
-                if input.state[input.events.CONFIRM] and not deferred_release_active[input.events.CONFIRM] then releaseEvent(input.events.CONFIRM) end
-            end
-            if not love.keyboard or not (love.keyboard.isDown("escape") or love.keyboard.isDown("backspace")) then
-                if input.state[input.events.BACK] and not deferred_release_active[input.events.BACK] then releaseEvent(input.events.BACK) end
+        -- Release only stuck virtual-touch events without cancelling physical gamepad or keyboard holds
+        if next(active_touches) == nil and next(swipe_track) == nil and next(fs_active_touches) == nil and next(fs_swipe_track) == nil and not _G.transition_delay_active and input and input.state and input.events then
+            for ev in pairs(console_emitted_events) do
+                if input.state[ev] and not deferred_release_active[ev] then
+                    releaseEvent(ev)
+                else
+                    console_emitted_events[ev] = nil
+                end
             end
         end
 
@@ -3407,8 +3383,7 @@ function android_console.drawModeTransition(game_draw_fn, dt, progress)
     local origin_x = geo.origin_x or 0
     local console_w = geo.console_w or real_w
     local console_h = geo.console_h or real_h
-    local vw = 390
-    local vh = math.floor(vw * (console_h / console_w))
+    local vw, vh = getFsVirtualSize(console_w, console_h)
     local scale_fs_x = console_w / vw
     local scale_fs_y = console_h / vh
 
@@ -3524,6 +3499,17 @@ local function reconcileActiveTouches()
                 if touch.btn and touch.btn.event then releaseEvent(touch.btn.event) end
                 if touch.event then releaseEvent(touch.event) end
                 fs_active_touches[id] = nil
+            end
+        end
+        for id in pairs(swipe_track) do
+            if (id == "mouse" and not mouse_down) or (id ~= "mouse" and not live[id]) then
+                swipe_track[id] = nil
+            end
+        end
+        for id, sw in pairs(fs_swipe_track) do
+            if (id == "mouse" and not mouse_down) or (id ~= "mouse" and not live[id]) then
+                if sw and sw.event then releaseEvent(sw.event) end
+                fs_swipe_track[id] = nil
             end
         end
     end

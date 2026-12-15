@@ -585,7 +585,13 @@ function love.touchreleased(id, x, y, dx, dy, pressure)
         end
     elseif abs_x < tap_threshold and abs_y < tap_threshold then
         -- It's a tap
-        if _G.appState == "STORE" and renderer and renderer.tryHandleStoreSortClick and renderer.tryHandleStoreSortClick(x, y, 10) then
+        local rend = _G.renderer or package.loaded["renderer"]
+        if _G.appState == "STORE" and rend and rend.tryHandleStoreSortClick and rend.tryHandleStoreSortClick(x, y, 10) then
+            return
+        end
+
+        if _G.appState == "GAME" and duration <= 0.4 and rend and rend.tryTargetAtPoint and rend.tryTargetAtPoint(x, y) then
+            emit(input.events.CONFIRM, false)
             return
         end
 
