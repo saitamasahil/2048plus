@@ -6839,9 +6839,13 @@ function renderer.drawHeader(game)
 
             love.graphics.setFont(f_plus)
             
+            -- Cap width to both 130 * scale and available space from left screen edge to x_right
+            local right_edge = x_base - math.floor(2 * scale)
+            local min_left_x = math.floor(8 * scale)
+            local max_w = math.min(math.floor(130 * scale), math.max(1, right_edge - min_left_x))
+
             -- Width & scale for target morph_name
             local mw = f_plus:getWidth(morph_name)
-            local max_w = math.floor(130 * scale)
             local scale_x = 1.0
             if mw > max_w then scale_x = max_w / mw end
 
@@ -6878,10 +6882,11 @@ function renderer.drawHeader(game)
                 local p = raw_p * raw_p * (3 - 2 * raw_p) -- smooth cubic ease
 
                 local pw_plus = f_plus:getWidth("PLUS")
+                local scale_plus = (pw_plus > max_w) and (max_w / pw_plus) or 1.0
 
                 -- PLUS fading in & sliding up into place
                 love.graphics.setColor(r, g, b, a * (1 - p))
-                love.graphics.print("PLUS", x_base - pw_plus - math.floor(2 * scale), y_plus + (p * 4 * scale))
+                love.graphics.print("PLUS", x_base - pw_plus * scale_plus - math.floor(2 * scale), y_plus + (p * 4 * scale), 0, scale_plus, scale_plus)
 
                 -- Target morph_name fading out & sliding up
                 love.graphics.setColor(r, g, b, a * p)
@@ -6895,8 +6900,12 @@ function renderer.drawHeader(game)
         else
             love.graphics.setFont(f_plus)
             love.graphics.setColor(ui_text)
+            local right_edge = x_base - math.floor(2 * scale)
+            local min_left_x = math.floor(8 * scale)
+            local max_w = math.min(math.floor(130 * scale), math.max(1, right_edge - min_left_x))
             local pw_norm = f_plus:getWidth("PLUS")
-            love.graphics.print("PLUS", x_base - pw_norm - math.floor(2 * scale), y_plus)
+            local scale_plus = (pw_norm > max_w) and (max_w / pw_norm) or 1.0
+            love.graphics.print("PLUS", x_base - pw_norm * scale_plus - math.floor(2 * scale), y_plus, 0, scale_plus, scale_plus)
         end
     end
 
@@ -6956,7 +6965,11 @@ function renderer.drawHeader(game)
         local box_gap = math.floor(8 * scale)
         local best_x = bx + layout.board_size - box_w
         local score_x = best_x - box_w - box_gap
-        local avail_w = math.max(1, score_x - bx - math.floor(6 * scale))
+        local right_edge = bx + tw - math.floor(2 * scale)
+        local min_left_x = math.floor(8 * scale)
+        local left_avail = math.max(1, right_edge - min_left_x)
+        local right_avail = math.max(1, score_x - bx - math.floor(6 * scale))
+        local avail_w = math.min(left_avail, right_avail)
         
         local text_s = 1.0
         local etw = font_header_plus:getWidth(text)
