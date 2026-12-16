@@ -16625,16 +16625,12 @@ function renderer.drawJukebox(selection, skip_transition)
     local is_actively_playing = sound_mod.isBgmPlaying and sound_mod.isBgmPlaying() or false
     local is_playing          = current_track ~= nil
 
-    local row_bg_r = board_color[1] * 0.55 + bg_color[1] * 0.45
-    local row_bg_g = board_color[2] * 0.55 + bg_color[2] * 0.45
-    local row_bg_b = board_color[3] * 0.55 + bg_color[3] * 0.45
+    local row_bg = blendRgb(bg_color, board_color, 0.55)
+    local row_bg_r, row_bg_g, row_bg_b = row_bg[1], row_bg[2], row_bg[3]
     local row_bg_lum = 0.299 * row_bg_r + 0.587 * row_bg_g + 0.114 * row_bg_b
-    local base_text_col
-    if row_bg_lum > 0.48 then
-        base_text_col = dark_text or {0.14, 0.14, 0.16, 1}
-    else
-        base_text_col = light_text or {0.98, 0.98, 1.0, 1}
-    end
+    local row_text_col = renderer.getContrastTextColor(row_bg, ui_text, dark_text)
+    local sel_row_bg = blendRgb(row_bg, help_key_color, 0.22)
+    local sel_row_text_col = renderer.getContrastTextColor(sel_row_bg, ui_text, dark_text)
 
     -- Dynamic card layout
     local card_w  = w - math.floor(32 * scale)
@@ -16762,7 +16758,9 @@ function renderer.drawJukebox(selection, skip_transition)
     love.graphics.setLineWidth(math.floor(1.5 * scale))
     roundedRect("line", card_x, card_y, card_w, card_h, card_r)
 
-    base_text_col = header_text_col
+    local card_text_col = header_text_col
+    local tray_bg = blendRgb(header_col, board_color, 0.40)
+    local tray_text_col = renderer.getContrastTextColor(tray_bg, card_text_col, dark_text)
 
     -- Vinyl disc
     local disc_r  = math.floor(18 * scale)
@@ -16808,14 +16806,14 @@ function renderer.drawJukebox(selection, skip_transition)
 
         love.graphics.setFont(font_help_key)
         local ott_w = font_help_key:getWidth(old_title)
-        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], old_alpha)
+        love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], old_alpha)
         love.graphics.print(old_title,
             card_x + math.floor((card_w - ott_w) / 2),
             card_y + y_title + old_slide_y)
 
         love.graphics.setFont(font_help_label)
         local ota_w = font_help_label:getWidth(old_artist)
-        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], old_alpha * 0.55)
+        love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], old_alpha * 0.55)
         love.graphics.print(old_artist,
             card_x + math.floor((card_w - ota_w) / 2),
             card_y + y_artist + old_slide_y)
@@ -16835,14 +16833,14 @@ function renderer.drawJukebox(selection, skip_transition)
 
     love.graphics.setFont(font_help_key)
     local tt_w = font_help_key:getWidth(track_title)
-    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], new_alpha)
+    love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], new_alpha)
     love.graphics.print(track_title,
         card_x + math.floor((card_w - tt_w) / 2),
         card_y + y_title + new_slide_y)
 
     love.graphics.setFont(font_help_label)
     local ta_w = font_help_label:getWidth(track_artist)
-    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], new_alpha * 0.55)
+    love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], new_alpha * 0.55)
     love.graphics.print(track_artist,
         card_x + math.floor((card_w - ta_w) / 2),
         card_y + y_artist + new_slide_y)
@@ -16866,11 +16864,11 @@ function renderer.drawJukebox(selection, skip_transition)
     local tray_h   = max_bar_h + tray_pad * 2
     love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.40)
     roundedRect("fill", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
-    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.18)
+    love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.18)
     roundedRect("line", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
 
     -- ── Guaranteed Contrast Color Calculation for Visualizer ─────────────
-    local bg_lum = 0.299 * board_color[1] + 0.587 * board_color[2] + 0.114 * board_color[3]
+    local bg_lum = 0.299 * tray_bg[1] + 0.587 * tray_bg[2] + 0.114 * tray_bg[3]
     local vr, vg, vb = help_key_color[1], help_key_color[2], help_key_color[3]
     local v_lum = 0.299 * vr + 0.587 * vg + 0.114 * vb
     local c_ratio = math.abs(v_lum - bg_lum)
@@ -16931,7 +16929,7 @@ function renderer.drawJukebox(selection, skip_transition)
         
         for _, bx in ipairs({left_bx, right_bx}) do
             -- Column guide track
-            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
+            love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.12)
             roundedRect("fill", bx, eq_bot - max_bar_h, bw, max_bar_h, math.floor(1.5 * scale))
 
             -- 2. Active Spectrum Bar
@@ -16943,7 +16941,7 @@ function renderer.drawJukebox(selection, skip_transition)
                 
                 -- Glowing top cap of active bar
                 local cap_h = math.min(bar_h, math.max(2, math.floor(2 * scale)))
-                love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.95)
+                love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.95)
                 roundedRect("fill", bx, eq_bot - bar_h, bw, cap_h, math.floor(1 * scale))
             end
 
@@ -16952,7 +16950,7 @@ function renderer.drawJukebox(selection, skip_transition)
             if peak_h > 0 then
                 local pk_y = eq_bot - peak_h - math.floor(2 * scale)
                 pk_y = math.max(eq_bot - max_bar_h, pk_y)
-                love.graphics.setColor(1, 1, 1, 0.95)
+                love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.95)
                 love.graphics.rectangle("fill", bx, pk_y, bw, math.floor(2 * scale))
             end
         end
@@ -16963,7 +16961,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local pbar_x  = card_x + pad_h
     local pbar_y  = card_y + y_pbar
 
-    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.14)
+    love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.14)
     roundedRect("fill", pbar_x, pbar_y, pbar_w, pbar_h, math.floor(2 * scale))
     if is_playing and dur > 0 then
         local fill_pct = math.min(1.0, math.max(0.0, pos / dur))
@@ -16984,7 +16982,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local dur_str = (dur > 0) and fmt_time(dur) or "--:--"
     local time_y  = card_y + y_time
     love.graphics.setFont(font_help_label)
-    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.45)
+    love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.45)
     love.graphics.print(pos_str, pbar_x, time_y)
     love.graphics.print(dur_str, pbar_x + pbar_w - font_help_label:getWidth(dur_str), time_y)
 
@@ -17298,13 +17296,9 @@ function renderer.drawJukebox(selection, skip_transition)
             love.graphics.setFont(font_help_label)
 
             -- Compute actual visible background behind text for this track row
-            local cur_bg_lum = row_bg_lum
-            if is_sel then
-                local sel_r = row_bg_r * 0.78 + help_key_color[1] * 0.22
-                local sel_g = row_bg_g * 0.78 + help_key_color[2] * 0.22
-                local sel_b = row_bg_b * 0.78 + help_key_color[3] * 0.22
-                cur_bg_lum = 0.299 * sel_r + 0.587 * sel_g + 0.114 * sel_b
-            end
+            local active_row_bg = is_sel and sel_row_bg or (is_curr and blendRgb(row_bg, help_key_color, 0.15) or row_bg)
+            local cur_bg_lum = 0.299 * active_row_bg[1] + 0.587 * active_row_bg[2] + 0.114 * active_row_bg[3]
+            local active_row_text = is_sel and sel_row_text_col or row_text_col
 
             local tx_r, tx_g, tx_b
             if is_curr then
@@ -17344,8 +17338,8 @@ function renderer.drawJukebox(selection, skip_transition)
                     end
                 end
             else
-                -- Non playing tracks use high contrast base text
-                tx_r, tx_g, tx_b = base_text_col[1], base_text_col[2], base_text_col[3]
+                -- Non playing tracks use high contrast row text
+                tx_r, tx_g, tx_b = active_row_text[1], active_row_text[2], active_row_text[3]
             end
 
             -- Soft shadow for highlighted playing track to guarantee absolute legibility
@@ -17371,7 +17365,8 @@ function renderer.drawJukebox(selection, skip_transition)
                 love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.85)
                 love.graphics.setLineWidth(math.floor(1 * scale))
                 roundedRect("line", custom_x, custom_y, custom_w, custom_h, math.floor(4 * scale))
-                local badge_txt_col = cur_bg_lum > 0.48 and dark_text or (light_text or {0.98, 0.98, 1.0})
+                local badge_bg = blendRgb(active_row_bg, help_key_color, 0.25)
+                local badge_txt_col = renderer.getContrastTextColor(badge_bg, active_row_text, dark_text)
                 love.graphics.setColor(badge_txt_col[1], badge_txt_col[2], badge_txt_col[3], 0.95)
                 local txt_y = custom_y + math.floor((custom_h - b_font:getHeight()) / 2)
                 love.graphics.printf(badge_txt, custom_x, txt_y, custom_w, "center")
