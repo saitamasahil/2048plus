@@ -8497,15 +8497,25 @@ function renderer.drawOverlay(game)
             love.graphics.print(mode_name, bx + math.floor((bs - tw_mode) / 2), next_y)
             next_y = next_y + font_h + math.floor(6 * scale)
 
-            -- Draw track details centered below
+            -- Draw track details centered and bounded inside board width
             if has_track then
                 syncPauseTrackTransition(track)
-                local track_lbl = getPauseTrackLabel(track)
                 love.graphics.setFont(font_help_label)
                 local tr_r = light_text[1] or 0.75
                 local tr_g = light_text[2] or 0.75
                 local tr_b = light_text[3] or 0.75
                 local track_base_a = 0.78 * pause_t
+                local max_track_w = math.max(1, bs - math.floor(24 * scale))
+
+                local function drawBoundedTrack(t_info, y_pos, alpha_val)
+                    local lbl = getPauseTrackLabel(t_info)
+                    if renderer._text and renderer._text.truncateToWidth then
+                        lbl = renderer._text.truncateToWidth(lbl, font_help_label, max_track_w)
+                    end
+                    local tw_lbl = font_help_label:getWidth(lbl)
+                    love.graphics.setColor(tr_r, tr_g, tr_b, alpha_val)
+                    love.graphics.print(lbl, bx + math.floor((bs - tw_lbl) / 2), y_pos)
+                end
 
                 if pause_trans.track_prev and track and pause_trans.track_prev.path == track.path then
                     pause_trans.track_prev = nil
@@ -8521,11 +8531,7 @@ function renderer.drawOverlay(game)
                     local ease_out = 1 - (1 - p_out) * (1 - p_out)
                     local old_alpha = (1 - p_out) * (1 - p_out) * track_base_a
                     if old_alpha > 0.005 then
-                        local old_lbl = getPauseTrackLabel(pause_trans.track_prev)
-                        local tw_old = font_help_label:getWidth(old_lbl)
-                        local old_y = next_y - ease_out * slide_dist
-                        love.graphics.setColor(tr_r, tr_g, tr_b, old_alpha)
-                        love.graphics.print(old_lbl, bx + math.floor((bs - tw_old) / 2), old_y)
+                        drawBoundedTrack(pause_trans.track_prev, next_y - ease_out * slide_dist, old_alpha)
                     end
 
                     -- Fade in new track
@@ -8533,15 +8539,10 @@ function renderer.drawOverlay(game)
                     local ease_in = 1 - (1 - p_in) * (1 - p_in) * (1 - p_in)
                     local new_alpha = (1 - (1 - p_in) * (1 - p_in)) * track_base_a
                     if new_alpha > 0.005 then
-                        local tw_new = font_help_label:getWidth(track_lbl)
-                        local new_y = next_y + (1 - ease_in) * slide_dist
-                        love.graphics.setColor(tr_r, tr_g, tr_b, new_alpha)
-                        love.graphics.print(track_lbl, bx + math.floor((bs - tw_new) / 2), new_y)
+                        drawBoundedTrack(track, next_y + (1 - ease_in) * slide_dist, new_alpha)
                     end
                 else
-                    local tw_track = font_help_label:getWidth(track_lbl)
-                    love.graphics.setColor(tr_r, tr_g, tr_b, track_base_a)
-                    love.graphics.print(track_lbl, bx + math.floor((bs - tw_track) / 2), next_y)
+                    drawBoundedTrack(track, next_y, track_base_a)
                 end
                 next_y = next_y + font_h + math.floor(6 * scale)
             end
