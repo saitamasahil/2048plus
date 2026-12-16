@@ -192,9 +192,6 @@ manifest = manifest.replace(
     'android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen"'
 )
 
-# Add game app category for system game mode optimizations
-manifest = manifest.replace('<application ', '<application android:appCategory="game" ')
-
 with open(manifest_path, "w", encoding="utf-8") as f:
     f.write(manifest)
 
@@ -281,8 +278,35 @@ if os.path.isfile(sdl_smali):
     if t_resume in smali_src:
         smali_src = smali_src.replace(t_resume, t_resume + "\n\n    invoke-static {p0}, Lorg/libsdl/app/RefreshRateHelper;->applyMaxRefreshRate(Landroid/app/Activity;)V")
 
+    t_focus = "    if-eqz p1, :cond_1\n\n    sget-object p1, Lorg/libsdl/app/SDLActivity$NativeState;->RESUMED:Lorg/libsdl/app/SDLActivity$NativeState;"
+    if t_focus in smali_src:
+        smali_src = smali_src.replace(
+            t_focus,
+            "    if-eqz p1, :cond_1\n\n    invoke-static {p0}, Lorg/libsdl/app/RefreshRateHelper;->applyMaxRefreshRate(Landroid/app/Activity;)V\n\n    sget-object p1, Lorg/libsdl/app/SDLActivity$NativeState;->RESUMED:Lorg/libsdl/app/SDLActivity$NativeState;"
+        )
+
     with open(sdl_smali, "w", encoding="utf-8") as f:
         f.write(smali_src)
+
+# Hook Surface.setFrameRate setup into SDLSurface creation and resize callbacks
+surface_smali = os.path.join(decomp_dir, "smali/org/libsdl/app/SDLSurface.smali")
+if os.path.isfile(surface_smali):
+    with open(surface_smali, "r", encoding="utf-8") as f:
+        surf_src = f.read()
+    t_surf_created = "invoke-static {}, Lorg/libsdl/app/SDLActivity;->onNativeSurfaceCreated()V"
+    if t_surf_created in surf_src:
+        surf_src = surf_src.replace(
+            t_surf_created,
+            "invoke-static {p0}, Lorg/libsdl/app/RefreshRateHelper;->applyMaxRefreshRateToSurface(Landroid/view/SurfaceView;)V\n\n    " + t_surf_created
+        )
+    t_surf_resize = "invoke-static {}, Lorg/libsdl/app/SDLActivity;->onNativeResize()V"
+    if t_surf_resize in surf_src:
+        surf_src = surf_src.replace(
+            t_surf_resize,
+            "invoke-static {p0}, Lorg/libsdl/app/RefreshRateHelper;->applyMaxRefreshRateToSurface(Landroid/view/SurfaceView;)V\n\n    " + t_surf_resize
+        )
+    with open(surface_smali, "w", encoding="utf-8") as f:
+        f.write(surf_src)
 
 # 6. Copy game.love into assets
 assets_dir = os.path.join(decomp_dir, "assets")
