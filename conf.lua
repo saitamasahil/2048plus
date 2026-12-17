@@ -22,4 +22,5 @@ function love.conf(t)
     t.modules.sound = true
     t.modules.touch = true
     t.modules.video = false
+    t.accelerometerjoystick = false
 end

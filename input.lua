@@ -142,9 +142,38 @@ end
 
 input.emit = emit
 
+local function is_ignored_joystick(js)
+    if not js then return true end
+    if js.isGamepad and js:isGamepad() then return false end
+    local ok_name, name = pcall(function() return js.getName and js:getName() end)
+    if ok_name and type(name) == "string" then
+        local lower = name:lower()
+        if lower:find("accelerometer", 1, true) or lower:find("gyroscope", 1, true) then
+            return true
+        end
+    end
+    local ok_btns, btns = pcall(function() return js.getButtonCount and js:getButtonCount() end)
+    if ok_btns and type(btns) == "number" and btns == 0 then
+        return true
+    end
+    return false
+end
+
+local function get_valid_joysticks()
+    local list = {}
+    if love.joystick then
+        for _, js in ipairs(love.joystick.getJoysticks()) do
+            if not is_ignored_joystick(js) then
+                table.insert(list, js)
+            end
+        end
+    end
+    return list
+end
+
 function input.load()
     if love.joystick then
-        local joysticks = love.joystick.getJoysticks()
+        local joysticks = get_valid_joysticks()
         if #joysticks > 0 then
             joystick = joysticks[1]
         else
@@ -158,10 +187,7 @@ function input.getJoystick()
 end
 
 function input.getJoysticks()
-    if love.joystick then
-        return love.joystick.getJoysticks()
-    end
-    return {}
+    return get_valid_joysticks()
 end
 
 function input.update(dt)
@@ -438,9 +464,9 @@ function love.gamepadaxis(js, axis, value)
     handle_stick_axis(js, axis == "leftx", value)
 end
 
--- Generic non-gamepad USB joystick callbacks skipped for SDL-recognized gamepads
+-- Generic non-gamepad USB joystick callbacks skipped for SDL-recognized gamepads and motion sensors
 function love.joystickpressed(js, button)
-    if not js or (js.isGamepad and js:isGamepad()) then return end
+    if not js or (js.isGamepad and js:isGamepad()) or is_ignored_joystick(js) then return end
     local event = input.raw_joystick_mapping[button]
     if event then
         mark_input_source("controller", js)
@@ -452,7 +478,7 @@ function love.joystickpressed(js, button)
 end
 
 function love.joystickreleased(js, button)
-    if not js or (js.isGamepad and js:isGamepad()) then return end
+    if not js or (js.isGamepad and js:isGamepad()) or is_ignored_joystick(js) then return end
     local event = input.raw_joystick_mapping[button]
     if event then
         local src_id = "jsbtn:" .. get_js_id(js) .. ":" .. tostring(button)
@@ -465,7 +491,7 @@ function love.joystickreleased(js, button)
 end
 
 function love.joystickaxis(js, axis, value)
-    if not js or (js.isGamepad and js:isGamepad()) then return end
+    if not js or (js.isGamepad and js:isGamepad()) or is_ignored_joystick(js) then return end
     if axis ~= 1 and axis ~= 2 then return end
     handle_stick_axis(js, axis == 1, value)
 end
@@ -478,7 +504,7 @@ local hat_dir_order = {
 }
 
 function love.joystickhat(js, hat, direction)
-    if not js or (js.isGamepad and js:isGamepad()) then return end
+    if not js or (js.isGamepad and js:isGamepad()) or is_ignored_joystick(js) then return end
     local dir_str = (type(direction) == "string" and direction ~= "c") and direction or ""
     local hats = hat_states[js]
     if not hats then
@@ -512,6 +538,7 @@ end
 
 -- Controller connection and disconnection callbacks
 function love.joystickadded(js)
+    if is_ignored_joystick(js) then return end
     input.load()
     if js then
         stick_states[js] = { x = 0, y = 0, dir = nil }
@@ -531,6 +558,7 @@ function love.joystickadded(js)
 end
 
 function love.joystickremoved(js)
+    if is_ignored_joystick(js) then return end
     if js and js.isVibrationSupported and js:isVibrationSupported() then
         pcall(function() js:setVibration(0, 0) end)
     end
@@ -556,7 +584,7 @@ function love.joystickremoved(js)
 
     input.load()
 
-    local joysticks = love.joystick and love.joystick.getJoysticks() or {}
+    local joysticks = get_valid_joysticks()
     if #joysticks == 0 and _G.controls_help == "auto" then
         _G.input_mode = "keyboard"
         if renderer and renderer.checkControlModeChange then
