@@ -856,6 +856,7 @@ local function recordJukeboxTrackPlay(track)
 end
 
 local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
+    if not bgmEnabled and _G.appState ~= "JUKEBOX" then return false end
     local count = #bgmPlaylist
     if count == 0 then return false end
 
@@ -1030,7 +1031,7 @@ function sound.onResume()
 
     local in_game = _G.appState == "GAME"
     local in_jukebox = _G.appState == "JUKEBOX"
-    local allowed = sound.isBgmEnabled() and (in_game or in_jukebox)
+    local allowed = (sound.isBgmEnabled() and in_game) or in_jukebox
 
     if allowed and not bgmPausedByUser then
         if bgmStoppedBySystem then
@@ -1048,7 +1049,7 @@ function sound.onResume()
                         sound.recoverBgmStream()
                     end
                 end
-            else
+            elseif in_game then
                 sound.startFreshGameBgm()
             end
         else
@@ -1074,7 +1075,7 @@ function sound.update(dt)
 
     local in_game    = _G.appState == "GAME"
     local in_jukebox = _G.appState == "JUKEBOX"
-    local allowed    = sound.isBgmEnabled() and (in_game or in_jukebox)
+    local allowed    = (sound.isBgmEnabled() and in_game) or in_jukebox
 
     -- Stop music on screen transition
     if not allowed then
@@ -1220,7 +1221,7 @@ function sound.toggleBgm()
 end
 
 function sound.getCurrentTrack()
-    if not bgmEnabled or #bgmPlaylist == 0 or currentBgmIdx == 0 or bgmStartDelay > 0 then
+    if (not bgmEnabled and _G.appState ~= "JUKEBOX") or #bgmPlaylist == 0 or currentBgmIdx == 0 or bgmStartDelay > 0 then
         return nil
     end
     return bgmPlaylist[currentBgmIdx]
@@ -1238,8 +1239,6 @@ function sound.playBgmIndex(idx)
     if #bgmPlaylist == 0 then return end
     idx = math.max(1, math.min(#bgmPlaylist, idx))
     local actual_prev = (currentBgmIdx > 0 and currentBgmIdx <= #bgmPlaylist) and bgmPlaylist[currentBgmIdx] or _G.jukebox_prev_track
-    bgmEnabled = true
-    save.saveMusic(true)
     bgmConsecutiveQuickStops = 0
     bgmQuickStopCooldown = 0
     bgmQuickStopPending = false
