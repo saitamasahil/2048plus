@@ -11,6 +11,38 @@ local AXIS_RELEASE  = 0.3
 local AXIS_DEADZONE_SQ = AXIS_DEADZONE * AXIS_DEADZONE
 local AXIS_RELEASE_SQ  = AXIS_RELEASE * AXIS_RELEASE
 local stick_states = setmetatable({}, { __mode = "k" })
+local hat_states = setmetatable({}, { __mode = "k" })
+local js_ids = setmetatable({}, { __mode = "k" })
+local js_held_sources = setmetatable({}, { __mode = "k" })
+local next_js_id = 0
+local last_active_input = "none"
+local last_active_js = nil
+
+local function get_js_id(js)
+    local id = js_ids[js]
+    if not id then
+        next_js_id = next_js_id + 1
+        id = next_js_id
+        js_ids[js] = id
+    end
+    return id
+end
+
+local function mark_input_source(src_type, js)
+    last_active_input = src_type
+    if src_type == "controller" then
+        last_active_js = js
+    end
+end
+
+local function notify_gamepad_mode()
+    if _G.controls_help == "auto" then
+        _G.input_mode = "gamepad"
+        if renderer and renderer.checkControlModeChange then
+            renderer.checkControlModeChange()
+        end
+    end
+end
 
 local function get_stick_state(js)
     local st = stick_states[js]
@@ -19,22 +51,6 @@ local function get_stick_state(js)
         stick_states[js] = st
     end
     return st
-end
-
-local function is_dpad_held(js, dir_event)
-    if not (js and js.isGamepad and js:isGamepad() and js.isGamepadDown) then
-        return false
-    end
-    if dir_event == input.events.LEFT then
-        return js:isGamepadDown("dpleft")
-    elseif dir_event == input.events.RIGHT then
-        return js:isGamepadDown("dpright")
-    elseif dir_event == input.events.UP then
-        return js:isGamepadDown("dpup")
-    elseif dir_event == input.events.DOWN then
-        return js:isGamepadDown("dpdown")
-    end
-    return false
 end
 
 -- Hold-to-repeat configuration
@@ -87,23 +103,41 @@ input.joystick_mapping = {
     ["rightshoulder"] = input.events.R1,
 }
 
--- Cooldown to prevent switch bounce while keeping rapid inputs responsive
-local cooldown_duration = 0.045
-local last_trigger_time = -cooldown_duration
+input.raw_joystick_mapping = {
+    [1]  = input.events.CONFIRM,
+    [2]  = input.events.BACK,
+    [3]  = input.events.X,
+    [4]  = input.events.Y,
+    [5]  = input.events.L1,
+    [6]  = input.events.R1,
+    [7]  = input.events.SELECT,
+    [8]  = input.events.START,
+    [9]  = input.events.SELECT,
+    [10] = input.events.START,
+    [11] = input.events.MENU,
+}
 
-local function can_trigger()
+-- Per-source cooldown avoids switch bounce without dropping rapid overlapping keys
+local cooldown_duration = 0.045
+local last_trigger_times = {}
+
+local function can_trigger(cooldown_key)
     local now = love.timer.getTime()
-    if now - last_trigger_time >= cooldown_duration then
-        last_trigger_time = now
+    local key = cooldown_key or "__default"
+    local last = last_trigger_times[key] or -cooldown_duration
+    if now - last >= cooldown_duration then
+        last_trigger_times[key] = now
         return true
     end
     return false
 end
 
-local function emit(event, bypass)
-    if bypass or can_trigger() then
+local function emit(event, bypass, cooldown_key)
+    if bypass or can_trigger(cooldown_key or event) then
         table.insert(event_queue, event)
+        return true
     end
+    return false
 end
 
 input.emit = emit
@@ -170,278 +204,308 @@ local wasd_map = {
     d = input.events.RIGHT,
 }
 
-local function resolve_dir_key(key)
-    if is_directional(key) then
-        return key
+local fallback_key_map = {
+    backspace = input.events.BACK,
+    b         = input.events.BACK,
+    tab       = input.events.SELECT,
+    rshift    = input.events.SELECT,
+    lshift    = input.events.SELECT,
+    v         = input.events.SELECT,
+    p         = input.events.START,
+    space     = input.events.START,
+}
+
+local held_sources = {}
+local held_dir_stack = {}
+
+local function resolve_key_event(key)
+    for _, k in pairs(input.events) do
+        if key == k then
+            return k
+        end
     end
     if use_fallback then
-        return wasd_map[key]
+        return wasd_map[key] or fallback_key_map[key]
     end
     return nil
 end
 
-local function is_dir_key_held(dir_ev)
-    if not (love.keyboard and love.keyboard.isDown) then
-        return false
-    end
-    if love.keyboard.isDown(dir_ev) then
-        return true
-    end
-    if use_fallback then
-        for wk, wdir in pairs(wasd_map) do
-            if wdir == dir_ev and love.keyboard.isDown(wk) then
-                return true
-            end
+local function sync_event_state(event)
+    local sources = held_sources[event]
+    local is_held = sources ~= nil and next(sources) ~= nil
+    input.state[event] = is_held
+    return is_held
+end
+
+local function set_holding_dir(dir)
+    local now = love.timer.getTime()
+    holding.dir = dir
+    holding.start_time = now
+    holding.started = false
+    holding.last_fire = now
+end
+
+local function push_dir_source(source_id, dir)
+    for i = #held_dir_stack, 1, -1 do
+        if held_dir_stack[i].source == source_id then
+            table.remove(held_dir_stack, i)
         end
     end
-    return false
+    table.insert(held_dir_stack, { source = source_id, dir = dir })
+    if holding.dir ~= dir then
+        set_holding_dir(dir)
+    end
+end
+
+local function remove_dir_source(source_id)
+    local removed = false
+    for i = #held_dir_stack, 1, -1 do
+        if held_dir_stack[i].source == source_id then
+            table.remove(held_dir_stack, i)
+            removed = true
+        end
+    end
+    if not removed then return end
+
+    local top = held_dir_stack[#held_dir_stack]
+    if top then
+        if holding.dir ~= top.dir then
+            set_holding_dir(top.dir)
+        end
+    else
+        holding.dir = nil
+        holding.started = false
+    end
+end
+
+local function press_source(event, source_id)
+    if not event then return end
+    local sources = held_sources[event]
+    if not sources then
+        sources = {}
+        held_sources[event] = sources
+    end
+    sources[source_id] = true
+    input.state[event] = true
+    emit(event, false, source_id)
+    if is_directional(event) then
+        push_dir_source(source_id, event)
+    end
+end
+
+local function release_source(event, source_id)
+    if not event then return false end
+    local sources = held_sources[event]
+    if sources then
+        sources[source_id] = nil
+    end
+    if is_directional(event) then
+        remove_dir_source(source_id)
+    end
+    return sync_event_state(event)
+end
+
+local function press_js_source(js, event, source_id, dino_gp_btn)
+    if not event then return end
+    local map = js_held_sources[js]
+    if not map then
+        map = {}
+        js_held_sources[js] = map
+    end
+    map[source_id] = { event = event, dino_gp = dino_gp_btn }
+    press_source(event, source_id)
+end
+
+local function release_js_source(js, event, source_id)
+    local map = js_held_sources[js]
+    if map then
+        map[source_id] = nil
+    end
+    return release_source(event, source_id)
+end
+
+local function release_dino_inputs(event, gp_btn)
+    if _G.appState ~= "DINO" then return end
+    local dg = package.loaded["dino_game"]
+    if not dg then return end
+    if gp_btn and dg.gamepadreleased then
+        dg.gamepadreleased(gp_btn)
+    elseif dg.keyreleased then
+        dg.keyreleased(event)
+    end
 end
 
 function love.keypressed(key)
-    local triggered = false
-    for event_name, k in pairs(input.events) do
-        if key == k then
-            input.state[key] = true
-            input.state[k] = true
-            emit(k, false)
-            triggered = true
-        end
-    end
-
-    -- WASD directional movement on PC
-    if not triggered and use_fallback and wasd_map[key] then
-        local dir_ev = wasd_map[key]
-        input.state[key] = true
-        input.state[dir_ev] = true
-        emit(dir_ev, false)
-        triggered = true
-    end
-
-    -- Back key bindings for PC and Web
-    if not triggered and use_fallback then
-        if key == "backspace" or key == "b" then
-            local k = input.events.BACK
-            input.state["backspace"] = true
-            input.state["b"] = true
-            input.state[k] = true
-            emit(k, false)
-            triggered = true
-        end
-    end
-
-    -- Select key fallbacks
-    if not triggered and use_fallback then
-        if key == "tab" or key == "rshift" or key == "lshift" or key == "v" then
-            local k = input.events.SELECT
-            input.state[key] = true
-            input.state[k] = true
-            emit(k, false)
-            triggered = true
-        end
-    end
-
-    -- Start key fallbacks
-    if not triggered and use_fallback then
-        if key == "p" or key == "space" then
-            local k = input.events.START
-            input.state[key] = true
-            input.state[k] = true
-            emit(k, false)
-            triggered = true
-        end
-    end
-
-    local hold_dir = resolve_dir_key(key)
-    if hold_dir then
-        holding.dir = hold_dir
-        holding.start_time = love.timer.getTime()
-        holding.started = false
-        holding.last_fire = holding.start_time
+    mark_input_source("keyboard")
+    local event = resolve_key_event(key)
+    if event then
+        press_source(event, "key:" .. tostring(key))
     end
 end
 
 function love.keyreleased(key)
-    input.state[key] = false
-
-    for _, k in pairs(input.events) do
-        if key == k then
-            if is_directional(k) then
-                if not is_dir_key_held(k) then
-                    input.state[k] = false
-                end
-            else
-                input.state[k] = false
-            end
-        end
+    local event = resolve_key_event(key)
+    local still_held = false
+    if event then
+        still_held = release_source(event, "key:" .. tostring(key))
+    end
+    local raw_sources = held_sources[key]
+    if not (raw_sources and next(raw_sources)) then
+        input.state[key] = false
     end
 
-    if use_fallback then
-        if wasd_map[key] then
-            local dir_ev = wasd_map[key]
-            if not is_dir_key_held(dir_ev) then
-                input.state[dir_ev] = false
-            end
-        elseif key == "backspace" or key == "b" then
-            local k = input.events.BACK
-            input.state["backspace"] = false
-            input.state["b"] = false
-            input.state[k] = false
-        elseif key == "tab" or key == "rshift" or key == "lshift" or key == "v" then
-            local k = input.events.SELECT
-            input.state["tab"] = false
-            input.state["rshift"] = false
-            input.state["lshift"] = false
-            input.state["v"] = false
-            input.state[k] = false
-        elseif key == "p" or key == "space" then
-            local k = input.events.START
-            input.state["p"] = false
-            input.state["space"] = false
-            input.state[k] = false
-        end
-    end
-
-    local rel_dir = resolve_dir_key(key)
-    if rel_dir and rel_dir == holding.dir and not is_dir_key_held(rel_dir) then
-        holding.dir = nil
-        holding.started = false
-    end
-
-    if _G.appState == "DINO" then
-        local dg = package.loaded["dino_game"]
-        if dg and dg.keyreleased then
-            dg.keyreleased(key)
-        end
+    if not still_held then
+        release_dino_inputs(key, nil)
     end
 end
 
 function love.gamepadpressed(js, button)
     local event = input.joystick_mapping[button]
     if event then
-        input.state[event] = true
-        emit(event, false)
-
-        if is_directional(event) then
-            holding.dir = event
-            holding.start_time = love.timer.getTime()
-            holding.started = false
-            holding.last_fire = holding.start_time
-        end
+        mark_input_source("controller", js)
+        local src_id = "gpbtn:" .. get_js_id(js) .. ":" .. tostring(button)
+        press_js_source(js, event, src_id, button)
     end
 end
 
 function love.gamepadreleased(js, button)
     local event = input.joystick_mapping[button]
+    local still_held = false
     if event then
-        local still_held = false
-        if stick_states[js] and stick_states[js].dir == event then
-            still_held = true
-        end
-        if not still_held then
-            input.state[event] = false
-        end
-        if event == holding.dir then
-            if not still_held then
-                holding.dir = nil
-                holding.started = false
-            end
-        end
+        local src_id = "gpbtn:" .. get_js_id(js) .. ":" .. tostring(button)
+        still_held = release_js_source(js, event, src_id)
     end
-
-    if _G.appState == "DINO" then
-        local dg = package.loaded["dino_game"]
-        if dg and dg.gamepadreleased then
-            dg.gamepadreleased(button)
-        end
+    if not still_held then
+        release_dino_inputs(event, button)
     end
 end
 
--- Analog stick navigation and hold to repeat
-function love.gamepadaxis(js, axis, value)
+-- Analog stick navigation shared by SDL gamepads and generic USB joysticks
+local function handle_stick_axis(js, is_x, value)
     if not js then return end
-    if axis ~= "leftx" and axis ~= "lefty" then return end
 
     local st = get_stick_state(js)
-    if axis == "leftx" then
+    if is_x then
         st.x = value
-    elseif axis == "lefty" then
+    else
         st.y = value
     end
 
     local x = st.x
     local y = st.y
     local mag_sq = x * x + y * y
+    local stick_src = "stick:" .. get_js_id(js)
 
     if mag_sq >= AXIS_DEADZONE_SQ then
-        if _G.controls_help == "auto" then
-            _G.input_mode = "gamepad"
-            if renderer and renderer.checkControlModeChange then
-                renderer.checkControlModeChange()
-            end
-        end
+        mark_input_source("controller", js)
+        notify_gamepad_mode()
 
         local new_dir
         if math.abs(x) >= math.abs(y) then
-            if x > 0 then
-                new_dir = input.events.RIGHT
-            else
-                new_dir = input.events.LEFT
-            end
+            new_dir = (x > 0) and input.events.RIGHT or input.events.LEFT
         else
-            if y < 0 then
-                new_dir = input.events.UP
-            else
-                new_dir = input.events.DOWN
-            end
+            new_dir = (y < 0) and input.events.UP or input.events.DOWN
         end
 
         if st.dir ~= new_dir then
             if st.dir then
                 local old_dir = st.dir
                 st.dir = nil
-                if not is_dpad_held(js, old_dir) then
-                    input.state[old_dir] = false
-                    if holding.dir == old_dir then
-                        holding.dir = nil
-                        holding.started = false
-                    end
-                end
-                if _G.appState == "DINO" then
-                    local dg = package.loaded["dino_game"]
-                    if dg and dg.keyreleased then
-                        dg.keyreleased(old_dir)
-                    end
+                local still_held = release_js_source(js, old_dir, stick_src)
+                if not still_held then
+                    release_dino_inputs(old_dir, nil)
                 end
             end
 
             st.dir = new_dir
-            input.state[new_dir] = true
-            emit(new_dir, false)
-
-            if is_directional(new_dir) then
-                holding.dir = new_dir
-                holding.start_time = love.timer.getTime()
-                holding.started = false
-                holding.last_fire = holding.start_time
-            end
+            press_js_source(js, new_dir, stick_src, nil)
         end
     elseif mag_sq <= AXIS_RELEASE_SQ then
         if st.dir then
             local old_dir = st.dir
             st.dir = nil
-            if not is_dpad_held(js, old_dir) then
-                input.state[old_dir] = false
-                if holding.dir == old_dir then
-                    holding.dir = nil
-                    holding.started = false
-                end
+            local still_held = release_js_source(js, old_dir, stick_src)
+            if not still_held then
+                release_dino_inputs(old_dir, nil)
             end
-            if _G.appState == "DINO" then
-                local dg = package.loaded["dino_game"]
-                if dg and dg.keyreleased then
-                    dg.keyreleased(old_dir)
-                end
+        end
+    end
+end
+
+function love.gamepadaxis(js, axis, value)
+    if not js then return end
+    if axis ~= "leftx" and axis ~= "lefty" then return end
+    handle_stick_axis(js, axis == "leftx", value)
+end
+
+-- Generic non-gamepad USB joystick callbacks skipped for SDL-recognized gamepads
+function love.joystickpressed(js, button)
+    if not js or (js.isGamepad and js:isGamepad()) then return end
+    local event = input.raw_joystick_mapping[button]
+    if event then
+        mark_input_source("controller", js)
+        notify_gamepad_mode()
+        local src_id = "jsbtn:" .. get_js_id(js) .. ":" .. tostring(button)
+        local dino_btn = (event == input.events.CONFIRM) and "a" or nil
+        press_js_source(js, event, src_id, dino_btn)
+    end
+end
+
+function love.joystickreleased(js, button)
+    if not js or (js.isGamepad and js:isGamepad()) then return end
+    local event = input.raw_joystick_mapping[button]
+    if event then
+        local src_id = "jsbtn:" .. get_js_id(js) .. ":" .. tostring(button)
+        local dino_btn = (event == input.events.CONFIRM) and "a" or nil
+        local still_held = release_js_source(js, event, src_id)
+        if not still_held then
+            release_dino_inputs(event, dino_btn)
+        end
+    end
+end
+
+function love.joystickaxis(js, axis, value)
+    if not js or (js.isGamepad and js:isGamepad()) then return end
+    if axis ~= 1 and axis ~= 2 then return end
+    handle_stick_axis(js, axis == 1, value)
+end
+
+local hat_dir_order = {
+    { ch = "u", event = input.events.UP },
+    { ch = "d", event = input.events.DOWN },
+    { ch = "l", event = input.events.LEFT },
+    { ch = "r", event = input.events.RIGHT },
+}
+
+function love.joystickhat(js, hat, direction)
+    if not js or (js.isGamepad and js:isGamepad()) then return end
+    local dir_str = (type(direction) == "string" and direction ~= "c") and direction or ""
+    local hats = hat_states[js]
+    if not hats then
+        hats = {}
+        hat_states[js] = hats
+    end
+    local old_str = hats[hat] or ""
+    if old_str == dir_str then return end
+    hats[hat] = dir_str
+
+    if dir_str ~= "" then
+        mark_input_source("controller", js)
+        notify_gamepad_mode()
+    end
+
+    local id = get_js_id(js)
+    for _, entry in ipairs(hat_dir_order) do
+        local had = old_str:find(entry.ch, 1, true) ~= nil
+        local has = dir_str:find(entry.ch, 1, true) ~= nil
+        local src_id = "hat:" .. id .. ":" .. tostring(hat) .. ":" .. entry.ch
+        if had and not has then
+            local still_held = release_js_source(js, entry.event, src_id)
+            if not still_held then
+                release_dino_inputs(entry.event, nil)
             end
+        elseif has and not had then
+            press_js_source(js, entry.event, src_id, nil)
         end
     end
 end
@@ -451,14 +515,10 @@ function love.joystickadded(js)
     input.load()
     if js then
         stick_states[js] = { x = 0, y = 0, dir = nil }
+        hat_states[js] = nil
     end
 
-    if _G.controls_help == "auto" then
-        _G.input_mode = "gamepad"
-        if renderer and renderer.checkControlModeChange then
-            renderer.checkControlModeChange()
-        end
-    end
+    notify_gamepad_mode()
 
     if renderer and renderer.showToast and love.timer and (love.timer.getTime() > 2.0) then
         local name = js and js.getName and js:getName()
@@ -475,23 +535,24 @@ function love.joystickremoved(js)
         pcall(function() js:setVibration(0, 0) end)
     end
 
-    if stick_states[js] then
-        local old_dir = stick_states[js].dir
-        if old_dir then
-            input.state[old_dir] = false
-            if holding.dir == old_dir then
-                holding.dir = nil
-                holding.started = false
-            end
-            if _G.appState == "DINO" then
-                local dg = package.loaded["dino_game"]
-                if dg and dg.keyreleased then
-                    dg.keyreleased(old_dir)
-                end
+    local active_map = js and js_held_sources[js] or nil
+    local had_active_js_inputs = active_map ~= nil and next(active_map) ~= nil
+    if active_map then
+        for source_id, info in pairs(active_map) do
+            local still_held = release_source(info.event, source_id)
+            if not still_held then
+                release_dino_inputs(info.event, info.dino_gp)
             end
         end
-        stick_states[js] = nil
+        js_held_sources[js] = nil
     end
+    if js then
+        stick_states[js] = nil
+        hat_states[js] = nil
+    end
+
+    local was_controller_active = (last_active_input == "controller")
+    local active_js_was_removed = (js ~= nil and js == last_active_js)
 
     input.load()
 
@@ -507,7 +568,8 @@ function love.joystickremoved(js)
         renderer.showToast("Controller Disconnected")
     end
 
-    if #joysticks == 0 and _G.appState == "GAME" and _G.game then
+    -- Pause only if the disconnected controller was actively in use
+    if (had_active_js_inputs or (was_controller_active and active_js_was_removed)) and #joysticks == 0 and _G.appState == "GAME" and _G.game then
         local g = _G.game
         if g.state == 0 or g.state == 3 then
             if renderer and renderer.openPause then
@@ -515,6 +577,13 @@ function love.joystickremoved(js)
             end
             g:togglePause()
         end
+    end
+
+    if #joysticks == 0 and was_controller_active then
+        last_active_input = "none"
+        last_active_js = nil
+    elseif active_js_was_removed then
+        last_active_js = nil
     end
 end
 
@@ -525,6 +594,7 @@ local touch_start_y = 0
 local touch_start_time = 0
 
 function love.touchpressed(id, x, y, dx, dy, pressure)
+    mark_input_source("touch")
     if _G.is_console_active and _G.is_console_active() then
         _G.android_console.touchpressed(id, x, y, dx, dy, pressure)
         return
@@ -643,6 +713,9 @@ function input.resetAll()
     holding.start_time = 0
     holding.last_fire = 0
     active_touch_id = nil
+    last_trigger_times = {}
+    held_sources = {}
+    held_dir_stack = {}
     for k in pairs(input.state) do
         input.state[k] = false
     end
@@ -650,6 +723,14 @@ function input.resetAll()
         st.x = 0
         st.y = 0
         st.dir = nil
+    end
+    for _, hats in pairs(hat_states) do
+        for h in pairs(hats) do
+            hats[h] = nil
+        end
+    end
+    for js in pairs(js_held_sources) do
+        js_held_sources[js] = nil
     end
 end
 

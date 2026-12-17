@@ -43,7 +43,7 @@ diff --git a/input.lua b/input.lua
 index ee0fddb..24feb7f 100644
 --- a/input.lua
 +++ b/input.lua
-@@ -198,6 +198,19 @@ local function is_dir_key_held(dir_ev)
+@@ -336,6 +336,19 @@ local function release_dino_inputs(event, gp_btn)
  end
  
  function love.keypressed(key)
@@ -60,10 +60,10 @@ index ee0fddb..24feb7f 100644
 +        end
 +    end
 +
-     local triggered = false
-     for event_name, k in pairs(input.events) do
-         if key == k then
-@@ -316,6 +329,13 @@ function love.keyreleased(key)
+     mark_input_source("keyboard")
+     local event = resolve_key_event(key)
+     if event then
+@@ -360,6 +373,13 @@ function love.keyreleased(key)
  end
  
  function love.gamepadpressed(js, button)
@@ -76,7 +76,7 @@ index ee0fddb..24feb7f 100644
 +
      local event = input.joystick_mapping[button]
      if event then
-         input.state[event] = true
+         mark_input_source("controller", js)
 diff --git a/main.lua b/main.lua
 index 4acea06..0b111ad 100644
 --- a/main.lua
