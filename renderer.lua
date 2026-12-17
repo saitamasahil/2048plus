@@ -7879,23 +7879,50 @@ function renderer._footer.draw(opts)
         local old_list, old_by_key = renderer._footer.layoutActions(trans.old_actions, right_x, badge_h, label_gap, item_gap)
         local new_list, new_by_key = renderer._footer.layoutActions(actions, right_x, badge_h, label_gap, item_gap)
 
+        local has_removed = false
         for _, old_e in ipairs(old_list) do
             if not new_by_key[old_e.key] then
-                love.graphics.setFont(font_help_label)
-                local lx = old_e.rx - old_e.lbl_w
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
-                love.graphics.print(old_e.label, lx, lbl_y)
-                local bx = lx - label_gap - old_e.key_w
-                drawKeyBadge(old_e.key, bx, badge_y, old_e.key_w, badge_h, (1 - p) * help_alpha)
+                has_removed = true
+                break
+            end
+        end
+        local has_added = false
+        for _, new_e in ipairs(new_list) do
+            if not old_by_key[new_e.key] then
+                has_added = true
+                break
+            end
+        end
+
+        -- Sequence fade-out -> slide -> fade-in when actions are added/removed so labels never collide mid-slide
+        local slide_start = has_removed and (has_added and 0.35 or 0.38) or 0.0
+        local slide_end = has_added and (has_removed and 0.65 or 0.62) or 1.0
+        local rem_alpha = has_removed and math.max(0, 1 - (t_prog / slide_start)) or 0
+        local slide_raw = math.max(0, math.min(1, (t_prog - slide_start) / math.max(0.001, slide_end - slide_start)))
+        local slide_p = 1 - (1 - slide_raw) ^ 3
+        local slide_pop = 1.0 + 0.10 * math.sin(slide_raw * math.pi)
+        local add_raw = has_added and math.max(0, math.min(1, (t_prog - slide_end) / (1.0 - slide_end))) or 1.0
+        local add_pop = 1.0 + 0.10 * math.sin(add_raw * math.pi)
+
+        if rem_alpha > 0.005 then
+            for _, old_e in ipairs(old_list) do
+                if not new_by_key[old_e.key] then
+                    love.graphics.setFont(font_help_label)
+                    local lx = old_e.rx - old_e.lbl_w
+                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * rem_alpha)
+                    love.graphics.print(old_e.label, lx, lbl_y)
+                    local bx = lx - label_gap - old_e.key_w
+                    drawKeyBadge(old_e.key, bx, badge_y, old_e.key_w, badge_h, rem_alpha * help_alpha)
+                end
             end
         end
 
         for _, new_e in ipairs(new_list) do
             local old_e = old_by_key[new_e.key]
             if old_e then
-                local rx = old_e.rx + (new_e.rx - old_e.rx) * p
-                local lbl_w = math.floor(old_e.lbl_w + (new_e.lbl_w - old_e.lbl_w) * p)
-                local key_w = math.floor(old_e.key_w + (new_e.key_w - old_e.key_w) * p)
+                local rx = old_e.rx + (new_e.rx - old_e.rx) * slide_p
+                local lbl_w = math.floor(old_e.lbl_w + (new_e.lbl_w - old_e.lbl_w) * slide_p)
+                local key_w = math.floor(old_e.key_w + (new_e.key_w - old_e.key_w) * slide_p)
                 local lx = math.floor(rx - lbl_w)
                 love.graphics.setFont(font_help_label)
                 if old_e.label == new_e.label then
@@ -7904,20 +7931,24 @@ function renderer._footer.draw(opts)
                     local bx = lx - label_gap - key_w
                     drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, help_alpha)
                 else
-                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - p))
-                    love.graphics.print(old_e.label, lx + math.floor((lbl_w - old_e.lbl_w) / 2), lbl_y)
-                    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
-                    love.graphics.print(new_e.label, lx + math.floor((lbl_w - new_e.lbl_w) / 2), lbl_y)
+                    if (1 - slide_p) > 0.005 then
+                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * (1 - slide_p))
+                        love.graphics.print(old_e.label, lx + math.floor((lbl_w - old_e.lbl_w) / 2), lbl_y)
+                    end
+                    if slide_p > 0.005 then
+                        love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * slide_p)
+                        love.graphics.print(new_e.label, lx + math.floor((lbl_w - new_e.lbl_w) / 2), lbl_y)
+                    end
                     local bx = lx - label_gap - key_w
-                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, help_alpha, nil, nil, pop, t_prog)
+                    drawKeyBadge(new_e.key, bx, badge_y, key_w, badge_h, help_alpha, nil, nil, slide_pop, slide_raw)
                 end
-            else
+            elseif add_raw > 0.005 then
                 love.graphics.setFont(font_help_label)
                 local lx = new_e.rx - new_e.lbl_w
-                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * p)
+                love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], (ui_text[4] or 1.0) * add_raw)
                 love.graphics.print(new_e.label, lx, lbl_y)
                 local bx = lx - label_gap - new_e.key_w
-                drawKeyBadge(new_e.key, bx, badge_y, new_e.key_w, badge_h, p * help_alpha, nil, nil, pop, t_prog)
+                drawKeyBadge(new_e.key, bx, badge_y, new_e.key_w, badge_h, add_raw * help_alpha, nil, nil, add_pop, add_raw)
             end
         end
     else
