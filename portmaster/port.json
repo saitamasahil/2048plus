@@ -23,9 +23,7 @@
     "exp": false,
     "availability": "full",
     "store": [],
-    "runtime": [
-      "love_11.5.squashfs"
-    ],
+    "runtime": [],
     "reqs": [],
     "arch": [
       "aarch64",
