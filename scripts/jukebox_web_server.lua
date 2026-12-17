@@ -20,8 +20,21 @@ end
 local server = nil
 local server_ip = "127.0.0.1"
 local server_port = 8048
+local requested_port = 8048
 local qr_cached_url = nil
 local qr_cached_image = nil
+local active_clients = {}
+local temp_seq = 0
+
+local MAX_ACTIVE_CLIENTS = 16
+local MAX_HEADER_BYTES = 16384
+local MAX_JSON_BODY_BYTES = 65536
+local MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+local IO_CHUNK_BYTES = 65536
+local TICK_BYTE_BUDGET = 262144
+local TICK_TIME_BUDGET = 0.004
+local IDLE_HEADER_TIMEOUT = 15.0
+local IDLE_TRANSFER_TIMEOUT = 45.0
 
 local BUILTIN_TRACKS = {
     ["all night - roa .mp3"] = true,
@@ -48,6 +61,21 @@ local BUILTIN_TRACKS = {
     ["when i was a boy - tokyo music walker.mp3"] = true,
     ["winter magic - roa.mp3"] = true,
 }
+
+local function now_sec()
+    if socket and socket.gettime then
+        return socket.gettime()
+    end
+    if love and love.timer and love.timer.getTime then
+        return love.timer.getTime()
+    end
+    return os.clock()
+end
+
+local function next_temp_tag()
+    temp_seq = (temp_seq + 1) % 1000000
+    return string.format(".jws_tmp_%d_%d", os.time(), temp_seq)
+end
 
 local function sanitize_filename(fn)
     if not fn then return "track.mp3" end
@@ -250,10 +278,18 @@ function jukebox_web_server.is_running()
     return server ~= nil
 end
 
+function jukebox_web_server.get_port()
+    return server_port
+end
+
+function jukebox_web_server.get_requested_port()
+    return requested_port
+end
+
 function jukebox_web_server.start(ip, port)
     port = tonumber(port) or 8048
     if server then
-        if server_port == port then
+        if server_port == port or requested_port == port then
             if ip and ip ~= "" then
                 server_ip = ip
             end
@@ -267,8 +303,8 @@ function jukebox_web_server.start(ip, port)
         if ok and s then socket = s else return false, "LuaSocket not available" end
     end
 
-    port = tonumber(port) or 8048
-    local s = socket.bind("*", port)
+    requested_port = tonumber(port) or 8048
+    local s = socket.bind("*", requested_port)
     if not s then
         s = socket.bind("*", 0) -- fallback to any available port
     end
@@ -280,19 +316,10 @@ function jukebox_web_server.start(ip, port)
     s:settimeout(0)
     server = s
     local _, bound_port = s:getsockname()
-    server_port = tonumber(bound_port or port) or 8048
+    server_port = tonumber(bound_port or requested_port) or 8048
     server_ip = ip or "127.0.0.1"
 
     return true, server_ip, server_port
-end
-
-function jukebox_web_server.stop()
-    if server then
-        pcall(function() server:close() end)
-        server = nil
-    end
-    qr_cached_url = nil
-    qr_cached_image = nil
 end
 
 local disk_ffi_init = false
@@ -357,47 +384,270 @@ local function query_disk_space_ffi(save_dir)
     return info
 end
 
-local function read_exact_bytes(client, count)
-    if count <= 0 then return "" end
-    local chunks = {}
-    local received = 0
-    while received < count do
-        local chunk_size = math.min(count - received, 65536)
-        local data, err, partial = client:receive(chunk_size)
-        if data and #data > 0 then
-            table.insert(chunks, data)
-            received = received + #data
-        elseif partial and #partial > 0 then
-            table.insert(chunks, partial)
-            received = received + #partial
-        else
-            return nil, err or "incomplete body"
-        end
+-- File and storage abstractions supporting streaming I/O across Love and standard Lua
+local function get_save_dir()
+    if love and love.filesystem and love.filesystem.getSaveDirectory then
+        local d = love.filesystem.getSaveDirectory()
+        if d and d ~= "" then return d end
     end
-    return table.concat(chunks)
+    return nil
 end
 
-local function send_all(client, data)
-    local total = #data
-    local sent = 0
-    while sent < total do
-        local end_pos = math.min(total, sent + 65536)
-        local ok_i, err, partial_i = client:send(data, sent + 1, end_pos)
-        local next_pos = ok_i or partial_i
-        if not next_pos or next_pos <= sent then
-            return false, err
-        end
-        sent = next_pos
+local function ensure_music_dir()
+    if love and love.filesystem and love.filesystem.createDirectory then
+        pcall(love.filesystem.createDirectory, "assets/music")
     end
-    return true
 end
 
-local function send_response(client, status_code, content_type, body, extra_headers, skip_body)
+local function music_exists(rel_name)
+    local rel = "assets/music/" .. rel_name
+    if love and love.filesystem and love.filesystem.getInfo then
+        local ok, info = pcall(love.filesystem.getInfo, rel)
+        if ok and info then return true end
+    end
+    local f = io.open(rel, "rb")
+    if f then
+        f:close()
+        return true
+    end
+    return false
+end
+
+local function music_is_writable_custom(rel_name)
+    local rel = "assets/music/" .. rel_name
+    if love and love.filesystem then
+        local save_dir = get_save_dir()
+        if save_dir and love.filesystem.getRealDirectory then
+            local ok_rd, rd = pcall(love.filesystem.getRealDirectory, rel)
+            if ok_rd and rd then
+                return rd == save_dir
+            end
+        end
+        if love.filesystem.getInfo then
+            local ok_i, info = pcall(love.filesystem.getInfo, rel)
+            return ok_i and info ~= nil
+        end
+    end
+    local f = io.open(rel, "rb")
+    if f then
+        f:close()
+        return true
+    end
+    return false
+end
+
+local function music_remove(rel_name)
+    local rel = "assets/music/" .. rel_name
+    local removed = false
+    if love and love.filesystem and love.filesystem.remove then
+        local ok_r, res = pcall(love.filesystem.remove, rel)
+        if ok_r and res then
+            removed = true
+        end
+    end
+    if not removed then
+        local save_dir = get_save_dir()
+        if save_dir then
+            local ok_os = os.remove(save_dir .. "/" .. rel)
+            if ok_os then removed = true end
+        end
+    end
+    if not removed then
+        local ok_os = os.remove(rel)
+        if ok_os then removed = true end
+    end
+    return removed
+end
+
+local function wrap_love_read_file(lf)
+    local sz = lf:getSize() or 0
+    return {
+        size = sz,
+        seek = function(_, pos) return lf:seek(pos) end,
+        read = function(_, n) return lf:read(n) end,
+        close = function() pcall(function() lf:close() end) end
+    }
+end
+
+local function wrap_io_read_file(fh)
+    local sz = fh:seek("end") or 0
+    fh:seek("set", 0)
+    return {
+        size = sz,
+        seek = function(_, pos) return fh:seek("set", pos) end,
+        read = function(_, n) return fh:read(n) end,
+        close = function() pcall(function() fh:close() end) end
+    }
+end
+
+local function open_asset_read_stream(candidates)
+    if love and love.filesystem and love.filesystem.newFile then
+        for _, rel in ipairs(candidates) do
+            local ok_nf, lf = pcall(love.filesystem.newFile, rel, "r")
+            if ok_nf and lf then
+                local opened = false
+                pcall(function() opened = lf:isOpen() end)
+                if not opened then
+                    local ok_o, res = pcall(function() return lf:open("r") end)
+                    opened = ok_o and res == true
+                end
+                if opened then
+                    return wrap_love_read_file(lf)
+                end
+            end
+        end
+    end
+    for _, rel in ipairs(candidates) do
+        local f = io.open(rel, "rb")
+        if f then
+            return wrap_io_read_file(f)
+        end
+    end
+    return nil
+end
+
+local function music_open_write(rel_name)
+    ensure_music_dir()
+    local rel = "assets/music/" .. rel_name
+    if love and love.filesystem and love.filesystem.newFile then
+        local ok_nf, lf = pcall(love.filesystem.newFile, rel, "w")
+        if ok_nf and lf then
+            local opened = false
+            pcall(function() opened = lf:isOpen() end)
+            if not opened then
+                local ok_o, res = pcall(function() return lf:open("w") end)
+                opened = ok_o and res == true
+            end
+            if opened then
+                return {
+                    write = function(_, data) return lf:write(data) end,
+                    close = function() pcall(function() lf:close() end) end
+                }
+            end
+        end
+    end
+    local save_dir = get_save_dir()
+    local target = save_dir and (save_dir .. "/" .. rel) or rel
+    local f = io.open(target, "wb")
+    if not f and save_dir then
+        f = io.open(rel, "wb")
+    end
+    if f then
+        return {
+            write = function(_, data) return f:write(data) ~= nil end,
+            close = function() pcall(function() f:close() end) end
+        }
+    end
+    return nil
+end
+
+local function stream_copy_file(src_name, dst_name)
+    local reader = open_asset_read_stream({ "assets/music/" .. src_name })
+    if not reader then return false end
+    local writer = music_open_write(dst_name)
+    if not writer then
+        reader:close()
+        return false
+    end
+    local ok_all = true
+    local remaining = reader.size or 0
+    if remaining == 0 then
+        -- Empty file copy
+        writer:close()
+        reader:close()
+        return true
+    end
+    while remaining > 0 do
+        local chunk = reader:read(math.min(remaining, IO_CHUNK_BYTES))
+        if not chunk or #chunk == 0 then
+            ok_all = false
+            break
+        end
+        if not writer:write(chunk) then
+            ok_all = false
+            break
+        end
+        remaining = remaining - #chunk
+    end
+    writer:close()
+    reader:close()
+    if not ok_all then
+        music_remove(dst_name)
+    end
+    return ok_all
+end
+
+local function music_commit_temp(tmp_name, final_name)
+    if tmp_name == final_name then return true end
+    local save_dir = get_save_dir()
+    local src_rel = "assets/music/" .. tmp_name
+    local dst_rel = "assets/music/" .. final_name
+    local src_full = save_dir and (save_dir .. "/" .. src_rel) or src_rel
+    local dst_full = save_dir and (save_dir .. "/" .. dst_rel) or dst_rel
+    os.remove(dst_full)
+    local ok_ren = os.rename(src_full, dst_full)
+    if ok_ren then
+        return true
+    end
+    local copied = stream_copy_file(tmp_name, final_name)
+    music_remove(tmp_name)
+    return copied
+end
+
+local function music_rename(old_name, new_name)
+    if old_name == new_name then return true end
+    local save_dir = get_save_dir()
+    local tmp_name = next_temp_tag() .. "_" .. old_name
+    local old_full = save_dir and (save_dir .. "/assets/music/" .. old_name) or ("assets/music/" .. old_name)
+    local tmp_full = save_dir and (save_dir .. "/assets/music/" .. tmp_name) or ("assets/music/" .. tmp_name)
+    local new_full = save_dir and (save_dir .. "/assets/music/" .. new_name) or ("assets/music/" .. new_name)
+
+    -- Two-step rename handles case-only renames identically on both case-sensitive Linux/Android and FAT32/Windows
+    if os.rename(old_full, tmp_full) then
+        if os.rename(tmp_full, new_full) then
+            return true
+        end
+        os.rename(tmp_full, old_full)
+    end
+
+    if stream_copy_file(old_name, tmp_name) then
+        music_remove(old_name)
+        if stream_copy_file(tmp_name, new_name) then
+            music_remove(tmp_name)
+            return true
+        end
+        stream_copy_file(tmp_name, old_name)
+        music_remove(tmp_name)
+    end
+    return false
+end
+
+local function resolve_upload_filename(fn)
+    if not BUILTIN_TRACKS[fn:lower()] then
+        return fn
+    end
+    local stem, ext = fn:match("^(.+)%.([^.]+)$")
+    if not stem then
+        stem = fn
+        ext = "mp3"
+    end
+    local candidate = string.format("%s (Custom).%s", stem, ext)
+    local n = 2
+    while BUILTIN_TRACKS[candidate:lower()] or music_exists(candidate) do
+        candidate = string.format("%s (Custom %d).%s", stem, n, ext)
+        n = n + 1
+    end
+    return candidate
+end
+
+local function build_http_headers(status_code, content_type, content_len, extra_headers)
     local status_text = "OK"
     if status_code == 206 then status_text = "Partial Content"
     elseif status_code == 400 then status_text = "Bad Request"
     elseif status_code == 403 then status_text = "Forbidden"
     elseif status_code == 404 then status_text = "Not Found"
+    elseif status_code == 409 then status_text = "Conflict"
+    elseif status_code == 413 then status_text = "Payload Too Large"
     elseif status_code == 416 then status_text = "Range Not Satisfiable"
     elseif status_code == 500 then status_text = "Internal Server Error"
     end
@@ -408,7 +658,7 @@ local function send_response(client, status_code, content_type, body, extra_head
         "Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS",
         "Access-Control-Allow-Headers: Content-Type, Range",
         string.format("Content-Type: %s", content_type or "text/plain"),
-        string.format("Content-Length: %d", body and #body or 0),
+        string.format("Content-Length: %d", content_len or 0),
         "Connection: close"
     }
 
@@ -419,49 +669,84 @@ local function send_response(client, status_code, content_type, body, extra_head
     end
 
     table.insert(headers, "\r\n")
-    pcall(function()
-        if not send_all(client, table.concat(headers, "\r\n")) then
-            return
-        end
-        if not skip_body and body and #body > 0 then
-            send_all(client, body)
-        end
-    end)
+    return table.concat(headers, "\r\n")
 end
 
-local function handle_client(client, sound_module)
-    client:settimeout(0.5)
+local function queue_response(c, status_code, content_type, body, extra_headers, skip_body)
+    local hdr_str = build_http_headers(status_code, content_type, body and #body or 0, extra_headers)
+    if skip_body or not body or #body == 0 then
+        c.send_buf = hdr_str
+    else
+        c.send_buf = hdr_str .. body
+    end
+    c.send_pos = 0
+    c.state = "send_buf"
+end
 
-    -- Read request line
-    local req_line, err = client:receive("*l")
-    if not req_line then
-        client:close()
+local function queue_stream_response(c, status_code, mime, fh, start_b, len_b, extra_headers, skip_body)
+    local hdr_str = build_http_headers(status_code, mime, len_b, extra_headers)
+    if skip_body or len_b <= 0 then
+        if fh then fh:close() end
+        c.send_buf = hdr_str
+        c.send_pos = 0
+        c.state = "send_buf"
         return
     end
+    fh:seek(start_b)
+    c.read_file = fh
+    c.stream_hdr = hdr_str
+    c.stream_hdr_pos = 0
+    c.stream_remaining = len_b
+    c.stream_chunk = nil
+    c.stream_chunk_pos = 0
+    c.state = "send_stream"
+end
 
-    local method, raw_path = req_line:match("^(%u+)%s+(%S+)")
-    if not method or not raw_path then
-        client:close()
-        return
+local function cleanup_client_uploads(c)
+    if c.mp_file then
+        pcall(function() c.mp_file:close() end)
+        c.mp_file = nil
     end
-
-    local path = raw_path:match("^([^?]+)") or raw_path
-    path = url_decode(path)
-
-    -- Read headers
-    local headers = {}
-    while true do
-        local line, err2 = client:receive("*l")
-        if not line or line == "" or line == "\r" then break end
-        local k, v = line:match("^([^:]+):%s*(.*)$")
-        if k and v then
-            headers[k:lower()] = v:gsub("\r$", "")
-        end
+    if c.mp_tmp_name then
+        pcall(music_remove, c.mp_tmp_name)
+        c.mp_tmp_name = nil
     end
+end
+
+local function close_client(c)
+    if c.closed then return end
+    c.closed = true
+    cleanup_client_uploads(c)
+    if c.read_file then
+        pcall(function() c.read_file:close() end)
+        c.read_file = nil
+    end
+    if c.client then
+        pcall(function() c.client:close() end)
+        c.client = nil
+    end
+end
+
+function jukebox_web_server.stop()
+    for i = #active_clients, 1, -1 do
+        close_client(active_clients[i])
+        active_clients[i] = nil
+    end
+    if server then
+        pcall(function() server:close() end)
+        server = nil
+    end
+    qr_cached_url = nil
+    qr_cached_image = nil
+end
+
+local function dispatch_request(c, sound_module)
+    local method = c.method
+    local path = c.path
+    local headers = c.headers
 
     if method == "OPTIONS" then
-        send_response(client, 200, "text/plain", "")
-        client:close()
+        queue_response(c, 200, "text/plain", "")
         return
     end
 
@@ -490,11 +775,10 @@ local function handle_client(client, sound_module)
             html = html:gsub("__INITIAL_THEME__", function() return t_theme end)
             html = html:gsub("__INITIAL_THEME_NAME__", function() return t_name end)
             html = html:gsub("__INITIAL_THEME_DATA__", function() return payload_json end)
-            send_response(client, 200, "text/html; charset=utf-8", html)
+            queue_response(c, 200, "text/html; charset=utf-8", html)
         else
-            send_response(client, 404, "text/plain", "Jukebox dashboard HTML not found")
+            queue_response(c, 404, "text/plain", "Jukebox dashboard HTML not found")
         end
-        client:close()
         return
     end
 
@@ -506,16 +790,14 @@ local function handle_client(client, sound_module)
             name = (renderer and renderer.getThemeDisplayName) and renderer.getThemeDisplayName(t_theme, false) or t_theme,
         }
         payload.timestamp = os.time()
-        local json = json_encode(payload)
-        send_response(client, 200, "application/json; charset=utf-8", json)
-        client:close()
+        queue_response(c, 200, "application/json; charset=utf-8", json_encode(payload))
         return
     end
 
     -- 3. Status info: GET /api/status
     if path == "/api/status" then
         local playlist = sound_module and sound_module.getPlaylist and sound_module.getPlaylist() or {}
-        local save_dir = (love and love.filesystem and love.filesystem.getSaveDirectory and love.filesystem.getSaveDirectory()) or "."
+        local save_dir = get_save_dir() or "."
         local storage_info = query_disk_space_ffi(save_dir) or { total_mb = 0, free_mb = 0 }
         if storage_info.free_mb <= 0 then
             pcall(function()
@@ -527,7 +809,7 @@ local function handle_client(client, sound_module)
                         local lines = {}
                         for l in res:gmatch("[^\r\n]+") do table.insert(lines, l) end
                         if #lines >= 2 then
-                            local t, u, f = lines[2]:match("%S+%s+(%d+)%s+(%d+)%s+(%d+)")
+                            local t, _, f = lines[2]:match("%S+%s+(%d+)%s+(%d+)%s+(%d+)")
                             if f then
                                 storage_info.total_mb = tonumber(t) or 0
                                 storage_info.free_mb = tonumber(f) or 0
@@ -537,16 +819,14 @@ local function handle_client(client, sound_module)
                 end
             end)
         end
-        local json = json_encode({
+        queue_response(c, 200, "application/json; charset=utf-8", json_encode({
             success = true,
             status = "online",
             device_ip = server_ip,
             port = server_port,
             tracks_count = #playlist,
             storage = storage_info
-        })
-        send_response(client, 200, "application/json; charset=utf-8", json)
-        client:close()
+        }))
         return
     end
 
@@ -560,7 +840,7 @@ local function handle_client(client, sound_module)
                 local is_builtin = BUILTIN_TRACKS[lower] or false
                 local is_custom = not is_builtin
                 local size = 0
-                if love and love.filesystem then
+                if love and love.filesystem and love.filesystem.getInfo then
                     local info = love.filesystem.getInfo(t.path)
                     if info and info.size then size = info.size end
                 end
@@ -593,62 +873,36 @@ local function handle_client(client, sound_module)
                 })
             end
         end
-        local json = json_encode({
+        queue_response(c, 200, "application/json; charset=utf-8", json_encode({
             success = true,
             tracks = tracks
-        })
-        send_response(client, 200, "application/json; charset=utf-8", json)
-        client:close()
+        }))
         return
     end
 
-    -- Audio stream and download endpoints
+    -- 5. Audio stream and download endpoints using zero-copy range streaming
     local stream_fn = path:match("^/api/stream/(.+)$") or path:match("^/api/download/(.+)$")
     if stream_fn then
         local is_dl = path:find("^/api/download/") ~= nil
         local safe_name = sanitize_filename(stream_fn)
-        local file_data = nil
-
-        if love and love.filesystem then
-            local ok, d = pcall(love.filesystem.read, "assets/music/" .. safe_name)
-            if ok and d then file_data = d end
-            if not file_data then
-                local ok2, d2 = pcall(love.filesystem.read, safe_name)
-                if ok2 and d2 then file_data = d2 end
-            end
-        end
-
-        if not file_data then
-            local candidates = {
-                "assets/music/" .. safe_name,
-                "gamedata/assets/music/" .. safe_name,
-                safe_name
-            }
-            for _, c in ipairs(candidates) do
-                local f = io.open(c, "rb")
-                if f then
-                    file_data = f:read("*a")
-                    f:close()
-                    break
-                end
-            end
-        end
-
-        if not file_data then
-            send_response(client, 404, "text/plain", "Audio file not found")
-            client:close()
+        local fh = open_asset_read_stream({
+            "assets/music/" .. safe_name,
+            "gamedata/assets/music/" .. safe_name,
+            safe_name
+        })
+        if not fh then
+            queue_response(c, 404, "text/plain", "Audio file not found")
             return
         end
 
-        local total_size = #file_data
-        local ext = safe_name:match("%.([^.]+)$")
-        ext = ext and ext:lower() or "mp3"
+        local total_size = fh.size or 0
+        local ext = (safe_name:match("%.([^.]+)$") or "mp3"):lower()
         local mime = "audio/mpeg"
         if ext == "ogg" then mime = "audio/ogg"
         elseif ext == "wav" then mime = "audio/wav" end
 
         local range_hdr = headers["range"]
-        local extra = {"Accept-Ranges: bytes"}
+        local extra = { "Accept-Ranges: bytes" }
         if is_dl then
             table.insert(extra, string.format('Content-Disposition: attachment; filename="%s"', safe_name))
         end
@@ -656,8 +910,8 @@ local function handle_client(client, sound_module)
         local is_head = (method == "HEAD")
         if range_hdr and not is_dl then
             if total_size == 0 then
-                send_response(client, 416, "text/plain", "", {"Content-Range: bytes */0"}, is_head)
-                client:close()
+                fh:close()
+                queue_response(c, 416, "text/plain", "", { "Content-Range: bytes */0" }, is_head)
                 return
             end
             local start_b, end_b
@@ -665,8 +919,8 @@ local function handle_client(client, sound_module)
             if suffix_len then
                 local n = tonumber(suffix_len) or 0
                 if n <= 0 then
-                    send_response(client, 416, "text/plain", "", {string.format("Content-Range: bytes */%d", total_size)}, is_head)
-                    client:close()
+                    fh:close()
+                    queue_response(c, 416, "text/plain", "", { string.format("Content-Range: bytes */%d", total_size) }, is_head)
                     return
                 end
                 start_b = math.max(0, total_size - n)
@@ -677,293 +931,188 @@ local function handle_client(client, sound_module)
                 end_b = tonumber(s_end) or (total_size - 1)
             end
             if not start_b or start_b >= total_size or end_b < start_b then
-                send_response(client, 416, "text/plain", "", {string.format("Content-Range: bytes */%d", total_size)}, is_head)
-                client:close()
+                fh:close()
+                queue_response(c, 416, "text/plain", "", { string.format("Content-Range: bytes */%d", total_size) }, is_head)
                 return
             end
             if end_b >= total_size then end_b = total_size - 1 end
-            local slice = file_data:sub(start_b + 1, end_b + 1)
+            local slice_len = end_b - start_b + 1
             table.insert(extra, string.format("Content-Range: bytes %d-%d/%d", start_b, end_b, total_size))
-            send_response(client, 206, mime, slice, extra, is_head)
+            queue_stream_response(c, 206, mime, fh, start_b, slice_len, extra, is_head)
         else
-            send_response(client, 200, mime, file_data, extra, is_head)
+            queue_stream_response(c, 200, mime, fh, 0, total_size, extra, is_head)
         end
-        client:close()
         return
     end
 
     -- 6. Font: GET /font/ClearSans-Bold.ttf or /assets/font/ClearSans-Bold.ttf
     if path == "/font/ClearSans-Bold.ttf" or path == "/assets/font/ClearSans-Bold.ttf" then
-        local font_data = nil
-        if love and love.filesystem then
-            local ok, d = pcall(love.filesystem.read, "assets/font/ClearSans-Bold.ttf")
-            if ok and d then font_data = d end
-        end
-        if not font_data then
-            local f = io.open("assets/font/ClearSans-Bold.ttf", "rb")
-            if f then font_data = f:read("*a"); f:close() end
-        end
-        if font_data then
-            send_response(client, 200, "font/ttf", font_data, {"Cache-Control: public, max-age=31536000, immutable"})
+        local fh = open_asset_read_stream({ "assets/font/ClearSans-Bold.ttf" })
+        if fh then
+            queue_stream_response(c, 200, "font/ttf", fh, 0, fh.size or 0, { "Cache-Control: public, max-age=31536000, immutable" }, method == "HEAD")
         else
-            send_response(client, 404, "text/plain", "Font not found")
+            queue_response(c, 404, "text/plain", "Font not found")
         end
-        client:close()
         return
     end
 
-    -- 7. Logo & Favicon: /assets/logo/logo_2048.png, /logo.png, /favicon.ico, /favicon.png
+    -- 7. Logo & Favicon
     if path == "/assets/logo/logo_2048.png" or path == "/logo.png" or path == "/favicon.ico" or path == "/favicon.png" then
-        local logo_data = nil
-        if love and love.filesystem then
-            local ok, d = pcall(love.filesystem.read, "assets/logo/logo_2048.png")
-            if ok and d then logo_data = d end
-        end
-        if not logo_data then
-            local f = io.open("assets/logo/logo_2048.png", "rb")
-            if f then logo_data = f:read("*a"); f:close() end
-        end
-        if logo_data then
-            send_response(client, 200, "image/png", logo_data, {"Cache-Control: public, max-age=86400"})
+        local fh = open_asset_read_stream({ "assets/logo/logo_2048.png" })
+        if fh then
+            queue_stream_response(c, 200, "image/png", fh, 0, fh.size or 0, { "Cache-Control: public, max-age=86400" }, method == "HEAD")
         else
-            send_response(client, 404, "text/plain", "Logo not found")
+            queue_response(c, 404, "text/plain", "Logo not found")
         end
-        client:close()
         return
     end
 
-    -- 8. File Upload: POST /api/upload
+    -- 8. Streaming File Upload: POST /api/upload
     if method == "POST" and path == "/api/upload" then
         local ct = headers["content-type"] or ""
         local boundary = ct:match('boundary="([^"]+)"') or ct:match("boundary=([^;%s]+)")
         local cl = tonumber(headers["content-length"]) or 0
 
-        if not boundary or cl <= 0 or cl > 50 * 1024 * 1024 then
-            send_response(client, 400, "application/json", json_encode({success = false, error = "Invalid upload request"}))
-            client:close()
+        if not boundary or cl <= 0 or cl > MAX_UPLOAD_BYTES then
+            local status = (cl > MAX_UPLOAD_BYTES) and 413 or 400
+            local msg = (cl > MAX_UPLOAD_BYTES) and "Upload exceeds 50 MB limit" or "Invalid upload request"
+            queue_response(c, status, "application/json; charset=utf-8", json_encode({ success = false, error = msg }))
             return
         end
 
-        local body, read_err = read_exact_bytes(client, cl)
-        if not body then
-            send_response(client, 400, "application/json; charset=utf-8", json_encode({success = false, error = "Upload connection interrupted: " .. tostring(read_err)}))
-            client:close()
-            return
-        end
-        local saved_files = {}
-
-        local delim = "--" .. boundary
-        local pos = 1
-        while true do
-            local start_p, end_p = body:find(delim, pos, true)
-            if not start_p then break end
-            local next_p = body:find(delim, end_p + 1, true)
-            if not next_p then break end
-
-            local part = body:sub(end_p + 1, next_p - 1)
-            local hdr_end = part:find("\r\n\r\n", 1, true)
-            if hdr_end then
-                local part_hdr = part:sub(1, hdr_end - 1)
-                local file_data = part:sub(hdr_end + 4)
-                if file_data:sub(-2) == "\r\n" then
-                    file_data = file_data:sub(1, -3)
-                end
-
-                local fn = part_hdr:match('filename="([^"]+)"')
-                if fn and fn ~= "" and #file_data > 0 then
-                    fn = sanitize_filename(fn)
-                    local ext = fn:match("%.([^.]+)$")
-                    ext = ext and ext:lower() or ""
-                    if ext == "mp3" or ext == "ogg" or ext == "wav" then
-                        local write_ok = false
-                        if love and love.filesystem then
-                            love.filesystem.createDirectory("assets/music")
-                            write_ok = love.filesystem.write("assets/music/" .. fn, file_data) == true
-                        else
-                            local f = io.open("assets/music/" .. fn, "wb")
-                            if f then
-                                local ok_w = f:write(file_data)
-                                f:close()
-                                write_ok = (ok_w ~= nil)
-                            end
-                        end
-                        if write_ok then
-                            table.insert(saved_files, fn)
-                        end
-                    end
-                end
-            end
-            pos = next_p
-        end
-
-        if #saved_files > 0 then
-            if sound_module and sound_module.reloadPlaylist then
-                sound_module.reloadPlaylist()
-            end
-            send_response(client, 200, "application/json; charset=utf-8", json_encode({
-                success = true,
-                uploaded = saved_files,
-                message = string.format("Successfully added %d track(s) to Jukebox!", #saved_files)
-            }))
-        else
-            send_response(client, 400, "application/json; charset=utf-8", json_encode({
-                success = false,
-                error = "No valid MP3, OGG, or WAV files found in upload."
-            }))
-        end
-        client:close()
+        c.mp_remaining = cl
+        c.mp_delim = "--" .. boundary
+        c.mp_sep = "\r\n--" .. boundary
+        c.mp_phase = "find_boundary"
+        c.mp_buf = ""
+        c.mp_saved = {}
+        c.mp_bytes_written = 0
+        c.mp_expect_done = false
+        c.state = "mp_stream"
         return
     end
 
-    -- 9. Delete Track: POST /api/delete
-    if method == "POST" and path == "/api/delete" then
+    -- 9. JSON body POST endpoints: /api/delete and /api/edit_track
+    if method == "POST" and (path == "/api/delete" or path == "/api/edit_track") then
         local cl = tonumber(headers["content-length"]) or 0
-        local body = read_exact_bytes(client, cl)
-        if not body then
-            send_response(client, 400, "application/json", json_encode({success = false, error = "Invalid request body"}))
-            client:close()
+        if cl <= 0 or cl > MAX_JSON_BODY_BYTES then
+            queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Invalid request body" }))
             return
         end
-        local data = json_decode_simple(body)
-        local fn = data.filename
+        c.body_remaining = cl
+        c.body_chunks = {}
+        c.state = "read_json_body"
+        return
+    end
 
+    -- Fallback 404
+    queue_response(c, 404, "text/plain", "Not Found")
+end
+
+local function handle_json_post(c, body, sound_module)
+    local path = c.path
+    local data = json_decode_simple(body)
+
+    if path == "/api/delete" then
+        local fn = data.filename
         if not fn or fn == "" then
-            send_response(client, 400, "application/json", json_encode({success = false, error = "Filename required"}))
-            client:close()
+            queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Filename required" }))
             return
         end
 
         local safe_name = sanitize_filename(fn)
         if BUILTIN_TRACKS[safe_name:lower()] then
-            send_response(client, 403, "application/json", json_encode({success = false, error = "Built-in tracks cannot be deleted"}))
-            client:close()
+            queue_response(c, 403, "application/json; charset=utf-8", json_encode({ success = false, error = "Built-in tracks cannot be deleted" }))
             return
         end
 
-        local removed = false
-        if love and love.filesystem then
-            removed = love.filesystem.remove("assets/music/" .. safe_name)
-        end
+        local removed = music_remove(safe_name)
         if not removed then
-            removed = os.remove("assets/music/" .. safe_name) ~= nil
+            queue_response(c, 404, "application/json; charset=utf-8", json_encode({ success = false, error = string.format("Track '%s' not found", safe_name) }))
+            return
         end
 
         if sound_module and sound_module.reloadPlaylist then
             sound_module.reloadPlaylist()
         end
 
-        send_response(client, 200, "application/json; charset=utf-8", json_encode({
+        queue_response(c, 200, "application/json; charset=utf-8", json_encode({
             success = true,
             message = string.format("Deleted track '%s'", safe_name)
         }))
-        client:close()
         return
     end
 
-    -- 10. Edit Track: POST /api/edit_track
-    if method == "POST" and path == "/api/edit_track" then
-        local cl = tonumber(headers["content-length"]) or 0
-        local body = read_exact_bytes(client, cl)
-        if not body then
-            send_response(client, 400, "application/json", json_encode({success = false, error = "Invalid request body"}))
-            client:close()
-            return
-        end
-        local data = json_decode_simple(body)
+    if path == "/api/edit_track" then
         local old_fn = data.old_filename
         local title = data.title or ""
         local artist = data.artist or ""
         local explicit_new = data.new_filename or ""
 
         if not old_fn or old_fn == "" then
-            send_response(client, 400, "application/json", json_encode({success = false, error = "Original filename required"}))
-            client:close()
+            queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Original filename required" }))
             return
         end
 
         local safe_old = sanitize_filename(old_fn)
         if BUILTIN_TRACKS[safe_old:lower()] then
-            send_response(client, 403, "application/json", json_encode({success = false, error = "Built-in tracks cannot be edited"}))
-            client:close()
+            queue_response(c, 403, "application/json; charset=utf-8", json_encode({ success = false, error = "Built-in tracks cannot be edited" }))
             return
         end
 
-        local ext = safe_old:match("%.([^.]+)$") or "mp3"
-        local raw_new
-        if explicit_new ~= "" then
-            raw_new = explicit_new
-            if not raw_new:match("%.([^.]+)$") then
-                raw_new = raw_new .. "." .. ext
-            end
-        elseif artist ~= "" then
-            raw_new = string.format("%s - %s.%s", title, artist, ext)
-        else
-            raw_new = string.format("%s.%s", title, ext)
+        if not music_is_writable_custom(safe_old) then
+            queue_response(c, 404, "application/json; charset=utf-8", json_encode({ success = false, error = "Original track not found" }))
+            return
         end
-        local safe_new = sanitize_filename(raw_new)
-        local new_ext = (safe_new:match("%.([^.]+)$") or ""):lower()
-        if new_ext ~= "mp3" and new_ext ~= "ogg" and new_ext ~= "wav" then
-            safe_new = safe_new .. "." .. ext
+
+        local ext = (safe_old:match("%.([^.]+)$") or "mp3"):lower()
+        local safe_new
+        if explicit_new ~= "" then
+            local clean_explicit = sanitize_filename(explicit_new)
+            local exp_ext = clean_explicit:match("%.([^.]+)$")
+            if exp_ext then
+                local low_ext = exp_ext:lower()
+                if low_ext ~= ext and (low_ext == "mp3" or low_ext == "ogg" or low_ext == "wav") then
+                    queue_response(c, 400, "application/json; charset=utf-8", json_encode({
+                        success = false,
+                        error = string.format("Cannot change audio format from .%s to .%s", ext, low_ext)
+                    }))
+                    return
+                elseif low_ext ~= ext then
+                    clean_explicit = clean_explicit .. "." .. ext
+                end
+            else
+                clean_explicit = clean_explicit .. "." .. ext
+            end
+            safe_new = sanitize_filename(clean_explicit)
+        elseif artist ~= "" then
+            safe_new = sanitize_filename(string.format("%s - %s.%s", title, artist, ext))
+        else
+            safe_new = sanitize_filename(string.format("%s.%s", title, ext))
         end
 
         if safe_new == safe_old then
-            send_response(client, 200, "application/json; charset=utf-8", json_encode({
+            queue_response(c, 200, "application/json; charset=utf-8", json_encode({
                 success = true,
                 old_filename = safe_old,
                 new_filename = safe_new,
                 message = string.format("Track '%s' unchanged", safe_new)
             }))
-            client:close()
             return
         end
 
         if BUILTIN_TRACKS[safe_new:lower()] then
-            send_response(client, 403, "application/json", json_encode({success = false, error = "Cannot overwrite a built-in track"}))
-            client:close()
+            queue_response(c, 403, "application/json; charset=utf-8", json_encode({ success = false, error = "Cannot overwrite a built-in track" }))
             return
         end
 
-        local ok_io = false
-        local err_msg = "Original track not found"
-        if love and love.filesystem then
-            local old_content = love.filesystem.read("assets/music/" .. safe_old)
-            if old_content then
-                local wrote = love.filesystem.write("assets/music/" .. safe_new, old_content)
-                if wrote then
-                    if safe_new:lower() ~= safe_old:lower() then
-                        love.filesystem.remove("assets/music/" .. safe_old)
-                    end
-                    ok_io = true
-                else
-                    err_msg = "Failed to write renamed track"
-                end
-            end
-        else
-            local f = io.open("assets/music/" .. safe_old, "rb")
-            if f then
-                local content = f:read("*a")
-                f:close()
-                local f2 = io.open("assets/music/" .. safe_new, "wb")
-                if f2 then
-                    local wrote = f2:write(content)
-                    f2:close()
-                    if wrote then
-                        if safe_new:lower() ~= safe_old:lower() then
-                            os.remove("assets/music/" .. safe_old)
-                        end
-                        ok_io = true
-                    else
-                        err_msg = "Failed to write renamed track"
-                    end
-                else
-                    err_msg = "Failed to open destination file"
-                end
-            end
+        if safe_new:lower() ~= safe_old:lower() and music_exists(safe_new) then
+            queue_response(c, 409, "application/json; charset=utf-8", json_encode({ success = false, error = "A track with that filename already exists" }))
+            return
         end
 
-        if not ok_io then
-            send_response(client, 404, "application/json; charset=utf-8", json_encode({success = false, error = err_msg}))
-            client:close()
+        if not music_rename(safe_old, safe_new) then
+            queue_response(c, 500, "application/json; charset=utf-8", json_encode({ success = false, error = "Failed to rename track" }))
             return
         end
 
@@ -971,31 +1120,433 @@ local function handle_client(client, sound_module)
             sound_module.reloadPlaylist()
         end
 
-        send_response(client, 200, "application/json; charset=utf-8", json_encode({
+        queue_response(c, 200, "application/json; charset=utf-8", json_encode({
             success = true,
             old_filename = safe_old,
             new_filename = safe_new,
             message = string.format("Renamed track to '%s'", safe_new)
         }))
-        client:close()
         return
     end
-
-    -- Fallback 404
-    send_response(client, 404, "text/plain", "Not Found")
-    client:close()
 end
 
--- Non-blocking client poll
+local function step_multipart_buffer(c, sound_module)
+    local progressed = true
+    while progressed do
+        progressed = false
+
+        if c.mp_phase == "find_boundary" then
+            local s_pos, e_pos = c.mp_buf:find(c.mp_delim, 1, true)
+            if s_pos then
+                local after_pos = e_pos + 1
+                if #c.mp_buf >= after_pos + 1 then
+                    local tail2 = c.mp_buf:sub(after_pos, after_pos + 1)
+                    if tail2 == "--" then
+                        c.mp_expect_done = true
+                        c.mp_buf = ""
+                        c.mp_remaining = 0
+                        progressed = true
+                        break
+                    elseif tail2 == "\r\n" then
+                        c.mp_buf = c.mp_buf:sub(after_pos + 2)
+                        c.mp_phase = "part_headers"
+                        progressed = true
+                    elseif tail2:sub(1, 1) == "\n" then
+                        c.mp_buf = c.mp_buf:sub(after_pos + 1)
+                        c.mp_phase = "part_headers"
+                        progressed = true
+                    else
+                        -- Spurious boundary prefix match inside noise, skip ahead
+                        c.mp_buf = c.mp_buf:sub(e_pos + 1)
+                        progressed = true
+                    end
+                elseif c.mp_remaining == 0 and c.mp_buf:sub(after_pos) == "--" then
+                    c.mp_expect_done = true
+                    c.mp_buf = ""
+                    break
+                end
+            else
+                -- Keep tail bytes long enough to detect a split boundary
+                local keep = #c.mp_delim + 2
+                if #c.mp_buf > keep then
+                    c.mp_buf = c.mp_buf:sub(-keep)
+                end
+            end
+
+        elseif c.mp_phase == "part_headers" then
+            local hdr_end = c.mp_buf:find("\r\n\r\n", 1, true)
+            local sep_len = 4
+            if not hdr_end then
+                hdr_end = c.mp_buf:find("\n\n", 1, true)
+                sep_len = 2
+            end
+            if hdr_end then
+                local part_hdr = c.mp_buf:sub(1, hdr_end - 1)
+                c.mp_buf = c.mp_buf:sub(hdr_end + sep_len)
+                local fn = part_hdr:match('filename="([^"]+)"')
+                c.mp_target_name = nil
+                c.mp_bytes_written = 0
+                if fn and fn ~= "" then
+                    fn = sanitize_filename(fn)
+                    local ext = (fn:match("%.([^.]+)$") or ""):lower()
+                    if ext == "mp3" or ext == "ogg" or ext == "wav" then
+                        local final_name = resolve_upload_filename(fn)
+                        local tmp_name = next_temp_tag() .. "_" .. final_name
+                        local wf = music_open_write(tmp_name)
+                        if wf then
+                            c.mp_target_name = final_name
+                            c.mp_tmp_name = tmp_name
+                            c.mp_file = wf
+                        end
+                    end
+                end
+                c.mp_phase = "part_body"
+                progressed = true
+            elseif #c.mp_buf > MAX_HEADER_BYTES then
+                cleanup_client_uploads(c)
+                queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Malformed multipart header" }))
+                return
+            end
+
+        elseif c.mp_phase == "part_body" then
+            local s_pos = c.mp_buf:find(c.mp_sep, 1, true)
+            local sep_prefix = 2
+            if not s_pos then
+                local lf_sep = "\n" .. c.mp_delim
+                s_pos = c.mp_buf:find(lf_sep, 1, true)
+                sep_prefix = 1
+            end
+            if s_pos then
+                if s_pos > 1 and c.mp_file then
+                    local tail_data = c.mp_buf:sub(1, s_pos - 1)
+                    if #tail_data > 0 then
+                        if not c.mp_file:write(tail_data) then
+                            cleanup_client_uploads(c)
+                            queue_response(c, 500, "application/json; charset=utf-8", json_encode({ success = false, error = "Failed writing uploaded track" }))
+                            return
+                        end
+                        c.mp_bytes_written = c.mp_bytes_written + #tail_data
+                    end
+                end
+                if c.mp_file then
+                    c.mp_file:close()
+                    c.mp_file = nil
+                    if c.mp_bytes_written > 0 and c.mp_target_name and c.mp_tmp_name then
+                        if music_commit_temp(c.mp_tmp_name, c.mp_target_name) then
+                            table.insert(c.mp_saved, c.mp_target_name)
+                        else
+                            music_remove(c.mp_tmp_name)
+                        end
+                    elseif c.mp_tmp_name then
+                        music_remove(c.mp_tmp_name)
+                    end
+                    c.mp_tmp_name = nil
+                    c.mp_target_name = nil
+                end
+                c.mp_buf = c.mp_buf:sub(s_pos + sep_prefix)
+                c.mp_phase = "find_boundary"
+                progressed = true
+            else
+                local keep = #c.mp_sep + 2
+                if #c.mp_buf > keep then
+                    local safe_len = #c.mp_buf - keep
+                    if c.mp_file and safe_len > 0 then
+                        local chunk = c.mp_buf:sub(1, safe_len)
+                        if not c.mp_file:write(chunk) then
+                            cleanup_client_uploads(c)
+                            queue_response(c, 500, "application/json; charset=utf-8", json_encode({ success = false, error = "Failed writing uploaded track" }))
+                            return
+                        end
+                        c.mp_bytes_written = c.mp_bytes_written + safe_len
+                    end
+                    c.mp_buf = c.mp_buf:sub(safe_len + 1)
+                    progressed = true
+                end
+            end
+        end
+    end
+
+    if c.mp_expect_done or c.mp_remaining <= 0 then
+        cleanup_client_uploads(c)
+        if #c.mp_saved > 0 then
+            if sound_module and sound_module.reloadPlaylist then
+                sound_module.reloadPlaylist()
+            end
+            queue_response(c, 200, "application/json; charset=utf-8", json_encode({
+                success = true,
+                uploaded = c.mp_saved,
+                message = string.format("Successfully added %d track(s) to Jukebox!", #c.mp_saved)
+            }))
+        else
+            queue_response(c, 400, "application/json; charset=utf-8", json_encode({
+                success = false,
+                error = "No valid MP3, OGG, or WAV files found in upload."
+            }))
+        end
+    end
+end
+
+local function step_client(c, sound_module, now, budget)
+    if c.closed or not c.client then return false, 0 end
+    local bytes_done = 0
+
+    if c.state == "read_headers" then
+        for _ = 1, 64 do
+            local line, err, partial = c.client:receive("*l")
+            if line then
+                c.last_active = now
+                if partial and #partial > 0 then
+                    line = (c.line_partial or "") .. line
+                    c.line_partial = nil
+                elseif c.line_partial then
+                    line = c.line_partial .. line
+                    c.line_partial = nil
+                end
+                c.header_bytes = (c.header_bytes or 0) + #line + 2
+                if c.header_bytes > MAX_HEADER_BYTES then
+                    queue_response(c, 400, "text/plain", "Headers too large")
+                    return true, bytes_done
+                end
+
+                if not c.method then
+                    local method, raw_path = line:match("^(%u+)%s+(%S+)")
+                    if not method or not raw_path then
+                        close_client(c)
+                        return false, bytes_done
+                    end
+                    local path = raw_path:match("^([^?]+)") or raw_path
+                    c.method = method
+                    c.path = url_decode(path)
+                    c.headers = {}
+                elseif line == "" or line == "\r" then
+                    if c.headers["expect"] and c.headers["expect"]:lower():find("100%-continue") and c.method == "POST" then
+                        pcall(function() c.client:send("HTTP/1.1 100 Continue\r\n\r\n") end)
+                    end
+                    dispatch_request(c, sound_module)
+                    return true, bytes_done
+                else
+                    local k, v = line:match("^([^:]+):%s*(.*)$")
+                    if k and v then
+                        c.headers[k:lower()] = v:gsub("\r$", "")
+                    end
+                end
+            elseif err == "timeout" then
+                if partial and #partial > 0 then
+                    c.last_active = now
+                    c.line_partial = (c.line_partial or "") .. partial
+                    if #c.line_partial > MAX_HEADER_BYTES then
+                        queue_response(c, 400, "text/plain", "Header line too large")
+                        return true, bytes_done
+                    end
+                elseif (now - c.last_active) > IDLE_HEADER_TIMEOUT then
+                    close_client(c)
+                    return false, bytes_done
+                end
+                return false, bytes_done
+            else
+                close_client(c)
+                return false, bytes_done
+            end
+        end
+        return true, bytes_done
+
+    elseif c.state == "read_json_body" then
+        while c.body_remaining > 0 and bytes_done < budget do
+            local to_read = math.min(c.body_remaining, IO_CHUNK_BYTES)
+            local data, err, partial = c.client:receive(to_read)
+            local got = (data and #data > 0 and data) or (partial and #partial > 0 and partial) or nil
+            if got then
+                c.last_active = now
+                table.insert(c.body_chunks, got)
+                c.body_remaining = c.body_remaining - #got
+                bytes_done = bytes_done + #got
+            elseif err == "timeout" then
+                if (now - c.last_active) > IDLE_TRANSFER_TIMEOUT then
+                    close_client(c)
+                end
+                return false, bytes_done
+            else
+                queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Invalid request body" }))
+                return true, bytes_done
+            end
+        end
+        if c.body_remaining <= 0 then
+            handle_json_post(c, table.concat(c.body_chunks), sound_module)
+            c.body_chunks = nil
+            return true, bytes_done
+        end
+        return false, bytes_done
+
+    elseif c.state == "mp_stream" then
+        while c.mp_remaining > 0 and not c.mp_expect_done and bytes_done < budget do
+            local room = math.max(1024, IO_CHUNK_BYTES - #c.mp_buf)
+            local to_read = math.min(c.mp_remaining, room)
+            local data, err, partial = c.client:receive(to_read)
+            local got = (data and #data > 0 and data) or (partial and #partial > 0 and partial) or nil
+            if got then
+                c.last_active = now
+                c.mp_buf = c.mp_buf .. got
+                c.mp_remaining = c.mp_remaining - #got
+                bytes_done = bytes_done + #got
+                step_multipart_buffer(c, sound_module)
+                if c.state ~= "mp_stream" then
+                    return true, bytes_done
+                end
+            elseif err == "timeout" then
+                if (now - c.last_active) > IDLE_TRANSFER_TIMEOUT then
+                    cleanup_client_uploads(c)
+                    close_client(c)
+                end
+                return false, bytes_done
+            else
+                cleanup_client_uploads(c)
+                queue_response(c, 400, "application/json; charset=utf-8", json_encode({ success = false, error = "Upload connection interrupted: " .. tostring(err) }))
+                return true, bytes_done
+            end
+        end
+        if c.state == "mp_stream" and (c.mp_remaining <= 0 or c.mp_expect_done) then
+            step_multipart_buffer(c, sound_module)
+            return true, bytes_done
+        end
+        return false, bytes_done
+
+    elseif c.state == "send_buf" then
+        local total = #c.send_buf
+        while c.send_pos < total and bytes_done < budget do
+            local end_pos = math.min(total, c.send_pos + IO_CHUNK_BYTES)
+            local ok_i, err, partial_i = c.client:send(c.send_buf, c.send_pos + 1, end_pos)
+            local next_pos = ok_i or partial_i
+            if next_pos and next_pos > c.send_pos then
+                bytes_done = bytes_done + (next_pos - c.send_pos)
+                c.send_pos = next_pos
+                c.last_active = now
+            elseif err == "timeout" then
+                if (now - c.last_active) > IDLE_TRANSFER_TIMEOUT then
+                    close_client(c)
+                end
+                return false, bytes_done
+            else
+                close_client(c)
+                return false, bytes_done
+            end
+        end
+        if c.send_pos >= total then
+            close_client(c)
+        end
+        return false, bytes_done
+
+    elseif c.state == "send_stream" then
+        local hdr_total = #c.stream_hdr
+        while c.stream_hdr_pos < hdr_total and bytes_done < budget do
+            local ok_i, err, partial_i = c.client:send(c.stream_hdr, c.stream_hdr_pos + 1, hdr_total)
+            local next_pos = ok_i or partial_i
+            if next_pos and next_pos > c.stream_hdr_pos then
+                bytes_done = bytes_done + (next_pos - c.stream_hdr_pos)
+                c.stream_hdr_pos = next_pos
+                c.last_active = now
+            elseif err == "timeout" then
+                if (now - c.last_active) > IDLE_TRANSFER_TIMEOUT then
+                    close_client(c)
+                end
+                return false, bytes_done
+            else
+                close_client(c)
+                return false, bytes_done
+            end
+        end
+        if c.stream_hdr_pos < hdr_total then
+            return false, bytes_done
+        end
+
+        while (c.stream_remaining > 0 or (c.stream_chunk and c.stream_chunk_pos < #c.stream_chunk)) and bytes_done < budget do
+            if not c.stream_chunk or c.stream_chunk_pos >= #c.stream_chunk then
+                local to_read = math.min(c.stream_remaining, IO_CHUNK_BYTES)
+                local chunk = c.read_file:read(to_read)
+                if not chunk or #chunk == 0 then
+                    close_client(c)
+                    return false, bytes_done
+                end
+                c.stream_chunk = chunk
+                c.stream_chunk_pos = 0
+                c.stream_remaining = c.stream_remaining - #chunk
+            end
+            local ok_i, err, partial_i = c.client:send(c.stream_chunk, c.stream_chunk_pos + 1, #c.stream_chunk)
+            local next_pos = ok_i or partial_i
+            if next_pos and next_pos > c.stream_chunk_pos then
+                bytes_done = bytes_done + (next_pos - c.stream_chunk_pos)
+                c.stream_chunk_pos = next_pos
+                c.last_active = now
+            elseif err == "timeout" then
+                if (now - c.last_active) > IDLE_TRANSFER_TIMEOUT then
+                    close_client(c)
+                end
+                return false, bytes_done
+            else
+                close_client(c)
+                return false, bytes_done
+            end
+        end
+        if c.stream_remaining <= 0 and (not c.stream_chunk or c.stream_chunk_pos >= #c.stream_chunk) then
+            close_client(c)
+        end
+        return false, bytes_done
+    end
+
+    close_client(c)
+    return false, bytes_done
+end
+
+-- Non-blocking client accept and incremental request/transfer loop
 function jukebox_web_server.update(sound_module)
     if not server then return end
 
-    -- Cap client accept limit per tick
+    local start_t = now_sec()
+
+    -- Accept pending connections non-blockingly
     for _ = 1, 4 do
-        local client, err = server:accept()
+        local client = server:accept()
         if client then
-            pcall(handle_client, client, sound_module)
+            if #active_clients >= MAX_ACTIVE_CLIENTS then
+                pcall(function() client:close() end)
+            else
+                pcall(function() client:settimeout(0) end)
+                table.insert(active_clients, {
+                    client = client,
+                    state = "read_headers",
+                    last_active = start_t,
+                })
+            end
         else
+            break
+        end
+    end
+
+    if #active_clients == 0 then return end
+
+    local remaining_budget = TICK_BYTE_BUDGET
+    local i = 1
+    while i <= #active_clients do
+        local c = active_clients[i]
+        local loop_again = true
+        local safety_steps = 0
+        while loop_again and not c.closed and safety_steps < 8 do
+            safety_steps = safety_steps + 1
+            local ok_step, cont_or_err, used = pcall(step_client, c, sound_module, now_sec(), math.max(1024, remaining_budget))
+            if not ok_step then
+                close_client(c)
+                break
+            end
+            remaining_budget = remaining_budget - (used or 0)
+            loop_again = (cont_or_err == true) and (remaining_budget > 0) and ((now_sec() - start_t) < TICK_TIME_BUDGET)
+        end
+
+        if c.closed then
+            table.remove(active_clients, i)
+        else
+            i = i + 1
+        end
+
+        if remaining_budget <= 0 or (now_sec() - start_t) >= TICK_TIME_BUDGET then
             break
         end
     end

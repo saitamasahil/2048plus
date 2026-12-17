@@ -443,6 +443,7 @@ function sound.initPlaylist(keepSource)
 end
 
 function sound.reloadPlaylist()
+    local old_idx = currentBgmIdx
     local old_path = (currentBgmIdx > 0 and bgmPlaylist[currentBgmIdx]) and bgmPlaylist[currentBgmIdx].path or nil
     sound.initPlaylist(true)
     local found = false
@@ -455,12 +456,45 @@ function sound.reloadPlaylist()
             end
         end
     end
-    if not found and old_path and currentBgmSource then
-        currentBgmSource:stop()
-        currentBgmSource = nil
+    if found then
+        if _G.jukebox_eq_track_id ~= nil then
+            _G.jukebox_eq_track_id = currentBgmIdx
+        end
+        if old_idx ~= currentBgmIdx and old_idx > 0 and _G.jukebox_eq_states then
+            local prev_state = _G.jukebox_eq_states[old_idx]
+            if prev_state then
+                _G.jukebox_eq_states = { [currentBgmIdx] = prev_state }
+            end
+        end
+    elseif old_path then
+        if currentBgmSource then
+            pcall(function() currentBgmSource:stop() end)
+            currentBgmSource = nil
+        end
         currentBgmIdx = 0
+        bgmPausedByUser = false
+        bgmStoppedBySystem = false
+        bgmStartDelay = 0
+        _G.jukebox_prev_track = nil
+        _G.jukebox_eq_track_id = nil
+        _G.jukebox_eq_states = {}
     end
-    return #bgmPlaylist
+
+    local count = #bgmPlaylist
+    local max_sel = math.max(1, count)
+    if _G.jukebox_selection then
+        _G.jukebox_selection = math.max(1, math.min(max_sel, _G.jukebox_selection))
+    end
+    if _G.jukebox_anim_sel_idx then
+        _G.jukebox_anim_sel_idx = math.max(1, math.min(max_sel, _G.jukebox_anim_sel_idx))
+    end
+    if _G.jukebox_target_scroll then
+        _G.jukebox_target_scroll = math.max(0, math.min(math.max(0, count - 1), _G.jukebox_target_scroll))
+    end
+    if _G.jukebox_scroll_offset then
+        _G.jukebox_scroll_offset = math.max(0, math.min(math.max(0, count - 1), _G.jukebox_scroll_offset))
+    end
+    return count
 end
 
 function sound.getPlaylist()
@@ -469,6 +503,7 @@ end
 
 local server_ip = nil
 local server_port = 8048
+local server_requested_port = 8048
 local server_process_running = false
 local server_active_ip = nil
 local server_active_port = 8048
@@ -500,6 +535,25 @@ function sound.isValidLanIp(ip)
     return is_valid_lan_ip(ip)
 end
 
+function sound.getWebServerPort()
+    if server_process_running and server_active_port then
+        return tonumber(server_active_port) or 8048
+    end
+    return tonumber(server_port) or 8048
+end
+
+function sound.getWebServerUrl()
+    local port = sound.getWebServerPort()
+    if server_ip and is_valid_lan_ip(server_ip) then
+        return string.format("http://%s:%d", server_ip, port)
+    end
+    local ok_wifi, ip = sound.has_wifi()
+    if ok_wifi and ip then
+        return string.format("http://%s:%d", ip, port)
+    end
+    return nil
+end
+
 local function is_gadget_iface(iface)
     if not iface then return true end
     iface = iface:lower()
@@ -507,13 +561,14 @@ local function is_gadget_iface(iface)
 end
 
 function sound.getQrImage(expected_url)
+    local active_port = sound.getWebServerPort()
     if not expected_url then
         if server_ip and is_valid_lan_ip(server_ip) then
-            expected_url = string.format("http://%s:%d", server_ip, server_port or 8048)
+            expected_url = string.format("http://%s:%d", server_ip, active_port)
         else
             local ok_wifi, ip = sound.has_wifi()
             if ok_wifi and ip then
-                expected_url = string.format("http://%s:%d", ip, server_port or 8048)
+                expected_url = string.format("http://%s:%d", ip, active_port)
             end
         end
     end
@@ -523,14 +578,17 @@ function sound.getQrImage(expected_url)
     end
 
     local exp_ip, exp_port = expected_url:match("^https?://([^:/]+):?(%d*)/?")
-    exp_port = (exp_port and exp_port ~= "") and (tonumber(exp_port) or 8048) or 8048
+    exp_port = (exp_port and exp_port ~= "") and (tonumber(exp_port) or active_port) or active_port
 
-    -- Restart server if IP or port changed
+    -- Restart server if IP changed, modal needs server started, or an explicit new port differs from both bound and requested fallback port
     local now = love and love.timer and love.timer.getTime and love.timer.getTime() or os.clock()
     if exp_ip and is_valid_lan_ip(exp_ip) then
         local needs_restart = false
-        if server_process_running and (server_active_ip ~= exp_ip or (server_active_port and tonumber(server_active_port) ~= tonumber(exp_port))) then
-            needs_restart = true
+        if server_process_running then
+            local port_mismatch = tonumber(server_active_port) ~= tonumber(exp_port) and tonumber(server_requested_port) ~= tonumber(exp_port)
+            if server_active_ip ~= exp_ip or port_mismatch then
+                needs_restart = true
+            end
         elseif not server_process_running and _G.jukebox_web_modal then
             needs_restart = true
         end
@@ -566,16 +624,17 @@ function sound.getQrImage(expected_url)
     return qr_image
 end
 
-function sound.get_ip_address(force_refresh)
+function sound.get_ip_address(force_refresh, allow_shell)
     if not force_refresh and server_ip and is_valid_lan_ip(server_ip) then
         return server_ip
     end
 
-    -- UDP socket route check
+    -- Fast non-blocking kernel UDP route probe without DNS queries
     local ok_sock, socket = pcall(require, "socket")
     if ok_sock and socket and socket.udp then
         local u = socket.udp()
         if u then
+            pcall(function() u:settimeout(0) end)
             local ok_peer = pcall(function() u:setpeername("8.8.8.8", 80) end)
             if ok_peer then
                 local ip = u:getsockname()
@@ -590,44 +649,33 @@ function sound.get_ip_address(force_refresh)
         end
     end
 
-    -- Hostname resolution fallback
-    if ok_sock and socket and socket.dns and socket.dns.gethostname and socket.dns.toip then
-        local ok_host, host = pcall(socket.dns.gethostname)
-        if ok_host and host then
-            local ok_toip, ip = pcall(socket.dns.toip, host)
-            if ok_toip and is_valid_lan_ip(ip) then
-                server_ip = ip
-                return ip
-            end
-        end
-    end
-
-    -- 2. Single consolidated query for all active interface IPs on Linux
-    local h_all = io.popen("ip -4 -o addr show 2>/dev/null")
-    if h_all then
-        local res = h_all:read("*a")
-        h_all:close()
-        if res then
-            for line in res:gmatch("[^\r\n]+") do
-                local iface, ip = line:match("%d+:%s+([%w%-_]+)%s+inet%s+(%d+%.%d+%.%d+%.%d+)")
-                if iface and ip and not is_gadget_iface(iface) and is_valid_lan_ip(ip) then
-                    server_ip = ip
-                    return ip
+    -- Only spawn shell interface probes on explicit forced checks to avoid periodic offline stutters
+    if allow_shell then
+        local h_all = io.popen("ip -4 -o addr show 2>/dev/null")
+        if h_all then
+            local res = h_all:read("*a")
+            h_all:close()
+            if res then
+                for line in res:gmatch("[^\r\n]+") do
+                    local iface, ip = line:match("%d+:%s+([%w%-_]+)%s+inet%s+(%d+%.%d+%.%d+%.%d+)")
+                    if iface and ip and not is_gadget_iface(iface) and is_valid_lan_ip(ip) then
+                        server_ip = ip
+                        return ip
+                    end
                 end
             end
         end
-    end
 
-    -- 3. Fallback: hostname -I
-    local h2 = io.popen("hostname -I 2>/dev/null")
-    if h2 then
-        local res = h2:read("*a")
-        h2:close()
-        if res then
-            for token in res:gmatch("%S+") do
-                if is_valid_lan_ip(token) and token ~= "192.168.7.1" then
-                    server_ip = token
-                    return token
+        local h2 = io.popen("hostname -I 2>/dev/null")
+        if h2 then
+            local res = h2:read("*a")
+            h2:close()
+            if res then
+                for token in res:gmatch("%S+") do
+                    if is_valid_lan_ip(token) and token ~= "192.168.7.1" then
+                        server_ip = token
+                        return token
+                    end
                 end
             end
         end
@@ -643,7 +691,7 @@ function sound.has_wifi(force)
         return cached_has_wifi, cached_wifi_ip
     end
     last_ip_check = now
-    local ip = sound.get_ip_address(true)
+    local ip = sound.get_ip_address(true, force == true)
     if not is_valid_lan_ip(ip) then
         -- Allow one transient miss while running, then recheck in 1s before tearing down
         if not force and cached_has_wifi and cached_wifi_ip and server_process_running and wifi_fail_count < 1 then
@@ -670,6 +718,7 @@ end
 
 function sound.startWebServer(port)
     port = tonumber(port) or 8048
+    server_requested_port = port
     last_server_start_time = love and love.timer and love.timer.getTime and love.timer.getTime() or os.clock()
 
     local ok_wifi, ip = sound.has_wifi(true)
@@ -677,16 +726,11 @@ function sound.startWebServer(port)
         server_ip = "127.0.0.1"
         server_port = port
         server_active_ip = nil
+        server_active_port = port
         server_process_running = false
         qr_image = nil
         qr_image_url = nil
         return "127.0.0.1", port
-    end
-
-    local target_url = string.format("http://%s:%d", ip, port)
-    if qr_image_url ~= target_url then
-        qr_image = nil
-        qr_image_url = nil
     end
 
     local ok_jws, jws = pcall(require, "scripts.jukebox_web_server")
@@ -697,7 +741,12 @@ function sound.startWebServer(port)
             server_ip = act_ip
             server_port = tonumber(act_port or port) or 8048
             server_active_ip = act_ip
-            server_active_port = tonumber(act_port or port) or 8048
+            server_active_port = server_port
+            local target_url = string.format("http://%s:%d", act_ip, server_active_port)
+            if qr_image_url ~= target_url then
+                qr_image = nil
+                qr_image_url = nil
+            end
             sound.getQrImage(target_url)
             return act_ip, server_active_port
         end
@@ -715,6 +764,8 @@ function sound.stopWebServer()
     server_process_running = false
     server_active_ip = nil
     server_active_port = 8048
+    server_requested_port = 8048
+    server_port = 8048
     return sound.reloadPlaylist()
 end
 

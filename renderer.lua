@@ -17497,7 +17497,8 @@ function renderer.drawJukebox(selection, skip_transition)
             ip = sound_mod.get_ip_address()
             has_wifi = sound_mod.isValidLanIp and sound_mod.isValidLanIp(ip) or (ip and ip ~= "127.0.0.1" and not ip:match("^127%.") and not ip:match("^169%.254%.") and not ip:match("^192%.168%.7%.1$"))
         end
-        local url = has_wifi and ("http://" .. ip .. ":8048") or nil
+        local active_port = (sound_mod.getWebServerPort and sound_mod.getWebServerPort()) or 8048
+        local url = has_wifi and ("http://" .. ip .. ":" .. tostring(active_port)) or nil
         local qr_img = has_wifi and sound_mod.getQrImage and sound_mod.getQrImage(url) or nil
         local content_y = my + math.floor(58 * scale)
 

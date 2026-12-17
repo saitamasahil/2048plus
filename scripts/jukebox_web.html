@@ -4890,7 +4890,12 @@ function uploadFiles(files) {
       }
       loadTracks();
     } else {
-      showToast("Upload failed! Check handheld storage.");
+      let errMsg = "Upload failed! Check handheld storage.";
+      try {
+        const errRes = JSON.parse(xhr.responseText);
+        if (errRes && errRes.error) errMsg = errRes.error;
+      } catch (_) {}
+      showToast(errMsg);
     }
   };
 
