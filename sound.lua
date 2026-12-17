@@ -35,6 +35,10 @@ local duckTimer = 0
 local bgmStoppedBySystem = false
 local bgmPausedByUser = false
 local bgmLoadRetryTimer = 0
+local bgmPlayStartTime = 0
+local bgmConsecutiveQuickStops = 0
+local bgmQuickStopCooldown = 0
+local bgmQuickStopPending = false
 
 local activeJoystick = nil
 
@@ -446,6 +450,10 @@ function sound.reloadPlaylist()
     local old_idx = currentBgmIdx
     local old_path = (currentBgmIdx > 0 and bgmPlaylist[currentBgmIdx]) and bgmPlaylist[currentBgmIdx].path or nil
     sound.initPlaylist(true)
+    bgmConsecutiveQuickStops = 0
+    bgmQuickStopCooldown = 0
+    bgmQuickStopPending = false
+    bgmLoadRetryTimer = 0
     local found = false
     if old_path then
         for i, t in ipairs(bgmPlaylist) do
@@ -788,6 +796,10 @@ function sound.stopBgm()
     bgmStoppedBySystem = false
     bgmPausedByUser = false
     bgmLoadRetryTimer = 0
+    bgmPlayStartTime = 0
+    bgmConsecutiveQuickStops = 0
+    bgmQuickStopCooldown = 0
+    bgmQuickStopPending = false
 end
 
 function sound.enterJukebox()
@@ -826,6 +838,80 @@ function sound.exitJukebox()
     _G.jukebox_card_change_time = 0
 end
 
+local function recordJukeboxTrackPlay(track)
+    if _G.appState == "JUKEBOX" and _G.stats and track then
+        _G.stats.played_bgm_ids = _G.stats.played_bgm_ids or {}
+        local key = track.title or track.path or tostring(currentBgmIdx)
+        if not _G.stats.played_bgm_ids[key] then
+            _G.stats.played_bgm_ids[key] = true
+            local count = 0
+            for _ in pairs(_G.stats.played_bgm_ids) do count = count + 1 end
+            if count >= 5 and _G.unlockAchievement then
+                _G.unlockAchievement("ach_melody_maker")
+            end
+            local save_mod = require("save")
+            if save_mod and save_mod.saveStats then save_mod.saveStats(_G.stats) end
+        end
+    end
+end
+
+local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
+    local count = #bgmPlaylist
+    if count == 0 then return false end
+
+    bgmStoppedBySystem = false
+    bgmPausedByUser = false
+
+    if currentBgmSource then
+        pcall(function() currentBgmSource:stop() end)
+        currentBgmSource = nil
+    end
+
+    local dir = (step_dir == -1) and -1 or 1
+    local delay = start_delay or 0
+    local now = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
+
+    for attempt = 1, count do
+        local idx = ((start_idx - 1 + (attempt - 1) * dir) % count) + 1
+        local track = bgmPlaylist[idx]
+        if track and track.path then
+            local success, source = pcall(love.audio.newSource, track.path, "stream")
+            if success and source then
+                pcall(function() source:setVolume(0.55) end)
+                if delay > 0 then
+                    currentBgmIdx = idx
+                    currentBgmSource = source
+                    bgmStartDelay = delay
+                    bgmLoadRetryTimer = 0
+                    return true
+                else
+                    local ok_play, play_res = pcall(function() return source:play() end)
+                    local ok_playing, is_playing = pcall(function() return source:isPlaying() end)
+                    if ok_play and play_res ~= false and (not ok_playing or is_playing ~= false) then
+                        currentBgmIdx = idx
+                        currentBgmSource = source
+                        bgmStartDelay = 0
+                        bgmLoadRetryTimer = 0
+                        bgmPlayStartTime = now
+                        _G.jukebox_card_change_time = now
+                        recordJukeboxTrackPlay(track)
+                        return true
+                    end
+                    pcall(function() source:stop() end)
+                end
+            end
+            print("Failed to load music track: " .. tostring(track.path))
+        end
+    end
+
+    currentBgmIdx = 0
+    currentBgmSource = nil
+    bgmStartDelay = 0
+    bgmLoadRetryTimer = 1.5
+    bgmConsecutiveQuickStops = 0
+    return false
+end
+
 function sound.startFreshGameBgm()
     if #bgmPlaylist == 0 then return end
     sound.stopBgm()
@@ -835,117 +921,32 @@ function sound.startFreshGameBgm()
         new_idx = (new_idx % #bgmPlaylist) + 1
     end
 
-    local track = bgmPlaylist[new_idx]
-
-    local success, source = pcall(love.audio.newSource, track.path, "stream")
-    if success and source then
-        currentBgmIdx = new_idx
-        currentBgmSource = source
-        currentBgmSource:setVolume(0.55)
-        bgmStartDelay = 2.0
-        bgmStoppedBySystem = false
-        bgmPausedByUser = false
-        bgmLoadRetryTimer = 0
-    else
-        bgmLoadRetryTimer = 0.75
-        print("Failed to load music track: " .. tostring(track.path))
-    end
+    tryLoadAndPlayBgm(new_idx, 1, 2.0)
 end
 
 function sound.playNextBgm()
     if #bgmPlaylist == 0 then return end
 
-    bgmStoppedBySystem = false
-    bgmPausedByUser = false
-
     if currentBgmIdx > 0 and currentBgmIdx <= #bgmPlaylist then
         _G.jukebox_prev_track = bgmPlaylist[currentBgmIdx]
     end
 
-    if currentBgmSource then
-        currentBgmSource:stop()
-        currentBgmSource = nil
-    end
-
-    currentBgmIdx = currentBgmIdx + 1
-    if currentBgmIdx > #bgmPlaylist then
-        currentBgmIdx = 1
-    end
-
-    local track = bgmPlaylist[currentBgmIdx]
-    local success, source = pcall(love.audio.newSource, track.path, "stream")
-    if success and source then
-        currentBgmSource = source
-        currentBgmSource:setVolume(0.55)
-        currentBgmSource:play()
-        bgmStartDelay = 0
-        _G.jukebox_card_change_time = love.timer.getTime()
-
-        if _G.appState == "JUKEBOX" and _G.stats then
-            _G.stats.played_bgm_ids = _G.stats.played_bgm_ids or {}
-            local key = track.title or track.path or tostring(currentBgmIdx)
-            if not _G.stats.played_bgm_ids[key] then
-                _G.stats.played_bgm_ids[key] = true
-                local count = 0
-                for _ in pairs(_G.stats.played_bgm_ids) do count = count + 1 end
-                if count >= 5 and _G.unlockAchievement then
-                    _G.unlockAchievement("ach_melody_maker")
-                end
-                local save = require("save")
-                if save and save.saveStats then save.saveStats(_G.stats) end
-            end
-        end
-    else
-        print("Failed to load music track: " .. tostring(track.path))
-    end
+    local next_idx = (currentBgmIdx % #bgmPlaylist) + 1
+    tryLoadAndPlayBgm(next_idx, 1, 0)
 end
 
 function sound.playPrevBgm()
     if #bgmPlaylist == 0 then return end
 
-    bgmStoppedBySystem = false
-    bgmPausedByUser = false
-
     if currentBgmIdx > 0 and currentBgmIdx <= #bgmPlaylist then
         _G.jukebox_prev_track = bgmPlaylist[currentBgmIdx]
     end
 
-    if currentBgmSource then
-        currentBgmSource:stop()
-        currentBgmSource = nil
+    local prev_idx = currentBgmIdx - 1
+    if prev_idx < 1 then
+        prev_idx = #bgmPlaylist
     end
-
-    currentBgmIdx = currentBgmIdx - 1
-    if currentBgmIdx < 1 then
-        currentBgmIdx = #bgmPlaylist
-    end
-
-    local track = bgmPlaylist[currentBgmIdx]
-    local success, source = pcall(love.audio.newSource, track.path, "stream")
-    if success and source then
-        currentBgmSource = source
-        currentBgmSource:setVolume(0.55)
-        currentBgmSource:play()
-        bgmStartDelay = 0
-        _G.jukebox_card_change_time = love.timer.getTime()
-
-        if _G.appState == "JUKEBOX" and _G.stats then
-            _G.stats.played_bgm_ids = _G.stats.played_bgm_ids or {}
-            local key = track.title or track.path or tostring(currentBgmIdx)
-            if not _G.stats.played_bgm_ids[key] then
-                _G.stats.played_bgm_ids[key] = true
-                local count = 0
-                for _ in pairs(_G.stats.played_bgm_ids) do count = count + 1 end
-                if count >= 5 and _G.unlockAchievement then
-                    _G.unlockAchievement("ach_melody_maker")
-                end
-                local save = require("save")
-                if save and save.saveStats then save.saveStats(_G.stats) end
-            end
-        end
-    else
-        print("Failed to load music track: " .. tostring(track.path))
-    end
+    tryLoadAndPlayBgm(prev_idx, -1, 0)
 end
 
 function sound.recoverBgmStream()
@@ -982,6 +983,7 @@ function sound.recoverBgmStream()
         end
         bgmStartDelay = 0
         bgmStoppedBySystem = false
+        bgmPlayStartTime = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
     else
         sound.playNextBgm()
     end
@@ -1093,13 +1095,40 @@ function sound.update(dt)
     if bgmLoadRetryTimer > 0 then
         bgmLoadRetryTimer = math.max(0, bgmLoadRetryTimer - dt)
     end
+    if bgmQuickStopCooldown > 0 then
+        bgmQuickStopCooldown = math.max(0, bgmQuickStopCooldown - dt)
+        if bgmQuickStopCooldown == 0 and bgmQuickStopPending then
+            bgmQuickStopPending = false
+            sound.playNextBgm()
+            if in_jukebox and currentBgmIdx > 0 then
+                _G.jukebox_selection = currentBgmIdx
+            end
+            return
+        end
+    end
 
     -- Handle start delay
     if bgmStartDelay > 0 then
         bgmStartDelay = math.max(0, bgmStartDelay - dt)
         if bgmStartDelay == 0 and currentBgmSource and not bgmPausedByUser and not bgmStoppedBySystem then
-            currentBgmSource:play()
-            _G.jukebox_card_change_time = love.timer.getTime()
+            local ok_play, play_res = pcall(function() return currentBgmSource:play() end)
+            local ok_ip, ip = pcall(function() return currentBgmSource:isPlaying() end)
+            local now = love.timer.getTime()
+            if ok_play and play_res ~= false and (not ok_ip or ip ~= false) then
+                bgmPlayStartTime = now
+                _G.jukebox_card_change_time = now
+            else
+                pcall(function() currentBgmSource:stop() end)
+                currentBgmSource = nil
+                bgmConsecutiveQuickStops = bgmConsecutiveQuickStops + 1
+                if bgmConsecutiveQuickStops < #bgmPlaylist then
+                    sound.playNextBgm()
+                else
+                    currentBgmIdx = 0
+                    bgmLoadRetryTimer = 1.5
+                    bgmConsecutiveQuickStops = 0
+                end
+            end
         end
     end
 
@@ -1126,11 +1155,42 @@ function sound.update(dt)
 
     if #bgmPlaylist == 0 then return end
 
+    if bgmQuickStopPending then return end
+
     if currentBgmSource then
         if not currentBgmSource:isPlaying() and bgmStartDelay == 0 and not bgmPausedByUser and not bgmStoppedBySystem then
-            sound.playNextBgm()
-            if in_jukebox then
-                _G.jukebox_selection = currentBgmIdx
+            local now = love.timer.getTime()
+            local elapsed = now - (bgmPlayStartTime or now)
+            if elapsed < 0.25 then
+                bgmConsecutiveQuickStops = bgmConsecutiveQuickStops + 1
+            else
+                bgmConsecutiveQuickStops = 0
+            end
+
+            if bgmConsecutiveQuickStops >= #bgmPlaylist then
+                pcall(function() currentBgmSource:stop() end)
+                currentBgmSource = nil
+                currentBgmIdx = 0
+                bgmLoadRetryTimer = 1.5
+                bgmConsecutiveQuickStops = 0
+                bgmQuickStopPending = false
+                if in_jukebox then
+                    local rend = _G.renderer or package.loaded["renderer"]
+                    if rend and rend.showToast then
+                        rend.showToast("No playable music tracks")
+                    end
+                end
+            elseif bgmConsecutiveQuickStops >= 2 then
+                -- Pause briefly before trying another track when multiple tracks stop right away
+                pcall(function() currentBgmSource:stop() end)
+                currentBgmSource = nil
+                bgmQuickStopCooldown = 0.25
+                bgmQuickStopPending = true
+            else
+                sound.playNextBgm()
+                if in_jukebox and currentBgmIdx > 0 then
+                    _G.jukebox_selection = currentBgmIdx
+                end
             end
         end
     elseif in_game and bgmStartDelay == 0 and bgmLoadRetryTimer == 0 and not bgmPausedByUser and not bgmStoppedBySystem then
@@ -1178,12 +1238,22 @@ function sound.playBgmIndex(idx)
     if #bgmPlaylist == 0 then return end
     idx = math.max(1, math.min(#bgmPlaylist, idx))
     local actual_prev = (currentBgmIdx > 0 and currentBgmIdx <= #bgmPlaylist) and bgmPlaylist[currentBgmIdx] or _G.jukebox_prev_track
-    currentBgmIdx = idx - 1
     bgmEnabled = true
     save.saveMusic(true)
-    _G.jukebox_card_change_time = love.timer.getTime()
-    sound.playNextBgm()
-    _G.jukebox_prev_track = actual_prev
+    bgmConsecutiveQuickStops = 0
+    bgmQuickStopCooldown = 0
+    bgmQuickStopPending = false
+    if tryLoadAndPlayBgm(idx, 1, 0) then
+        _G.jukebox_prev_track = actual_prev
+        if _G.appState == "JUKEBOX" and currentBgmIdx > 0 then
+            _G.jukebox_selection = currentBgmIdx
+        end
+    else
+        local rend = _G.renderer or package.loaded["renderer"]
+        if rend and rend.showToast then
+            rend.showToast("Failed to play track")
+        end
+    end
 end
 
 function sound.getBgmProgress()
@@ -1219,6 +1289,7 @@ function sound.toggleBgmPause()
     else
         currentBgmSource:play()
         bgmPausedByUser = false
+        bgmPlayStartTime = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
     end
 end
 
