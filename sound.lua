@@ -788,7 +788,7 @@ end
 
 function sound.stopBgm()
     if currentBgmSource then
-        currentBgmSource:stop()
+        pcall(function() currentBgmSource:stop() end)
         currentBgmSource = nil
     end
     currentBgmIdx = 0
@@ -1080,7 +1080,7 @@ function sound.update(dt)
     -- Stop music on screen transition
     if not allowed then
         if currentBgmSource then
-            currentBgmSource:stop()
+            pcall(function() currentBgmSource:stop() end)
             currentBgmSource = nil
             currentBgmIdx = 0
             bgmPausedByUser = false
@@ -1139,18 +1139,23 @@ function sound.update(dt)
     end
 
     -- Update BGM volume smoothly if BGM is active
-    if currentBgmSource and currentBgmSource:isPlaying() then
-        local currentVol = currentBgmSource:getVolume()
-        local targetVol = 0.55
-        if duckTimer > 0 then
-            targetVol = 0.12
-        end
-        if math.abs(currentVol - targetVol) > 0.01 then
-            local speed = (targetVol < currentVol) and 4 or 2
-            local newVol = currentVol + (targetVol - currentVol) * math.min(1.0, speed * dt)
-            currentBgmSource:setVolume(newVol)
-        else
-            currentBgmSource:setVolume(targetVol)
+    if currentBgmSource then
+        local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+        if ok_playing and is_playing then
+            local ok_vol, currentVol = pcall(function() return currentBgmSource:getVolume() end)
+            if ok_vol and type(currentVol) == "number" then
+                local targetVol = 0.55
+                if duckTimer > 0 then
+                    targetVol = 0.12
+                end
+                if math.abs(currentVol - targetVol) > 0.01 then
+                    local speed = (targetVol < currentVol) and 4 or 2
+                    local newVol = currentVol + (targetVol - currentVol) * math.min(1.0, speed * dt)
+                    pcall(function() currentBgmSource:setVolume(newVol) end)
+                else
+                    pcall(function() currentBgmSource:setVolume(targetVol) end)
+                end
+            end
         end
     end
 
@@ -1159,7 +1164,8 @@ function sound.update(dt)
     if bgmQuickStopPending then return end
 
     if currentBgmSource then
-        if not currentBgmSource:isPlaying() and bgmStartDelay == 0 and not bgmPausedByUser and not bgmStoppedBySystem then
+        local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+        if (not ok_playing or not is_playing) and bgmStartDelay == 0 and not bgmPausedByUser and not bgmStoppedBySystem then
             local now = love.timer.getTime()
             local elapsed = now - (bgmPlayStartTime or now)
             if elapsed < 0.25 then
@@ -1208,12 +1214,16 @@ function sound.toggleBgm()
     save.saveMusic(bgmEnabled)
     if not bgmEnabled then
         if currentBgmSource then
-            currentBgmSource:pause()
+            pcall(function() currentBgmSource:pause() end)
         end
     else
         -- Only start playing immediately if we are currently in the gameplay screen
         if _G.appState == "GAME" then
-            if not currentBgmSource or not currentBgmSource:isPlaying() then
+            local ok_ip, is_playing = false, false
+            if currentBgmSource then
+                ok_ip, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+            end
+            if not currentBgmSource or not (ok_ip and is_playing) then
                 sound.playNextBgm()
             end
         end
@@ -1265,7 +1275,9 @@ function sound.getBgmProgress()
 end
 
 function sound.isBgmPlaying()
-    return currentBgmSource ~= nil and currentBgmSource:isPlaying()
+    if not currentBgmSource then return false end
+    local ok, playing = pcall(function() return currentBgmSource:isPlaying() end)
+    return ok and playing == true
 end
 
 function sound.seekBgm(offsetSeconds)
@@ -1282,13 +1294,18 @@ end
 
 function sound.toggleBgmPause()
     if not currentBgmSource then return end
-    if currentBgmSource:isPlaying() then
-        currentBgmSource:pause()
+    local ok_ip, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+    if ok_ip and is_playing then
+        pcall(function() currentBgmSource:pause() end)
         bgmPausedByUser = true
     else
-        currentBgmSource:play()
-        bgmPausedByUser = false
-        bgmPlayStartTime = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
+        local ok_play = pcall(function() currentBgmSource:play() end)
+        if ok_play then
+            bgmPausedByUser = false
+            bgmPlayStartTime = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
+        else
+            sound.recoverBgmStream()
+        end
     end
 end
 

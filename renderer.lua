@@ -7025,6 +7025,44 @@ function renderer.checkControlModeChange()
     end
 end
 
+local function trimLastUtf8Char(s)
+    local n = #s
+    if n == 0 then return "" end
+    local i = n
+    while i > 1 do
+        local b = s:byte(i)
+        if b < 128 or b >= 192 then
+            break
+        end
+        i = i - 1
+    end
+    return s:sub(1, i - 1)
+end
+
+local function truncateUtf8ToWidth(text, font, max_w)
+    if not text or not font then return text end
+    local ok_full, full_w = pcall(font.getWidth, font, text)
+    if not ok_full or (max_w > 0 and full_w <= max_w) then
+        return text
+    end
+    if max_w <= 0 then
+        return "..."
+    end
+    local display = text
+    while #display > 0 do
+        local ok_w, cw = pcall(font.getWidth, font, display .. "...")
+        if not ok_w or cw <= max_w then
+            break
+        end
+        local next_display = trimLastUtf8Char(display)
+        if #next_display == #display then
+            break
+        end
+        display = next_display
+    end
+    return display .. "..."
+end
+
 function renderer.getHelpBadgeWidth(key, font, explicit_kb_mode)
     local scale = _G.scale or 1
     local font_key = font or font_help_key
@@ -8229,10 +8267,7 @@ function renderer.drawHelp(game)
         local min_left = bar_x + math.floor(96 * scale)
         if start_x < min_left then
             local max_txt_w = bgm_right_x - min_left - viz_w - math.floor(8 * scale)
-            while #display_text > 4 and font_help_label:getWidth(display_text .. "...") > max_txt_w do
-                display_text = display_text:sub(1, #display_text - 1)
-            end
-            display_text = display_text .. "..."
+            display_text = truncateUtf8ToWidth(display_text, font_help_label, max_txt_w)
             text_w = font_help_label:getWidth(display_text)
             total_w = text_w + viz_w + math.floor(8 * scale)
             start_x = bgm_right_x - total_w
@@ -9831,10 +9866,7 @@ function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, al
 
     if total_w > limit_w then
         local max_txt_w = limit_w - viz_w - text_gap
-        while #display_text > 4 and f:getWidth(display_text .. "...") > max_txt_w do
-            display_text = display_text:sub(1, #display_text - 1)
-        end
-        display_text = display_text .. "..."
+        display_text = truncateUtf8ToWidth(display_text, f, max_txt_w)
         text_w = f:getWidth(display_text)
         total_w = text_w + viz_w + text_gap
     end
@@ -11163,13 +11195,7 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
         -- Left-aligned option label clipped cleanly before right widget
         love.graphics.setFont(f_row)
         local max_lbl_w = math.max(40, layout.row_w - pad_x * 2 - widget_reserve)
-        local display = label_txt
-        if f_row:getWidth(display) > max_lbl_w then
-            while #display > 1 and f_row:getWidth(display .. "...") > max_lbl_w do
-                display = display:sub(1, -2)
-            end
-            display = display .. "..."
-        end
+        local display = truncateUtf8ToWidth(label_txt, f_row, max_lbl_w)
 
         if is_sel then
             love.graphics.setColor(help_key_text)
@@ -11870,6 +11896,8 @@ local function drawModeCardIcon(icon_key, cx, cy, sz, scale, select_factor, r_ac
 end
 
 function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, skip_transition, current_menu_selection)
+    play_select_selection = play_select_selection or 1
+    arcade_selection = arcade_selection or 1
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
 
@@ -12256,8 +12284,8 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local slide_t = math.max(0, 1 - raw_offset / math.max(1, panel_h * 0.5) - (active_idx - 1) * 0.05)
         local hl_scale = 0.92 + slide_t * 0.08
 
-        local col_val = arcade_sel_col_current or ((arcade_selection - 1) % 2 + 1)
-        local row_val = arcade_sel_row_current or (math.floor((arcade_selection - 1) / 2) + 1)
+        local col_val = arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
+        local row_val = arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
 
         local hl_x = panel_x + math.floor(16 * scale) + (col_val - 1) * (card_w_arc + card_gap)
         local hl_y = cards_top + (row_val - 1) * (card_h_arc + card_gap)
@@ -12308,8 +12336,9 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local cx_pos = panel_x + math.floor(16 * scale) + (col - 1) * (card_w_arc + card_gap)
         local cy = cards_top + (row - 1) * (card_h_arc + card_gap)
 
-        local col_val = arcade_sel_col_current or ((arcade_selection - 1) % 2 + 1)
-        local row_val = arcade_sel_row_current or (math.floor((arcade_selection - 1) / 2) + 1)
+        local active_idx = arcade_selection or 1
+        local col_val = arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
+        local row_val = arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
         local dist_x = math.abs(col - col_val)
         local dist_y = math.abs(row - row_val)
         local select_factor = math.max(0, 1 - dist_x) * math.max(0, 1 - dist_y)
@@ -14078,27 +14107,15 @@ local function drawBgmNowPlaying()
     local title_y = text_y + active_font:getHeight() + math.floor(2 * scale)
     love.graphics.setFont(active_font)
     love.graphics.setColor(val[1], val[2], val[3], 1.0 * alpha)
-    local title_text = now_playing_track.title
     local max_txt_w = card_w - (text_x - x) - padding
-    if active_font:getWidth(title_text) > max_txt_w then
-        while #title_text > 4 and active_font:getWidth(title_text .. "...") > max_txt_w do
-            title_text = title_text:sub(1, #title_text - 1)
-        end
-        title_text = title_text .. "..."
-    end
+    local title_text = truncateUtf8ToWidth(now_playing_track.title, active_font, max_txt_w)
     love.graphics.print(title_text, text_x, title_y)
 
     -- Artist Name
     local artist_y = title_y + active_font:getHeight() + math.floor(2 * scale)
     love.graphics.setFont(active_font)
     love.graphics.setColor(val[1], val[2], val[3], 0.70 * alpha)
-    local artist_text = now_playing_track.artist
-    if active_font:getWidth(artist_text) > max_txt_w then
-        while #artist_text > 4 and active_font:getWidth(artist_text .. "...") > max_txt_w do
-            artist_text = artist_text:sub(1, #artist_text - 1)
-        end
-        artist_text = artist_text .. "..."
-    end
+    local artist_text = truncateUtf8ToWidth(now_playing_track.artist, active_font, max_txt_w)
     love.graphics.print(artist_text, text_x, artist_y)
 
     love.graphics.setColor(1, 1, 1, 1)
@@ -14358,19 +14375,10 @@ renderer._text = renderer._text or {}
 
 -- Truncate UTF-8 text to fit max_w pixels with ellipsis
 function renderer._text.truncateToWidth(text, font, max_w)
-    if not text or max_w <= 0 or font:getWidth(text) <= max_w then
+    if not text or not font or not max_w or max_w <= 0 then
         return text
     end
-    local display = text
-    while #display > 1 and font:getWidth(display .. "...") > max_w do
-        local last = display:byte(#display)
-        while #display > 1 and last >= 128 and last < 192 do
-            display = display:sub(1, -2)
-            last = display:byte(#display)
-        end
-        display = display:sub(1, -2)
-    end
-    return display .. "..."
+    return truncateUtf8ToWidth(text, font, max_w)
 end
 
 -- Scroll overflowing single-line text horizontally within clipped bounds
@@ -17280,18 +17288,7 @@ function renderer.drawJukebox(selection, skip_transition)
 
             local max_label_w = right_limit - text_x - (track.is_custom and (custom_w + math.floor(8 * scale)) or 0)
             local label = track.title .. " — " .. track.artist
-            local display_label = label
-            if max_label_w > 0 and font_help_label:getWidth(display_label) > max_label_w then
-                while #display_label > 1 and font_help_label:getWidth(display_label .. "...") > max_label_w do
-                    local last = display_label:byte(#display_label)
-                    while #display_label > 1 and last >= 128 and last < 192 do
-                        display_label = display_label:sub(1, -2)
-                        last = display_label:byte(#display_label)
-                    end
-                    display_label = display_label:sub(1, -2)
-                end
-                display_label = display_label .. "..."
-            end
+            local display_label = (max_label_w > 0) and truncateUtf8ToWidth(label, font_help_label, max_label_w) or label
 
             love.graphics.setFont(font_help_label)
 

@@ -1059,10 +1059,6 @@ function android_console.touchpressed(id, x, y, dx, dy, pressure)
     end
 
     local w, h = love.graphics.getDimensions()
-    if x <= 1.0 and y <= 1.0 and w > 10 then
-        x = x * w
-        y = y * h
-    end
     local is_gameplay = (_G.appState == "GAME")
 
     -- Fullscreen mode touch handling
@@ -1221,10 +1217,6 @@ function android_console.touchmoved(id, x, y, dx, dy, pressure)
     end
 
     local w, h = love.graphics.getDimensions()
-    if x <= 1.0 and y <= 1.0 and w > 10 then
-        x = x * w
-        y = y * h
-    end
     local is_gameplay = (_G.appState == "GAME")
 
     -- Fullscreen swipe tracking
@@ -1450,10 +1442,6 @@ function android_console.touchreleased(id, x, y, dx, dy, pressure)
     end
 
     local w, h = love.graphics.getDimensions()
-    if x <= 1.0 and y <= 1.0 and w > 10 then
-        x = x * w
-        y = y * h
-    end
     local is_gameplay = (_G.appState == "GAME")
 
     -- Fullscreen touch release
