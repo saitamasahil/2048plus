@@ -38,6 +38,7 @@ local achievements_old_canvas = nil
 local achievements_new_canvas = nil
 local logo_2048 = nil
 local store_icon = nil
+renderer._info_icon = nil
 local coin_icon = nil
 local sort_icon = nil
 local vinyl_record_img = nil
@@ -66,6 +67,7 @@ end
 local modals = {
     jukebox = createModalAnimState(),
     reset = createModalAnimState(),
+    secret_info = createModalAnimState(),
     clean = {
         active = false,
         timer = 0,
@@ -4788,6 +4790,9 @@ function renderer.loadTextures()
     local ok_store, s_img = pcall(love.graphics.newImage, "assets/icon/store.png")
     if ok_store then store_icon = s_img end
 
+    local ok_info, i_img = pcall(love.graphics.newImage, "assets/icon/info.png")
+    if ok_info then renderer._info_icon = i_img end
+
     local ok_coin, c_img = pcall(love.graphics.newImage, "assets/icon/coin.png")
     if ok_coin then coin_icon = c_img end
 
@@ -9384,7 +9389,7 @@ function modals.updateClean(dt)
         c.canvas = nil
         if not c.toast_shown then
             c.toast_shown = true
-            renderer.showToast("Progress Reset!")
+            renderer.showToast(c.toast_msg or "Progress Reset!")
         end
         return
     end
@@ -9396,7 +9401,7 @@ function modals.updateClean(dt)
         c.canvas = nil
         if not c.toast_shown then
             c.toast_shown = true
-            renderer.showToast("Progress Reset!")
+            renderer.showToast(c.toast_msg or "Progress Reset!")
         end
     end
 end
@@ -9702,6 +9707,7 @@ function renderer.updateTransition(dt)
 
     modals.update(modals.jukebox, _G.jukebox_web_modal, function() _G.jukebox_web_modal = false end, dt)
     modals.update(modals.reset, _G.reset_progress_confirm, function() _G.reset_progress_confirm = false end, dt)
+    modals.update(modals.secret_info, _G.secret_info_modal, function() _G.secret_info_modal = false end, dt)
     modals.updateClean(dt)
 
     -- Update pause modal transition
@@ -9712,13 +9718,17 @@ function renderer.isResetCleanActive()
     return _G.screen_transitions and modals.clean.active == true
 end
 
-function renderer.startResetCleanAnim(apply_fn)
+function renderer.startResetCleanAnim(apply_fn, draw_fn, toast_msg)
+    local msg = toast_msg or "Progress Reset!"
     if not _G.screen_transitions then
-        if apply_fn then apply_fn() end
-        renderer.showToast("Progress Reset!")
+        local override = apply_fn and apply_fn() or nil
+        renderer.showToast(type(override) == "string" and override or msg)
         return
     end
 
+    local render_target = draw_fn or function()
+        renderer.drawSettings(_G.settings_selection or 1, true)
+    end
     local is_console = _G.is_console_active and _G.is_console_active()
     local w = is_console and 640 or love.graphics.getWidth()
     local h = is_console and 480 or love.graphics.getHeight()
@@ -9739,13 +9749,13 @@ function renderer.startResetCleanAnim(apply_fn)
         love.graphics.getHeight = function() return 480 end
         local prev_scale = _G.scale
         _G.scale = 1.0
-        renderer.drawSettings(_G.settings_selection or 1, true)
+        render_target()
         _G.scale = prev_scale
         love.graphics.getDimensions = real_getDims
         love.graphics.getWidth = real_getW
         love.graphics.getHeight = real_getH
     else
-        renderer.drawSettings(_G.settings_selection or 1, true)
+        render_target()
     end
     if prev_canvas then
         love.graphics.setCanvas({prev_canvas, stencil = true})
@@ -9754,12 +9764,13 @@ function renderer.startResetCleanAnim(apply_fn)
     end
 
     local snap = c.canvas
-    if apply_fn then apply_fn() end
+    local override = apply_fn and apply_fn() or nil
 
     c.canvas = snap
     c.active = true
     c.timer = 0
     c.toast_shown = false
+    c.toast_msg = (type(override) == "string") and override or msg
 end
 
 function renderer.isJukeboxModalClosing()
@@ -9794,6 +9805,23 @@ end
 
 function renderer.closeResetModal(cb)
     modals.close(modals.reset, function() _G.reset_progress_confirm = false end, cb)
+end
+
+function renderer.isSecretInfoModalClosing()
+    return modals.secret_info.state == "closing"
+end
+
+function renderer.resetSecretInfoModalAnim()
+    modals.resetAnim(modals.secret_info)
+end
+
+function renderer.openSecretInfoModal()
+    _G.secret_info_modal = true
+    modals.open(modals.secret_info)
+end
+
+function renderer.closeSecretInfoModal(cb)
+    modals.close(modals.secret_info, function() _G.secret_info_modal = false end, cb)
 end
 
 function renderer.isPauseClosing()
@@ -12612,6 +12640,95 @@ function renderer.drawSecretMenu(selection, skip_transition)
     end
 
 
+    -- Top right R1 info icon matching Main Menu store icon placement and size
+    love.graphics.setFont(font_help_label)
+    local r1_btn = renderer.getButtonPrompt and renderer.getButtonPrompt("R1") or "R1"
+    local r1_text = r1_btn .. " "
+    local r1_w = font_help_label:getWidth(r1_text)
+    local r1_h = font_help_label:getHeight()
+    local icon_size = math.floor(20 * scale)
+    local total_w = r1_w + icon_size
+    local r1_x = w - total_w - 15 * scale
+    local r1_y = 15 * scale
+    love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.8)
+    love.graphics.print(r1_text, r1_x, r1_y + (icon_size - r1_h) / 2)
+    if renderer._info_icon then
+        love.graphics.setShader(icon_shader)
+        local sw = icon_size / renderer._info_icon:getWidth()
+        local sh = icon_size / renderer._info_icon:getHeight()
+        love.graphics.draw(renderer._info_icon, r1_x + r1_w, r1_y, 0, sw, sh)
+        love.graphics.setShader()
+    end
+    _G.secret_info_btn_bounds = { x = r1_x - math.floor(6 * scale), y = r1_y - math.floor(6 * scale), w = total_w + math.floor(12 * scale), h = icon_size + math.floor(12 * scale) }
+
+    if _G.secret_info_modal or modals.secret_info.state ~= "closed" or modals.secret_info.anim > 0 then
+        local t = _G.screen_transitions and modals.secret_info.anim or 1
+        if t > 0 then
+            local mw = math.min(w - math.floor(24 * scale), math.floor(460 * scale))
+            local pad_x = math.floor(18 * scale)
+            local pad_y = math.floor(12 * scale)
+            local title_font = font_score or font_title
+            local f_body = font_help_label
+            local body_msg = "When you unlock the Secret Menu, the game keeps a safe backup of your real save. Feel free to mess around with cheats, earn achievements, or buy store items while it's open.\n\nOnce you lock the Secret Menu, everything goes right back to your original save — any coins, items, scores, or achievements picked up here will be reset. Your settings stay untouched."
+            local inner_pad_x = math.floor(12 * scale)
+            local inner_pad_y = math.floor(10 * scale)
+            love.graphics.setFont(f_body)
+            local _, wrapped = f_body:getWrap(body_msg, mw - pad_x * 2 - inner_pad_x * 2)
+            local body_h = #wrapped * f_body:getHeight() + inner_pad_y * 2
+            local header_h = math.floor(42 * scale)
+            local badge_h_m = math.floor(28 * scale)
+            local mh = header_h + math.floor(10 * scale) + body_h + math.floor(14 * scale) + badge_h_m + pad_y
+
+            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local mx, my = card.mx, card.my
+            local card_alpha = card.card_alpha
+
+            local title_x = mx + pad_x
+            local title_y = my + math.floor((header_h - title_font:getHeight()) / 2)
+            love.graphics.setFont(title_font)
+            love.graphics.setColor(card.text_title)
+            love.graphics.print("How Secret Menu Works", title_x, title_y)
+
+            love.graphics.setColor(card.divider_col)
+            love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
+            love.graphics.line(mx + math.floor(16 * scale), my + header_h, mx + mw - math.floor(16 * scale), my + header_h)
+
+            local box_x = mx + pad_x
+            local box_y = my + header_h + math.floor(10 * scale)
+            local box_w = mw - pad_x * 2
+            love.graphics.setColor(card.inner_box_bg)
+            roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            love.graphics.setColor(card.inner_box_border)
+            love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
+            roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+
+            love.graphics.setFont(f_body)
+            love.graphics.setColor(card.text_body)
+            love.graphics.printf(body_msg, box_x + inner_pad_x, box_y + inner_pad_y, box_w - inner_pad_x * 2, "center")
+
+            local btn_y = my + mh - badge_h_m - math.floor(12 * scale)
+            local gap_lbl = math.floor(4 * scale)
+            local close_key_w = renderer.getHelpBadgeWidth("B", font_help_key)
+            local close_lbl = "Close"
+            love.graphics.setFont(f_body)
+            local close_lbl_w = f_body:getWidth(close_lbl)
+            local m_lbl_y = getFooterLabelY(btn_y, badge_h_m, f_body)
+
+            local rx = mx + mw - pad_x
+            local close_lbl_x = rx - close_lbl_w
+            local close_badge_x = close_lbl_x - gap_lbl - close_key_w
+            drawKeyBadge("B", close_badge_x, btn_y, close_key_w, badge_h_m, card_alpha)
+            love.graphics.setFont(f_body)
+            love.graphics.setColor(card.text_title)
+            love.graphics.print(close_lbl, close_lbl_x, m_lbl_y)
+            _G.secret_info_close_btn_bounds = { x = close_badge_x - math.floor(6 * scale), y = btn_y - math.floor(4 * scale), w = close_key_w + gap_lbl + close_lbl_w + math.floor(12 * scale), h = badge_h_m + math.floor(8 * scale) }
+
+            love.graphics.pop()
+        end
+    else
+        _G.secret_info_close_btn_bounds = nil
+    end
+
     if not skip_transition and transition_timer > 0 and transition_canvas then
         love.graphics.stencil(drawStencilCircle, "replace", 1)
         love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
@@ -12625,12 +12742,43 @@ function renderer.drawSecretMenu(selection, skip_transition)
     drawToast()
 end
 
-function renderer.drawFPSCounter()
-    if not love.timer or not love.timer.getFPS then return end
+local function getCheatNoticeText()
+    local state = _G.appState
+    if state == "CHEATS_MENU" then
+        return "Lock to undo your crimes"
+    elseif state == "GAME" then
+        return "Totally legit, right?"
+    elseif state == "DINO" then
+        return "Even the dino knows"
+    elseif state == "STORE" then
+        return "Monopoly money mode"
+    elseif state == "ACHIEVEMENTS" then
+        if (_G.achievements_tab or 1) == 2 then
+            return "Suspiciously high scores"
+        end
+        return "Earned with cheats"
+    elseif state == "THEME_SELECT" then
+        return "I swear I unlocked these"
+    elseif state == "JUKEBOX" then
+        return "Vibing in sandbox mode"
+    elseif state == "TUTORIAL" then
+        return "Reading rules while cheating"
+    elseif state == "ABOUT" then
+        return "Thanks for breaking my game"
+    elseif state == "PLAY_SELECT" or state == "ARCADE_MENU" then
+        return "Just testing, huh?"
+    elseif state == "SETTINGS" then
+        return "Cheats still on, boss"
+    end
+    return "Shh... cheats are on"
+end
+
+-- Use renderer field to avoid LuaJIT 200-local chunk limit
+function renderer._drawCornerPill(label, align_right, reserve_right)
     local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
     local w = is_console and 640 or love.graphics.getWidth()
+    local h = is_console and 480 or love.graphics.getHeight()
     local scale = is_console and 1.0 or (_G.scale or 1.0)
-    local label = tostring(love.timer.getFPS()) .. " FPS"
 
     local prev_font = love.graphics.getFont()
     local f = font_help_label or prev_font
@@ -12638,34 +12786,76 @@ function renderer.drawFPSCounter()
 
     local pad_x = math.floor(8 * scale)
     local pad_y = math.floor(4 * scale)
+    local margin_x = _G.android_fullscreen and 16 or math.floor(15 * scale)
+
+    if reserve_right and reserve_right > 0 then
+        local right_gap = _G.android_fullscreen and reserve_right or math.floor(reserve_right * scale)
+        local avail_w = (w - margin_x - right_gap) - margin_x
+        if avail_w <= pad_x * 2 + 12 then
+            if prev_font then love.graphics.setFont(prev_font) end
+            return
+        end
+        if f and truncateUtf8ToWidth then
+            label = truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
+        end
+    end
+
     local tw = f and f:getWidth(label) or (#label * 8)
     local th = f and f:getHeight() or 14
     local pill_w = tw + pad_x * 2
     local pill_h = th + pad_y * 2
+    local pill_x = align_right and (w - pill_w - margin_x) or margin_x
 
-    local pill_x, pill_y
+    local pill_y
     if _G.android_fullscreen then
-        pill_x = w - pill_w - 16
-        local top_bar_y = (_G.android_toast_y and (_G.android_toast_y - 42)) or 16
-        pill_y = top_bar_y + math.floor((34 - pill_h) / 2)
+        local safe_b = 0
+        if love.window and love.window.getSafeArea then
+            local ok_sa, _, sy, _, sh = pcall(love.window.getSafeArea)
+            if ok_sa and sy and sh and sh > 0 then
+                safe_b = math.max(0, h - (sy + sh))
+            end
+        end
+        pill_y = h - math.max(safe_b, 8) - pill_h - 6
     else
-        pill_x = w - pill_w - math.floor(8 * scale)
-        pill_y = math.floor(4 * scale)
+        local footer_top = h - math.floor(28 * scale) - math.floor(7 * scale)
+        pill_y = footer_top - pill_h - math.floor(8 * scale)
     end
 
     love.graphics.push("all")
-    local page_bg = bg_color or board_color or {0.2, 0.2, 0.25}
+    local page_bg = (_G.appState == "DINO") and {0.97, 0.97, 0.97} or (bg_color or board_color or {0.2, 0.2, 0.25})
+    local lum = 0.299 * (page_bg[1] or 0.2) + 0.587 * (page_bg[2] or 0.2) + 0.114 * (page_bg[3] or 0.2)
+    local is_light = lum > 0.5
     local border = help_key_color or ui_text or {0.8, 0.8, 0.8}
-    local txt = renderer.getContrastTextColor(page_bg, ui_text, dark_text)
-    love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.45)
+    local cr = math.floor(5 * scale)
+    if is_light then
+        love.graphics.setColor(0.98, 0.97, 0.95, 0.84)
+    else
+        love.graphics.setColor(0.08, 0.08, 0.11, 0.78)
+    end
+    roundedRect("fill", pill_x, pill_y, pill_w, pill_h, cr)
+    love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.72)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-    roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(5 * scale))
-    love.graphics.setColor(txt[1] or 1, txt[2] or 1, txt[3] or 1, 0.90)
+    roundedRect("line", pill_x, pill_y, pill_w, pill_h, cr)
+    if is_light then
+        love.graphics.setColor(0.14, 0.14, 0.16, 0.96)
+    else
+        love.graphics.setColor(0.96, 0.96, 0.98, 0.96)
+    end
     local text_y = f and getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
     love.graphics.print(label, pill_x + pad_x, text_y)
     love.graphics.pop()
 
     if prev_font then love.graphics.setFont(prev_font) end
+end
+
+function renderer.drawFPSCounter()
+    if not love.timer or not love.timer.getFPS then return end
+    renderer._drawCornerPill(tostring(love.timer.getFPS()) .. " FPS", true, 0)
+end
+
+function renderer.drawCheatNotice()
+    local reserve = _G.cheat_show_fps and 96 or 0
+    renderer._drawCornerPill(getCheatNoticeText(), false, reserve)
 end
 
 -- ============================================================================

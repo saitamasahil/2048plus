@@ -576,6 +576,109 @@ function save.loadCheats()
 end
 
 local CHEAT_OPTIONS_FILE = "cheat_options.dat"
+local CHEAT_SNAPSHOT_FILE = "cheat_snapshot.dat"
+
+local function removeFile(path)
+    if not path then return end
+    os.remove(path)
+    os.remove(path .. ".tmp")
+    if love and love.filesystem and love.filesystem.remove then
+        local basename = path:match("[^/\\]+$") or path
+        pcall(love.filesystem.remove, basename)
+        pcall(love.filesystem.remove, basename .. ".tmp")
+    end
+end
+local SNAPSHOT_FILES = {
+    "highscore.dat",
+    "highscore_plus.dat",
+    "highscore_timeattack.dat",
+    "highscore_huge.dat",
+    "highscore_nomercy.dat",
+    "highscore_goose.dat",
+    "dino_hiscore.dat",
+    "gamestate.dat",
+    "gamestate_plus.dat",
+    "gamestate_timeattack.dat",
+    "gamestate_huge.dat",
+    "gamestate_nomercy.dat",
+    "gamestate_goose.dat",
+    "achievements.dat",
+    "stats.dat",
+    "theme.dat",
+    "custom_themes.dat",
+    "board_skin.dat",
+    "companion.dat",
+    "dog_breed.dat",
+    "last_mode.dat",
+}
+
+function save.hasCheatSnapshot()
+    local path = getFilePath(CHEAT_SNAPSHOT_FILE)
+    local file = io.open(path, "r")
+    if file then
+        file:close()
+        return true
+    end
+    return false
+end
+
+function save.createCheatSnapshot()
+    if save.hasCheatSnapshot() then
+        return true
+    end
+    local snap = {}
+    for _, fname in ipairs(SNAPSHOT_FILES) do
+        local fpath = getFilePath(fname)
+        local fh = io.open(fpath, "rb")
+        if fh then
+            snap[fname] = fh:read("*all") or ""
+            fh:close()
+        else
+            snap[fname] = false
+        end
+    end
+    local path = getFilePath(CHEAT_SNAPSHOT_FILE)
+    return writeProtectedFile(path, serializeTable(snap))
+end
+
+function save.restoreCheatSnapshot()
+    local path = getFilePath(CHEAT_SNAPSHOT_FILE)
+    local plain = readProtectedFile(path)
+    local restored = false
+    if plain then
+        local chunk = (loadstring or load)(plain)
+        if chunk then
+            local ok, snap = pcall(chunk)
+            if ok and type(snap) == "table" then
+                for _, fname in ipairs(SNAPSHOT_FILES) do
+                    local val = snap[fname]
+                    local fpath = getFilePath(fname)
+                    if val == false or val == nil then
+                        removeFile(fpath)
+                    elseif type(val) == "string" then
+                        os.remove(fpath .. ".tmp")
+                        if love and love.filesystem and love.filesystem.remove then
+                            pcall(love.filesystem.remove, fname .. ".tmp")
+                        end
+                        local wf = io.open(fpath, "wb")
+                        if wf then
+                            wf:write(val)
+                            wf:close()
+                        end
+                    end
+                end
+                restored = true
+            end
+        end
+    end
+
+    high_score_cache = {}
+    cached_has_last_active_game = nil
+    removeFile(getFilePath(CHEAT_OPTIONS_FILE))
+    removeFile(path)
+    save.saveCheats(false)
+    return restored
+end
 
 function save.saveCheatOptions(opts)
     local path = getFilePath(CHEAT_OPTIONS_FILE)
@@ -702,17 +805,6 @@ function save.loadState(mode)
     return nil
 end
 
-local function removeFile(path)
-    if not path then return end
-    os.remove(path)
-    os.remove(path .. ".tmp")
-    if love and love.filesystem and love.filesystem.remove then
-        local basename = path:match("[^/\\]+$") or path
-        pcall(love.filesystem.remove, basename)
-        pcall(love.filesystem.remove, basename .. ".tmp")
-    end
-end
-
 function save.clearState(mode)
     cached_has_last_active_game = nil
     removeFile(save.getStatePath(mode))
@@ -737,6 +829,7 @@ function save.resetProgress()
     removeFile(getFilePath("last_mode.dat"))
     removeFile(getFilePath(CHEATS_FILE))
     removeFile(getFilePath(CHEAT_OPTIONS_FILE))
+    removeFile(getFilePath(CHEAT_SNAPSHOT_FILE))
 
     save.saveTheme("light")
     save.saveBoardSkin("default")

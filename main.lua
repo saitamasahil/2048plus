@@ -256,6 +256,104 @@ local function resetAllProgress()
     end
 end
 
+local function restoreFromCheatSnapshot()
+    local had_secret_ach = _G.achievements and _G.achievements["ach_secret_menu"] == true
+    local had_snapshot = save.hasCheatSnapshot and save.hasCheatSnapshot() or false
+    local restored = save.restoreCheatSnapshot and save.restoreCheatSnapshot() or false
+
+    game = nil
+    _G.game = nil
+    _G.cheats_unlocked = false
+    _G.cheat_unlock_all_themes = false
+    _G.cheat_max_powerups = false
+    _G.cheat_start_1024_classic = false
+    _G.cheat_start_1024_plus = false
+    _G.cheat_show_fps = false
+    _G.cheat_debug_layout = "None"
+
+    if _G.achievements then
+        for k, _ in pairs(_G.achievements) do
+            if k == "bombs_used" or k == "powerups_used_this_run" then
+                _G.achievements[k] = 0
+            else
+                _G.achievements[k] = false
+            end
+        end
+    end
+    local loaded_ach = save.loadAchievements and save.loadAchievements() or nil
+    if loaded_ach and _G.achievements then
+        for k, v in pairs(loaded_ach) do
+            _G.achievements[k] = v
+        end
+    end
+
+    _G.stats = save.loadStats and save.loadStats() or {}
+    if _G.stats.merge_coins ~= nil then
+        _G.stats.coins = (_G.stats.coins or 0) + _G.stats.merge_coins
+        _G.stats.merge_coins = nil
+    end
+    _G.stats.coins = _G.stats.coins or 0
+    _G.stats.total_coins_earned = _G.stats.total_coins_earned or math.max(_G.stats.coins, (_G.stats.coins or 0) + (_G.stats.total_spent_coins or 0))
+    _G.stats.purchased_items = _G.stats.purchased_items or {}
+    _G.stats.claimed_achievements = _G.stats.claimed_achievements or {}
+    applyStatsDefaults(_G.stats)
+
+    -- Keep Secret Discovery achievement, its coins, and Matrix theme unlock on lock
+    if had_secret_ach and _G.achievements and not _G.achievements["ach_secret_menu"] then
+        _G.achievements["ach_secret_menu"] = true
+        if save.saveAchievements then
+            save.saveAchievements(_G.achievements)
+        end
+        if not _G.stats.claimed_achievements["ach_secret_menu"] then
+            local rew = 100
+            if renderer and renderer.getAchievementsList then
+                for _, ach in ipairs(renderer.getAchievementsList()) do
+                    if ach.id == "ach_secret_menu" then
+                        rew = ach.coins or 100
+                        break
+                    end
+                end
+            end
+            if rew > 0 then
+                _G.stats.coins = (_G.stats.coins or 0) + rew
+                _G.stats.total_coins_earned = (_G.stats.total_coins_earned or 0) + rew
+            end
+            _G.stats.claimed_achievements["ach_secret_menu"] = true
+            if save.saveStats then
+                save.saveStats(_G.stats)
+            end
+            if _G.checkCoinAchievements then
+                _G.checkCoinAchievements()
+            end
+        end
+    end
+
+    _G.store_sort_mode = _G.stats.store_sort_mode or 0
+    if _G.store_sort_mode > 9 then _G.store_sort_mode = 0 end
+    _G.store_selection = 1
+    _G.store_scroll = 0
+    _G.store_anim_sel_y = nil
+    _G.store_anim_sel_h = nil
+    _G.achievements_scroll = 0
+    _G.achievements_scroll_target = 0
+    _G.stats_scroll = 0
+    _G.stats_scroll_target = 0
+
+    _G.board_skin = save.loadBoardSkin and save.loadBoardSkin() or "default"
+    _G.active_companion = save.loadCompanion and save.loadCompanion() or "none"
+    _G.active_dog_breed = save.loadDogBreed and save.loadDogBreed() or "roxy"
+    _G.theme = save.loadTheme and save.loadTheme() or "light"
+    _G.themeSelectInitialTheme = _G.theme
+
+    if _G.rebuildUnlockedThemes then
+        _G.rebuildUnlockedThemes()
+    end
+    if renderer and renderer.resetProgressState then
+        renderer.resetProgressState()
+    end
+    return had_snapshot and restored
+end
+
 local function closeResetModalWithAction(is_confirm, after_close)
     if renderer.isResetModalClosing and renderer.isResetModalClosing() then return end
     if transition_delay_action then return end
@@ -693,6 +791,9 @@ function love.load(args)
     end
 
     _G.cheats_unlocked = save.loadCheats()
+    if _G.cheats_unlocked and save.hasCheatSnapshot and not save.hasCheatSnapshot() and save.createCheatSnapshot then
+        save.createCheatSnapshot()
+    end
     local cheat_opts = save.loadCheatOptions and save.loadCheatOptions() or {}
     _G.cheat_unlock_all_themes = cheat_opts.unlock_all_themes or false
     _G.cheat_max_powerups = cheat_opts.max_powerups or false
@@ -1018,7 +1119,7 @@ function love.update(dt)
     -- Process input events
     input.processEvents(function(event)
         if renderer.isResetCleanActive and renderer.isResetCleanActive() then return end
-        if event == input.events.Y and _G.appState ~= "THEME_SELECT" and not (_G.appState == "SETTINGS" and renderer.isResetModalClosing and renderer.isResetModalClosing()) then
+        if event == input.events.Y and _G.appState ~= "THEME_SELECT" and not (_G.appState == "SETTINGS" and renderer.isResetModalClosing and renderer.isResetModalClosing()) and not (_G.appState == "CHEATS_MENU" and renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
             if _G.cycleTheme then
                 _G.cycleTheme(1)
             end
@@ -1049,6 +1150,9 @@ function love.update(dt)
                         renderer.showToast(skit[2])
                     elseif konami_progress > #konami_sequence then
                         renderer.showToast(skit[3])
+                        if save.createCheatSnapshot then
+                            save.createCheatSnapshot()
+                        end
                         _G.cheats_unlocked = true
                         save.saveCheats(true)
                         konami_progress = 1
@@ -1777,10 +1881,32 @@ function love.update(dt)
             end
             return
         elseif _G.appState == "CHEATS_MENU" then
+            if _G.secret_info_modal or (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
+                if not (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
+                    if event == input.events.BACK or event == input.events.CONFIRM or event == input.events.R1 then
+                        sound.playMenuBack()
+                        if renderer.closeSecretInfoModal then
+                            renderer.closeSecretInfoModal()
+                        else
+                            _G.secret_info_modal = false
+                        end
+                    end
+                end
+                return
+            end
             local max_sel = 8
-            if event == input.events.BACK then
+            if event == input.events.R1 then
+                sound.playMenuSelect()
+                if renderer.openSecretInfoModal then
+                    renderer.openSecretInfoModal()
+                else
+                    _G.secret_info_modal = true
+                end
+            elseif event == input.events.BACK then
                 sound.playMenuBack()
                 queueTransitionAction(event, 0.08, function()
+                    _G.secret_info_modal = false
+                    if renderer.resetSecretInfoModalAnim then renderer.resetSecretInfoModalAnim() end
                     _G.appState = "MENU"
                 end)
             elseif event == input.events.UP then
@@ -1839,10 +1965,25 @@ function love.update(dt)
                     renderer.showToast("FPS Counter: " .. (_G.cheat_show_fps and "ON" or "OFF"))
                 elseif _G.cheats_selection == 7 then
                     queueTransitionAction(event, 0.08, function()
-                        _G.cheats_unlocked = false
-                        save.saveCheats(false)
-                        _G.appState = "MENU"
-                        renderer.showToast("Secret Menu Locked. Enter the code to unlock again.")
+                        local function applyLockAndReturn()
+                            local restored = restoreFromCheatSnapshot()
+                            _G.appState = "MENU"
+                            menuSelection = 1
+                            renderer.resetMenuAnimation()
+                            last_app_state = "MENU"
+                            if restored then
+                                return "Secret Menu Locked. Original save restored."
+                            end
+                            return "Secret Menu Locked. Enter the code to unlock again."
+                        end
+                        if _G.screen_transitions and renderer.startResetCleanAnim then
+                            renderer.startResetCleanAnim(applyLockAndReturn, function()
+                                renderer.drawSecretMenu(_G.cheats_selection or 1, true)
+                            end, "Secret Menu Locked. Original save restored.")
+                        else
+                            local msg = applyLockAndReturn()
+                            renderer.showToast(msg)
+                        end
                     end)
                 elseif _G.cheats_selection == 8 then
                     queueTransitionAction(event, 0.08, function()
@@ -2759,6 +2900,10 @@ local function draw_internal()
         drawCurrentScreen()
     end
 
+    if _G.cheats_unlocked and splash.finished and renderer.drawCheatNotice then
+        renderer.drawCheatNotice()
+    end
+
     if _G.cheat_show_fps and renderer.drawFPSCounter then
         renderer.drawFPSCounter()
     end
@@ -2958,6 +3103,30 @@ function love.mousereleased(x, y, button, istouch, presses)
             end
             return
         end
+        if _G.appState == "CHEATS_MENU" then
+            if _G.secret_info_modal or (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
+                local xb = _G.secret_info_close_btn_bounds
+                if xb and x >= xb.x and x <= (xb.x + xb.w) and y >= xb.y and y <= (xb.y + xb.h) then
+                    sound.playMenuBack()
+                    if renderer.closeSecretInfoModal then
+                        renderer.closeSecretInfoModal()
+                    else
+                        _G.secret_info_modal = false
+                    end
+                end
+                return
+            end
+            local ib = _G.secret_info_btn_bounds
+            if ib and x >= ib.x and x <= (ib.x + ib.w) and y >= ib.y and y <= (ib.y + ib.h) then
+                sound.playMenuSelect()
+                if renderer.openSecretInfoModal then
+                    renderer.openSecretInfoModal()
+                else
+                    _G.secret_info_modal = true
+                end
+                return
+            end
+        end
         if _G.appState == "STORE" and renderer and renderer.tryHandleStoreSortClick and renderer.tryHandleStoreSortClick(x, y, 4) then
             return
         end
@@ -3146,6 +3315,7 @@ function love.wheelmoved(x, y)
             end
         end
     elseif _G.appState == "CHEATS_MENU" then
+        if _G.secret_info_modal or (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then return end
         local max_sel = 8
         local cur = _G.cheats_selection or 1
         if y > 0 then

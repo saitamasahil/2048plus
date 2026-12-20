@@ -81,7 +81,7 @@ diff --git a/main.lua b/main.lua
 index 4acea06..0b111ad 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -300,6 +300,9 @@ local function triggerResetConfirm()
+@@ -398,6 +398,9 @@ local function triggerResetConfirm()
  end
  
  function love.load(args)
@@ -91,7 +91,7 @@ index 4acea06..0b111ad 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -334,8 +337,8 @@ function love.load(args)
+@@ -432,8 +435,8 @@ function love.load(args)
          love.filesystem.createDirectory("")
          save.init(save_dir)
      else
@@ -102,7 +102,7 @@ index 4acea06..0b111ad 100644
      end
  
      sound.init()
-@@ -711,6 +714,7 @@ function love.load(args)
+@@ -812,6 +815,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -110,7 +110,7 @@ index 4acea06..0b111ad 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2245,6 +2249,19 @@ function love.update(dt)
+@@ -2386,6 +2390,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
@@ -134,7 +134,7 @@ diff --git a/renderer.lua b/renderer.lua
 index 5832f1a..376fb6c 100644
 --- a/renderer.lua
 +++ b/renderer.lua
-@@ -7019,11 +7019,46 @@ end
+@@ -7024,11 +7024,46 @@ end
  -- ============================================================================
  -- Get proper text for button prompts based on OS
  -- ============================================================================
@@ -182,7 +182,7 @@ index 5832f1a..376fb6c 100644
      return text
  end
  
-@@ -10791,7 +10826,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
+@@ -10819,7 +10854,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
  
          -- Badge
          right_x = right_x - label_gap
@@ -191,7 +191,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -11289,6 +11324,8 @@ function renderer.getSettingsOptions()
+@@ -11317,6 +11352,8 @@ function renderer.getSettingsOptions()
      local undo_lbl = "Undo Limit (Classic/Huge): " .. undo_val
      local ta_lbl = "Time Attack Max Limit: " .. _G.time_attack_time .. "s"
      local crt_lbl = "CRT Shader: " .. (_G.crt_filter and "On" or "Off")
@@ -200,7 +200,7 @@ index 5832f1a..376fb6c 100644
  
      return {
          "Audio & Haptics",
-@@ -11297,6 +11334,7 @@ function renderer.getSettingsOptions()
+@@ -11325,6 +11362,7 @@ function renderer.getSettingsOptions()
          undo_lbl,
          ta_lbl,
          crt_lbl,
@@ -208,7 +208,7 @@ index 5832f1a..376fb6c 100644
          "Reset Progress",
          "Back"
      }
-@@ -11314,6 +11352,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
+@@ -11342,6 +11380,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
          "Undo Limit (Classic/Huge): Unlimited",
          "Time Attack Max Limit: 90s",
          "CRT Shader: Off",
@@ -216,7 +216,7 @@ index 5832f1a..376fb6c 100644
          "Reset Progress",
          "Back"
      }
-@@ -11364,7 +11403,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
+@@ -11392,7 +11431,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -225,7 +225,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, layout.badge_y, key_w, layout.badge_h)
  
-@@ -11759,7 +11798,7 @@ function renderer.drawMainMenu(selection, skip_transition)
+@@ -11787,7 +11826,7 @@ function renderer.drawMainMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -234,7 +234,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -12234,7 +12273,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -12262,7 +12301,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x0, lbl_y)
          right_x0 = right_x0 - label_gap
@@ -243,7 +243,7 @@ index 5832f1a..376fb6c 100644
          right_x0 = right_x0 - key_w
          drawKeyBadge(action.key, right_x0, badge_y_foot, key_w, badge_h_foot)
          right_x0 = right_x0 - item_gap
-@@ -12511,7 +12550,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
+@@ -12539,7 +12578,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
          love.graphics.setColor(0.7, 0.75, 0.8, 1.0)
          love.graphics.print(action.label, right_x1, lbl_y)
          right_x1 = right_x1 - label_gap
@@ -252,7 +252,7 @@ index 5832f1a..376fb6c 100644
          right_x1 = right_x1 - key_w
          drawKeyBadge(action.key, right_x1, badge_y_foot, key_w, badge_h_foot)
          right_x1 = right_x1 - item_gap
-@@ -12604,7 +12643,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
+@@ -12632,7 +12671,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -261,7 +261,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -15482,7 +15521,7 @@ function renderer.drawAbout(skip_transition)
+@@ -15672,7 +15711,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -270,7 +270,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -16624,7 +16663,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -16814,7 +16853,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap
@@ -294,7 +294,7 @@ index 2f06966..969691b 100644
  function save.init(dir)
      high_score_cache = {}
      local is_android = love and love.system and love.system.getOS and love.system.getOS() == "Android"
-@@ -1023,4 +1027,28 @@ function save.loadFullscreenTutorialSeen()
+@@ -1116,4 +1120,28 @@ function save.loadFullscreenTutorialSeen()
      return false
  end
  
