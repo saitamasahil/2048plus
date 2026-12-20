@@ -261,7 +261,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
-@@ -15484,7 +15523,7 @@ function renderer.drawAbout(skip_transition)
+@@ -15482,7 +15521,7 @@ function renderer.drawAbout(skip_transition)
  
          -- Badge
          right_x = right_x - label_gap
@@ -270,7 +270,7 @@ index 5832f1a..376fb6c 100644
          right_x = right_x - key_w
          drawKeyBadge(action.key, right_x, footer_y, key_w, badge_h)
  
-@@ -16626,7 +16665,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
+@@ -16624,7 +16663,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
          love.graphics.print(action.label, right_x, lbl_y)
  
          right_x = right_x - label_gap

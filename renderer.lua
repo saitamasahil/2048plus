@@ -12654,15 +12654,13 @@ function renderer.drawFPSCounter()
     end
 
     love.graphics.push("all")
-    local bg = board_color or {0.2, 0.2, 0.25}
+    local page_bg = bg_color or board_color or {0.2, 0.2, 0.25}
     local border = help_key_color or ui_text or {0.8, 0.8, 0.8}
-    local txt = renderer.getContrastTextColor(bg, ui_text, dark_text)
-    love.graphics.setColor(bg[1] or 0.2, bg[2] or 0.2, bg[3] or 0.25, 0.86)
-    roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(5 * scale))
-    love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.65)
+    local txt = renderer.getContrastTextColor(page_bg, ui_text, dark_text)
+    love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.45)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
     roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(5 * scale))
-    love.graphics.setColor(txt[1] or 1, txt[2] or 1, txt[3] or 1, 0.95)
+    love.graphics.setColor(txt[1] or 1, txt[2] or 1, txt[3] or 1, 0.90)
     local text_y = f and getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
     love.graphics.print(label, pill_x + pad_x, text_y)
     love.graphics.pop()
