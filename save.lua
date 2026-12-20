@@ -113,6 +113,7 @@ local STATE_FILE = "gamestate.dat"
 local ACHIEVEMENTS_FILE = "achievements.dat"
 local THEME_FILE = "theme.dat"
 local high_score_cache = {}
+local cached_has_last_active_game = nil
 
 local function getFilePath(filename)
     if SAVE_DIR == "" or SAVE_DIR == nil then
@@ -777,8 +778,6 @@ function save.saveAchievements(achievements)
     local path = save.getAchievementsPath()
     writeProtectedFile(path, serializeTable(achievements))
 end
-
-local cached_has_last_active_game = nil
 
 function save.saveState(state, mode)
     cached_has_last_active_game = nil

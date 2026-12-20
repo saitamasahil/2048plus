@@ -283,7 +283,7 @@ diff --git a/save.lua b/save.lua
 index 2f06966..969691b 100644
 --- a/save.lua
 +++ b/save.lua
-@@ -125,6 +125,10 @@ local function getFilePath(filename)
+@@ -126,6 +126,10 @@ local function getFilePath(filename)
      end
  end
  
@@ -294,7 +294,7 @@ index 2f06966..969691b 100644
  function save.init(dir)
      high_score_cache = {}
      local is_android = love and love.system and love.system.getOS and love.system.getOS() == "Android"
-@@ -1116,4 +1120,28 @@ function save.loadFullscreenTutorialSeen()
+@@ -1115,4 +1119,28 @@ function save.loadFullscreenTutorialSeen()
      return false
  end
  
