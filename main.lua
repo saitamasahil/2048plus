@@ -808,6 +808,10 @@ local function syncScreenTransition()
                 transition_direction = 2
             elseif last_app_state == "JUKEBOX" and _G.appState == "MENU" then
                 transition_direction = -2
+            elseif last_app_state == "THEME_SELECT" and _G.appState == "STORE" then
+                transition_direction = 1
+            elseif last_app_state == "STORE" and _G.appState == "THEME_SELECT" then
+                transition_direction = -1
             elseif new_depth > old_depth then
                 transition_direction = 1
             elseif new_depth < old_depth then
@@ -1245,7 +1249,7 @@ function love.update(dt)
                             end
                         end
                     end
-                end)
+                end, -1)
             elseif event == input.events.CONFIRM then
                 sound.playMenuSelect()
                 queueTransitionAction(event, 0.08, function()

@@ -110,7 +110,7 @@ index 4acea06..0b111ad 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2241,6 +2245,19 @@ function love.update(dt)
+@@ -2245,6 +2249,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
