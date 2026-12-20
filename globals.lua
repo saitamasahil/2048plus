@@ -3,9 +3,9 @@
 _G.timer = require("timer")
 
 local sem_ver = {
-    major = 9,
+    major = 10,
     minor = 0,
-    patch = 3,
+    patch = 0,
     extra = ""
 }
 
