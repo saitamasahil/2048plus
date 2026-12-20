@@ -30,6 +30,8 @@ local bgmEnabled = true
 local bgmPlaylist = {}
 local currentBgmIdx = 0
 local currentBgmSource = nil
+local currentBgmVolume = 0.55
+local mixWithSystemConfigured = false
 local bgmStartDelay = 0
 local duckTimer = 0
 local bgmStoppedBySystem = false
@@ -70,10 +72,39 @@ local function triangle(phase)
     end
 end
 
-function sound.init()
+local function configureMixWithSystem()
+    if mixWithSystemConfigured then return end
     if love.audio and love.audio.setMixWithSystem then
-        pcall(love.audio.setMixWithSystem, true)
+        local ok = pcall(love.audio.setMixWithSystem, true)
+        if ok then
+            mixWithSystemConfigured = true
+        end
     end
+end
+
+local function releaseSource(src)
+    if not src then return end
+    pcall(function() src:stop() end)
+    pcall(function() src:release() end)
+end
+
+local function ensureSoundDataSource(src, data, vol)
+    if not data then return src end
+    if src then
+        local ok = pcall(function() return src:isPlaying() end)
+        if ok then return src end
+        pcall(function() src:release() end)
+    end
+    local ok_new, created = pcall(love.audio.newSource, data)
+    if ok_new and created then
+        pcall(function() created:setVolume(vol) end)
+        return created
+    end
+    return nil
+end
+
+function sound.init()
+    configureMixWithSystem()
     enabled = save.loadSound()
     pcall(getJoystick)
 
@@ -316,60 +347,30 @@ end
 function sound.refreshSources()
     if not love.sound or not love.audio then return end
     pcall(function()
-        if achSoundData then
-            achSource = love.audio.newSource(achSoundData)
-            achSource:setVolume(0.60)
-        end
+        achSource = ensureSoundDataSource(achSource, achSoundData, 0.60)
         if not splashSource then
             local success, src = pcall(love.audio.newSource, "assets/sfx/logo_pop.wav", "static")
             if success and src then
                 splashSource = src
-                splashSource:setVolume(1.0)
+                pcall(function() splashSource:setVolume(1.0) end)
             end
         end
         if not honkSource then
             local ok_honk, honk_src = pcall(love.audio.newSource, "assets/sfx/honk.mp3", "static")
             if ok_honk and honk_src then
                 honkSource = honk_src
-                honkSource:setVolume(1.0)
+                pcall(function() honkSource:setVolume(1.0) end)
             end
         end
-        if victorySoundData then
-            victorySource = love.audio.newSource(victorySoundData)
-            victorySource:setVolume(0.60)
-        end
-        if gameOverSoundData then
-            gameOverSource = love.audio.newSource(gameOverSoundData)
-            gameOverSource:setVolume(0.60)
-        end
-        if menuMoveSoundData then
-            menuMoveSource = love.audio.newSource(menuMoveSoundData)
-            menuMoveSource:setVolume(1.0)
-        end
-        if menuSelectSoundData then
-            menuSelectSource = love.audio.newSource(menuSelectSoundData)
-            menuSelectSource:setVolume(0.40)
-        end
-        if menuBackSoundData then
-            menuBackSource = love.audio.newSource(menuBackSoundData)
-            menuBackSource:setVolume(0.40)
-        end
-        if toastSoundData then
-            toastSource = love.audio.newSource(toastSoundData)
-            toastSource:setVolume(0.40)
-        end
-        if countdown3SoundData then
-            countdown3Source = love.audio.newSource(countdown3SoundData)
-            countdown3Source:setVolume(0.55)
-        end
-        if countdown2SoundData then
-            countdown2Source = love.audio.newSource(countdown2SoundData)
-            countdown2Source:setVolume(0.55)
-        end
-        if countdown1SoundData then
-            countdown1Source = love.audio.newSource(countdown1SoundData)
-            countdown1Source:setVolume(0.60)
-        end
+        victorySource = ensureSoundDataSource(victorySource, victorySoundData, 0.60)
+        gameOverSource = ensureSoundDataSource(gameOverSource, gameOverSoundData, 0.60)
+        menuMoveSource = ensureSoundDataSource(menuMoveSource, menuMoveSoundData, 1.0)
+        menuSelectSource = ensureSoundDataSource(menuSelectSource, menuSelectSoundData, 0.40)
+        menuBackSource = ensureSoundDataSource(menuBackSource, menuBackSoundData, 0.40)
+        toastSource = ensureSoundDataSource(toastSource, toastSoundData, 0.40)
+        countdown3Source = ensureSoundDataSource(countdown3Source, countdown3SoundData, 0.55)
+        countdown2Source = ensureSoundDataSource(countdown2Source, countdown2SoundData, 0.55)
+        countdown1Source = ensureSoundDataSource(countdown1Source, countdown1SoundData, 0.60)
     end)
 end
 
@@ -788,9 +789,10 @@ end
 
 function sound.stopBgm()
     if currentBgmSource then
-        pcall(function() currentBgmSource:stop() end)
+        releaseSource(currentBgmSource)
         currentBgmSource = nil
     end
+    currentBgmVolume = 0.55
     currentBgmIdx = 0
     bgmStartDelay = 0
     bgmStoppedBySystem = false
@@ -864,7 +866,7 @@ local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
     bgmPausedByUser = false
 
     if currentBgmSource then
-        pcall(function() currentBgmSource:stop() end)
+        releaseSource(currentBgmSource)
         currentBgmSource = nil
     end
 
@@ -882,6 +884,7 @@ local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
                 if delay > 0 then
                     currentBgmIdx = idx
                     currentBgmSource = source
+                    currentBgmVolume = 0.55
                     bgmStartDelay = delay
                     bgmLoadRetryTimer = 0
                     return true
@@ -891,6 +894,7 @@ local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
                     if ok_play and play_res ~= false and (not ok_playing or is_playing ~= false) then
                         currentBgmIdx = idx
                         currentBgmSource = source
+                        currentBgmVolume = 0.55
                         bgmStartDelay = 0
                         bgmLoadRetryTimer = 0
                         bgmPlayStartTime = now
@@ -898,7 +902,7 @@ local function tryLoadAndPlayBgm(start_idx, step_dir, start_delay)
                         recordJukeboxTrackPlay(track)
                         return true
                     end
-                    pcall(function() source:stop() end)
+                    releaseSource(source)
                 end
             end
             print("Failed to load music track: " .. tostring(track.path))
@@ -964,14 +968,15 @@ function sound.recoverBgmStream()
         pcall(function()
             savedPos = currentBgmSource:tell("seconds") or 0
         end)
-        pcall(function() currentBgmSource:stop() end)
+        releaseSource(currentBgmSource)
         currentBgmSource = nil
     end
 
     local success, source = pcall(love.audio.newSource, track.path, "stream")
     if success and source then
         currentBgmSource = source
-        currentBgmSource:setVolume(0.55)
+        currentBgmVolume = 0.55
+        pcall(function() currentBgmSource:setVolume(0.55) end)
         if savedPos and savedPos > 0 then
             pcall(function() currentBgmSource:seek(savedPos, "seconds") end)
         end
@@ -1023,9 +1028,7 @@ function sound.onPause()
 end
 
 function sound.onResume()
-    if love.audio and love.audio.setMixWithSystem then
-        pcall(love.audio.setMixWithSystem, true)
-    end
+    configureMixWithSystem()
 
     sound.refreshSources()
 
@@ -1068,9 +1071,11 @@ function sound.onResume()
 end
 
 function sound.update(dt)
-    local ok_jws, jws = pcall(require, "scripts.jukebox_web_server")
-    if ok_jws and jws and jws.is_running and jws.is_running() then
-        jws.update(sound)
+    if server_process_running then
+        local jws = package.loaded["scripts.jukebox_web_server"]
+        if jws and jws.is_running and jws.is_running() then
+            jws.update(sound)
+        end
     end
 
     local in_game    = _G.appState == "GAME"
@@ -1080,9 +1085,10 @@ function sound.update(dt)
     -- Stop music on screen transition
     if not allowed then
         if currentBgmSource then
-            pcall(function() currentBgmSource:stop() end)
+            releaseSource(currentBgmSource)
             currentBgmSource = nil
             currentBgmIdx = 0
+            currentBgmVolume = 0.55
             bgmPausedByUser = false
         end
         return
@@ -1138,22 +1144,23 @@ function sound.update(dt)
         duckTimer = math.max(0, duckTimer - dt)
     end
 
-    -- Update BGM volume smoothly if BGM is active
+    -- Update BGM volume only when ducking or fading to avoid per-frame OpenAL lock contention
+    local ok_playing, is_playing = false, false
     if currentBgmSource then
-        local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+        ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
         if ok_playing and is_playing then
-            local ok_vol, currentVol = pcall(function() return currentBgmSource:getVolume() end)
-            if ok_vol and type(currentVol) == "number" then
-                local targetVol = 0.55
-                if duckTimer > 0 then
-                    targetVol = 0.12
-                end
-                if math.abs(currentVol - targetVol) > 0.01 then
-                    local speed = (targetVol < currentVol) and 4 or 2
-                    local newVol = currentVol + (targetVol - currentVol) * math.min(1.0, speed * dt)
-                    pcall(function() currentBgmSource:setVolume(newVol) end)
+            local targetVol = (duckTimer > 0) and 0.12 or 0.55
+            if math.abs(currentBgmVolume - targetVol) > 0.001 then
+                local newVol
+                if math.abs(currentBgmVolume - targetVol) > 0.01 then
+                    local speed = (targetVol < currentBgmVolume) and 4 or 2
+                    newVol = currentBgmVolume + (targetVol - currentBgmVolume) * math.min(1.0, speed * dt)
                 else
-                    pcall(function() currentBgmSource:setVolume(targetVol) end)
+                    newVol = targetVol
+                end
+                local ok_set = pcall(function() currentBgmSource:setVolume(newVol) end)
+                if ok_set then
+                    currentBgmVolume = newVol
                 end
             end
         end
@@ -1164,7 +1171,6 @@ function sound.update(dt)
     if bgmQuickStopPending then return end
 
     if currentBgmSource then
-        local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
         if (not ok_playing or not is_playing) and bgmStartDelay == 0 and not bgmPausedByUser and not bgmStoppedBySystem then
             local now = love.timer.getTime()
             local elapsed = now - (bgmPlayStartTime or now)
@@ -1175,9 +1181,10 @@ function sound.update(dt)
             end
 
             if bgmConsecutiveQuickStops >= #bgmPlaylist then
-                pcall(function() currentBgmSource:stop() end)
+                releaseSource(currentBgmSource)
                 currentBgmSource = nil
                 currentBgmIdx = 0
+                currentBgmVolume = 0.55
                 bgmLoadRetryTimer = 1.5
                 bgmConsecutiveQuickStops = 0
                 bgmQuickStopPending = false
@@ -1189,8 +1196,9 @@ function sound.update(dt)
                 end
             elseif bgmConsecutiveQuickStops >= 2 then
                 -- Pause briefly before trying another track when multiple tracks stop right away
-                pcall(function() currentBgmSource:stop() end)
+                releaseSource(currentBgmSource)
                 currentBgmSource = nil
+                currentBgmVolume = 0.55
                 bgmQuickStopCooldown = 0.25
                 bgmQuickStopPending = true
             else
