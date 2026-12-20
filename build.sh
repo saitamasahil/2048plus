@@ -17,6 +17,7 @@ BUILD_DIR="$PROJECT_ROOT/build"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/2048plus_build"
 PM_SOURCE_DIR="$PROJECT_ROOT/portmaster"
 PC_SOURCE_DIR="$PROJECT_ROOT/pc"
+MUOS_SOURCE_DIR="$PROJECT_ROOT/muos"
 
 # Read version from globals.lua
 MAJOR=$(grep -oP 'major = \K\d+' "$PROJECT_ROOT/globals.lua")
@@ -85,12 +86,11 @@ prepare_pc_love() {
       --exclude="*.sh" \
       --exclude="*.md" \
       --exclude="build*" \
-      --exclude="bin" \
+      --exclude="muos" \
       --exclude="portmaster" \
       --exclude="pc" \
       --exclude="android" \
       --exclude="test" \
-      --exclude="mux_*" \
       --exclude="banner.png" \
       --exclude="*.dat" \
       --exclude="static" \
@@ -128,8 +128,8 @@ build_muos() {
     mkdir -p "$WORKDIR/$APP_NAME/.game"
 
     # Copy launcher script and language file
-    cp "$PROJECT_ROOT/mux_launch.sh" "$WORKDIR/$APP_NAME/"
-    [ -f "$PROJECT_ROOT/mux_lang.ini" ] && cp "$PROJECT_ROOT/mux_lang.ini" "$WORKDIR/$APP_NAME/"
+    cp "$MUOS_SOURCE_DIR/mux_launch.sh" "$WORKDIR/$APP_NAME/"
+    [ -f "$MUOS_SOURCE_DIR/mux_lang.ini" ] && cp "$MUOS_SOURCE_DIR/mux_lang.ini" "$WORKDIR/$APP_NAME/"
 
     # Copy all Lua source files
     cp "$PROJECT_ROOT/"*.lua "$WORKDIR/$APP_NAME/.game/"
@@ -144,7 +144,7 @@ build_muos() {
     cp -r "$PROJECT_ROOT/scripts" "$WORKDIR/$APP_NAME/.game/"
 
     # Copy LÖVE binary and libs
-    cp -r "$PROJECT_ROOT/bin" "$WORKDIR/$APP_NAME/.game/"
+    cp -r "$MUOS_SOURCE_DIR/bin" "$WORKDIR/$APP_NAME/.game/"
     mkdir -p "$WORKDIR/$APP_NAME/.game/static"
 
     # Copy glyph for muOS menu icon
@@ -184,14 +184,13 @@ build_portmaster() {
       --exclude="*.sh" \
       --exclude="*.md" \
       --exclude="build*" \
-      --exclude="bin" \
       --exclude="banner.png" \
       --exclude="licenses" \
+      --exclude="muos" \
       --exclude="portmaster" \
       --exclude="pc" \
       --exclude="android" \
       --exclude="test" \
-      --exclude="mux_*" \
       --exclude="*.dat" \
       --exclude="static" \
       --exclude=".vscode" \
@@ -353,12 +352,11 @@ build_android() {
       --exclude="*.sh" \
       --exclude="*.md" \
       --exclude="build*" \
-      --exclude="bin" \
+      --exclude="muos" \
       --exclude="portmaster" \
       --exclude="pc" \
       --exclude="android" \
       --exclude="test" \
-      --exclude="mux_*" \
       --exclude="banner.png" \
       --exclude="*.dat" \
       --exclude="static" \
