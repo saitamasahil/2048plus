@@ -6327,15 +6327,35 @@ function renderer.drawTiles(game)
     local slideProgress, gooseProgress, spawnProgress, mergePopProgress
 
     if game.mode == "goose" then
-        if t > d then
-            slideProgress = (2 * d - t) / d
+        if d <= 0 or t <= 0 then
+            slideProgress = 1
+            gooseProgress = 1
+            spawnProgress = 1
+            mergePopProgress = 1
+        elseif t > d then
+            local p = math.max(0, math.min(1, (2 * d - t) / d))
+            if _G.screen_transitions then
+                local inv = 1 - p
+                slideProgress = 1 - inv * inv * inv
+                mergePopProgress = 1 - inv * inv
+            else
+                slideProgress = p
+                mergePopProgress = p
+            end
             gooseProgress = 0
             spawnProgress = 0
-            mergePopProgress = slideProgress
         else
+            local p = math.max(0, math.min(1, 1 - (t / d)))
+            if _G.screen_transitions then
+                local inv = 1 - p
+                local ease_p = 1 - inv * inv * inv
+                gooseProgress = ease_p
+                spawnProgress = ease_p
+            else
+                gooseProgress = p
+                spawnProgress = p
+            end
             slideProgress = 1
-            gooseProgress = 1 - (t / d)
-            spawnProgress = 1 - (t / d)
             mergePopProgress = 1
         end
     else
