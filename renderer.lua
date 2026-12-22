@@ -15987,13 +15987,19 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
     end
 end
 
-local button_prompt_images = {}
+local button_prompt_images = {
+    loaded = false,
+    gamepad = {},
+    keyboard = {},
+    secret_was_selected = false,
+    secret_anim_start = 0,
+}
 
 local function loadButtonPrompts()
     if button_prompt_images.loaded then return end
     button_prompt_images.loaded = true
 
-    local file_map = {
+    local gamepad_map = {
         NEUTRAL = "CONTROLPAD.png",
         UP      = "CONTROLPADUP.png",
         DOWN    = "CONTROLPADDOWN.png",
@@ -16004,40 +16010,91 @@ local function loadButtonPrompts()
         START   = "START.png",
     }
 
-    for key, filename in pairs(file_map) do
+    for key, filename in pairs(gamepad_map) do
         local path = "assets/ui/buttons/" .. filename
         local ok, img = pcall(love.graphics.newImage, path)
         if ok and img then
             img:setFilter("nearest", "nearest")
-            button_prompt_images[key] = img
+            button_prompt_images.gamepad[key] = img
+        end
+    end
+
+    local keyboard_map = {
+        UP    = "ARROWUP.png",
+        DOWN  = "ARROWDOWN.png",
+        LEFT  = "ARROWLEFT.png",
+        RIGHT = "ARROWRIGHT.png",
+        B     = "BACKSPACE.png",
+        A     = "ENTER.png",
+        START = "SPACE.png",
+    }
+
+    for key, filename in pairs(keyboard_map) do
+        local path = "assets/ui/buttons/" .. filename
+        local ok, img = pcall(love.graphics.newImage, path)
+        if ok and img then
+            img:setFilter("nearest", "nearest")
+            button_prompt_images.keyboard[key] = img
         end
     end
 end
 
-local function drawAnimatedButtonSequence(start_x, start_y, btn_seq, active_step, scale, alpha_override)
+local function drawAnimatedButtonSequence(start_x, start_y, btn_seq, active_step, scale, alpha_override, max_w)
     loadButtonPrompts()
+
+    local use_kb = (renderer.isKeyboardMode and renderer.isKeyboardMode()) == true
+    local sprites = use_kb and button_prompt_images.keyboard or button_prompt_images.gamepad
 
     local btn_size = math.floor(26 * scale)
     local gap = math.floor(4 * scale)
 
+    local aspect_sum = 0
+    for idx, btn_type in ipairs(btn_seq) do
+        local is_dpad = (btn_type == "UP" or btn_type == "DOWN" or btn_type == "LEFT" or btn_type == "RIGHT")
+        local is_active = (idx == active_step)
+        local img_key = (not use_kb and is_dpad and not is_active) and "NEUTRAL" or btn_type
+        local img = sprites[img_key]
+        if img then
+            aspect_sum = aspect_sum + (img:getWidth() / math.max(1, img:getHeight()))
+        else
+            aspect_sum = aspect_sum + 1
+        end
+    end
+
+    local total_gaps = math.max(0, #btn_seq - 1) * gap
+    if max_w and max_w > 0 and aspect_sum > 0 then
+        local total_w = aspect_sum * btn_size + total_gaps
+        if total_w > max_w then
+            btn_size = math.max(1, math.floor((max_w - total_gaps) / aspect_sum))
+        end
+    end
+
+    local cursor_x = start_x
     for idx, btn_type in ipairs(btn_seq) do
         local is_dpad = (btn_type == "UP" or btn_type == "DOWN" or btn_type == "LEFT" or btn_type == "RIGHT")
         local is_active = (idx == active_step)
 
-        -- D-pad prompt state
-        local img_key = (is_dpad and not is_active) and "NEUTRAL" or btn_type
-        local img = button_prompt_images[img_key]
+        -- Gamepad uses neutral D-pad when inactive; keyboard keeps each keycap visible
+        local img_key = (not use_kb and is_dpad and not is_active) and "NEUTRAL" or btn_type
+        local img = sprites[img_key]
 
         if img then
+            local aspect = img:getWidth() / math.max(1, img:getHeight())
+            local base_w = math.floor(btn_size * aspect + 0.5)
             local scale_factor = is_active and 1.20 or 1.0
-            local draw_w = math.floor(btn_size * scale_factor)
-            local s = draw_w / img:getWidth()
+            local draw_w = math.floor(base_w * scale_factor)
+            local draw_h = math.floor(btn_size * scale_factor)
+            local sx = draw_w / img:getWidth()
+            local sy = draw_h / img:getHeight()
 
-            local px = start_x + (idx - 1) * (btn_size + gap)
+            local px = cursor_x
             local py = is_active and (start_y + math.floor(2 * scale)) or (start_y + math.floor(4 * scale))
 
-            love.graphics.setColor(1, 1, 1, (alpha_override or 1.0) * (is_active and 1.0 or 0.80))
-            love.graphics.draw(img, px + (btn_size - draw_w) / 2, py + (btn_size - draw_w) / 2, 0, s, s)
+            love.graphics.setColor(1, 1, 1, (alpha_override or 1.0) * (is_active and 1.0 or 0.78))
+            love.graphics.draw(img, px + (base_w - draw_w) / 2, py + (btn_size - draw_h) / 2, 0, sx, sy)
+            cursor_x = cursor_x + base_w + gap
+        else
+            cursor_x = cursor_x + btn_size + gap
         end
     end
 end
@@ -16404,7 +16461,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     for idx, itm in ipairs(items) do
         card_y_offsets[idx] = current_y_acc
         local is_pur = _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items[itm.id] or (itm.id == "theme_cherry" and _G.stats.purchased_items["theme_cherry_blossom"]))
-        local ch = ((itm.id == "mascot_dog" or itm.id == "secret_key") and is_pur) and math.floor(92 * scale) or math.floor(58 * scale)
+        local is_expanded = is_pur and (itm.id == "mascot_dog" or (itm.id == "secret_key" and idx == selection))
+        local ch = is_expanded and math.floor(92 * scale) or math.floor(58 * scale)
         current_y_acc = current_y_acc + ch + card_gap
     end
     for k = #items + 1, #card_y_offsets do card_y_offsets[k] = nil end
@@ -16415,6 +16473,17 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     
     local sel_itm = items[selection]
     local is_sel_pur = sel_itm and _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items[sel_itm.id] or (sel_itm.id == "theme_cherry" and _G.stats.purchased_items["theme_cherry_blossom"]))
+    local sel_secret_active = (sel_itm and sel_itm.id == "secret_key" and is_sel_pur) and true or false
+    if not content_only then
+        if sel_secret_active then
+            if not button_prompt_images.secret_was_selected then
+                button_prompt_images.secret_anim_start = love.timer.getTime()
+            end
+            button_prompt_images.secret_was_selected = true
+        else
+            button_prompt_images.secret_was_selected = false
+        end
+    end
     local sel_card_h = (sel_itm and (sel_itm.id == "mascot_dog" or sel_itm.id == "secret_key") and is_sel_pur) and math.floor(92 * scale) or math.floor(58 * scale)
     local target_scroll = (card_y_offsets[selection] or 0) - (avail_h - sel_card_h) / 2
     target_scroll = math.max(0, math.min(max_scroll, target_scroll))
@@ -16493,11 +16562,12 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         if card_alpha > 0.005 then
             local is_consumable = item.consumable
             local purchased = (not is_consumable) and _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items[item.id] or (item.id == "theme_cherry" and _G.stats.purchased_items["theme_cherry_blossom"]))
-            local card_h = ((item.id == "mascot_dog" or item.id == "secret_key") and purchased) and math.floor(92 * scale) or math.floor(58 * scale)
+            local is_sel = (i == selection)
+            local is_expanded = purchased and (item.id == "mascot_dog" or (item.id == "secret_key" and is_sel))
+            local card_h = is_expanded and math.floor(92 * scale) or math.floor(58 * scale)
             local y = list_y + card_y_offsets[i] - scroll + card_offset_y
 
             if y + card_h >= list_y - math.floor(6 * scale) and y <= list_y + avail_h + math.floor(6 * scale) then
-                local is_sel = (i == selection)
                 local consumable_count = is_consumable and (_G.stats and item.ckey and (_G.stats[item.ckey] or 0) or 0) or 0
                 local hl_col = renderer.getHighlightColor(board_color, help_key_color)
                 local card_w = w - padding * 2
@@ -16514,7 +16584,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                 -- Vector Icon Badge
                 local icon_radius = math.floor(20 * scale)
                 local icon_cx = padding + math.floor(16 * scale) + icon_radius
-                local icon_cy = ((item.id == "mascot_dog" or item.id == "secret_key") and purchased) and (y + math.floor(28 * scale)) or (y + card_h / 2)
+                local icon_cy = is_expanded and (y + math.floor(28 * scale)) or (y + card_h / 2)
                 drawStoreItemIcon(item.id, icon_cx, icon_cy, icon_radius, is_sel, card_alpha)
 
                 -- Item Name & Desc
@@ -16679,14 +16749,14 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     end
                 end
 
-                -- Animated Button Prompts for Secret Key when purchased
-                if item.id == "secret_key" and purchased then
+                -- Animated Button Prompts for Secret Key when purchased and selected
+                if item.id == "secret_key" and purchased and is_sel then
                     local prompt_y = y + math.floor(50 * scale)
                     local start_px = text_x
                     local btn_seq = { "UP", "UP", "DOWN", "DOWN", "LEFT", "RIGHT", "LEFT", "RIGHT", "B", "A", "START" }
                     local total_seq = #btn_seq
-                    local active_step = math.floor(love.timer.getTime() * 1.4) % total_seq + 1
-                    drawAnimatedButtonSequence(start_px, prompt_y, btn_seq, active_step, scale, card_alpha)
+                    local active_step = math.floor(math.max(0, love.timer.getTime() - button_prompt_images.secret_anim_start) * 1.4) % total_seq + 1
+                    drawAnimatedButtonSequence(start_px, prompt_y, btn_seq, active_step, scale, card_alpha, max_text_w)
                 end
 
                 -- Price and purchase tag
