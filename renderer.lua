@@ -5074,8 +5074,8 @@ end
 -- ============================================================================
 -- Helper: draw a rounded rectangle
 -- ============================================================================
-local function roundedRect(mode, x, y, w, h, r)
-    if _G.theme == "matrix" then
+local function roundedRect(mode, x, y, w, h, r, solid)
+    if _G.theme == "matrix" and not solid then
         r = r or 0
         local lw = love.graphics.getLineWidth()
         if mode == "fill" then
@@ -13791,7 +13791,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
                 -- Mini board background container
                 love.graphics.setColor(cur_theme.board_color[1], cur_theme.board_color[2], cur_theme.board_color[3], cur_alpha)
-                roundedRect("fill", bx, by, actual_board_sz, actual_board_sz, board_cr)
+                roundedRect("fill", bx, by, actual_board_sz, actual_board_sz, board_cr, true)
 
                 for row = 1, 4 do
                     for col = 1, 4 do
@@ -13826,12 +13826,12 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                             end
 
                             love.graphics.setColor(cur_theme.tile_colors[0][1], cur_theme.tile_colors[0][2], cur_theme.tile_colors[0][3], cur_alpha)
-                            roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale))
+                            roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
 
                             if val > 0 then
                                 local t_col = cur_theme.tile_colors[val] or (val >= 4096 and cur_theme.super_tile_color) or cur_theme.tile_colors[2]
                                 love.graphics.setColor(t_col[1], t_col[2], t_col[3], cur_alpha)
-                                roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale))
+                                roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
 
                                 local lum = renderer._studio.getLuminance(t_col[1], t_col[2], t_col[3])
                                 local txt_col = (lum > 0.50) and cur_theme.dark_text or cur_theme.light_text
@@ -13980,7 +13980,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
                             local hr, hg, hb = renderer._studio.hslToRgb(disp_hue, sat, 0.50)
                             love.graphics.setColor(hr, hg, hb, cur_a)
-                            roundedRect("fill", pill_x, cpill_y, pill_w, pill_h, pill_cr)
+                            roundedRect("fill", pill_x, cpill_y, pill_w, pill_h, pill_cr, true)
 
                             local sw_lum = 0.299 * hr + 0.587 * hg + 0.114 * hb
                             local bc = (sw_lum > 0.6) and {0, 0, 0, 0.25 * cur_a} or {1, 1, 1, 0.35 * cur_a}
@@ -17826,7 +17826,7 @@ function renderer.drawJukebox(selection, skip_transition)
         if has_wifi then
             -- QR code card background
             love.graphics.setColor(1, 1, 1, card_alpha)
-            roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
+            roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale), true)
             love.graphics.setColor(0, 0, 0, 0.12 * card_alpha)
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
             roundedRect("line", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
