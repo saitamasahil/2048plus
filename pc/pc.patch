@@ -1,8 +1,9 @@
 diff --git a/conf.lua b/conf.lua
-index 8b3ce51..94814dd 100644
+index c19914d..01454d4 100644
 --- a/conf.lua
 +++ b/conf.lua
-@@ -5,10 +5,12 @@ function love.conf(t)
+@@ -4,11 +4,13 @@ function love.conf(t)
+     t.identity = "2048plus"
  
      t.window.title = "2048 Plus"
 -    t.window.icon = nil
@@ -27,7 +28,7 @@ index 8b3ce51..94814dd 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/globals.lua b/globals.lua
-index 1c2e5b6..7c51b12 100644
+index f0198e8..ee6fbb6 100644
 --- a/globals.lua
 +++ b/globals.lua
 @@ -78,6 +78,8 @@ _G.time_attack_time = 60
@@ -40,7 +41,7 @@ index 1c2e5b6..7c51b12 100644
  -- Achievements and Unlockables
  _G.achievements = {
 diff --git a/input.lua b/input.lua
-index ee0fddb..24feb7f 100644
+index 1b2497a..2cc0028 100644
 --- a/input.lua
 +++ b/input.lua
 @@ -362,6 +362,19 @@ local function release_dino_inputs(event, gp_btn)
@@ -78,7 +79,7 @@ index ee0fddb..24feb7f 100644
      if event then
          mark_input_source("controller", js)
 diff --git a/main.lua b/main.lua
-index 4acea06..0b111ad 100644
+index 3a7e93a..8d5b281 100644
 --- a/main.lua
 +++ b/main.lua
 @@ -411,6 +411,9 @@ local function triggerResetConfirm()
@@ -131,7 +132,7 @@ index 4acea06..0b111ad 100644
                          if not _G.reset_progress_confirm and not (renderer.isResetModalClosing and renderer.isResetModalClosing()) and not transition_delay_action then
                              sound.playMenuSelect()
 diff --git a/renderer.lua b/renderer.lua
-index 5832f1a..376fb6c 100644
+index 5857c2c..e63da92 100644
 --- a/renderer.lua
 +++ b/renderer.lua
 @@ -7024,11 +7024,46 @@ end
@@ -280,7 +281,7 @@ index 5832f1a..376fb6c 100644
          drawKeyBadge(action.key, right_x, badge_y, key_w, badge_h)
  
 diff --git a/save.lua b/save.lua
-index 2f06966..969691b 100644
+index 4a950f9..0fc8446 100644
 --- a/save.lua
 +++ b/save.lua
 @@ -126,6 +126,10 @@ local function getFilePath(filename)

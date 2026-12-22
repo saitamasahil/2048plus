@@ -1,5 +1,5 @@
 diff --git a/conf.lua b/conf.lua
-index 8b3ce51..aa06c77 100644
+index c19914d..c66f0f6 100644
 --- a/conf.lua
 +++ b/conf.lua
 @@ -5,10 +5,12 @@ function love.conf(t)
@@ -27,7 +27,7 @@ index 8b3ce51..aa06c77 100644
      t.modules.sound = true
      t.modules.touch = true
 diff --git a/main.lua b/main.lua
-index 4acea06..fe8cce8 100644
+index 3a7e93a..a8fb983 100644
 --- a/main.lua
 +++ b/main.lua
 @@ -411,6 +411,12 @@ local function triggerResetConfirm()
