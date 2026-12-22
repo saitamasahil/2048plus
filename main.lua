@@ -376,6 +376,19 @@ local function closeResetModalWithAction(is_confirm, after_close)
     end)
 end
 
+local function closeSecretInfoWithAction()
+    if renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing() then return end
+    if transition_delay_action then return end
+    sound.playMenuBack()
+    queueTransitionAction("B", 0.08, function()
+        if renderer.closeSecretInfoModal then
+            renderer.closeSecretInfoModal()
+        else
+            _G.secret_info_modal = false
+        end
+    end)
+end
+
 local function triggerResetConfirm()
     closeResetModalWithAction(true, function()
         _G.reset_progress_confirm = false
@@ -1884,12 +1897,7 @@ function love.update(dt)
             if _G.secret_info_modal or (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
                 if not (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
                     if event == input.events.BACK or event == input.events.CONFIRM or event == input.events.R1 then
-                        sound.playMenuBack()
-                        if renderer.closeSecretInfoModal then
-                            renderer.closeSecretInfoModal()
-                        else
-                            _G.secret_info_modal = false
-                        end
+                        closeSecretInfoWithAction()
                     end
                 end
                 return
@@ -3107,12 +3115,7 @@ function love.mousereleased(x, y, button, istouch, presses)
             if _G.secret_info_modal or (renderer.isSecretInfoModalClosing and renderer.isSecretInfoModalClosing()) then
                 local xb = _G.secret_info_close_btn_bounds
                 if xb and x >= xb.x and x <= (xb.x + xb.w) and y >= xb.y and y <= (xb.y + xb.h) then
-                    sound.playMenuBack()
-                    if renderer.closeSecretInfoModal then
-                        renderer.closeSecretInfoModal()
-                    else
-                        _G.secret_info_modal = false
-                    end
+                    closeSecretInfoWithAction()
                 end
                 return
             end

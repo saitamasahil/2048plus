@@ -7405,7 +7405,10 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         end
     end
 
-    if modals.jukebox.state == "opening" and original_text == "B" then
+    if modals.suppress_badge_press then
+        is_pressed = false
+    end
+    if (modals.jukebox.state == "opening" or modals.secret_info.state == "opening") and original_text == "B" then
         is_pressed = false
     end
     if (modals.reset.state == "opening" or modals.reset.wait_a_release) and not _G.reset_modal_action_active and original_text == "A" then
@@ -11761,6 +11764,9 @@ function renderer.drawMainMenu(selection, skip_transition)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
+    -- Suppress background footer tactile press while the Secret Info modal owns input
+    modals.suppress_badge_press = (_G.secret_info_modal or modals.secret_info.state ~= "closed") and true or false
+
     -- DPAD on the left
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
@@ -12605,6 +12611,9 @@ function renderer.drawSecretMenu(selection, skip_transition)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
 
+    -- Suppress background footer tactile press while the Secret Info modal owns input
+    modals.suppress_badge_press = (_G.secret_info_modal or modals.secret_info.state ~= "closed") and true or false
+
     -- DPAD on the left
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
@@ -12639,6 +12648,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
         right_x = right_x - item_gap
     end
 
+    modals.suppress_badge_press = false
 
     -- Top right R1 info icon matching Main Menu store icon placement and size
     love.graphics.setFont(font_help_label)
