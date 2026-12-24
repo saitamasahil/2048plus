@@ -2227,6 +2227,9 @@ function android_console.drawFullscreen(game_draw_fn, dt, ui_anim_t, only_render
     local safe_top, safe_bottom = getCachedSafeArea()
     local virt_safe_top = math.max(12, math.floor(safe_top / scale_fs_y))
     local virt_safe_bottom = math.ceil(safe_bottom / scale_fs_y)
+    _G.android_fs_virt_safe_top = virt_safe_top
+    _G.android_fs_virt_safe_bottom = virt_safe_bottom
+    _G.android_fs_top_bar_y = virt_safe_top + 4 + ((ui_anim_t or 1.0) - 1.0) * 50
 
     local buttons = getFullscreenButtons(_G.game)
     local n = #buttons
