@@ -3490,16 +3490,19 @@ function renderer.updateLayout(size)
         local tile_font_size = math.max(1, math.floor(cell_size * 0.45 * tile_scale))
         local tile_small_size = math.max(1, math.floor(cell_size * 0.35 * tile_scale))
         local tile_tiny_size = math.max(1, math.floor(cell_size * 0.28 * tile_scale))
+        local tile_six_size = math.max(1, math.floor(cell_size * 0.22 * tile_scale))
         font_cache[cache_key] = {
             large = love.graphics.newFont(font_path, tile_font_size),
             small = love.graphics.newFont(font_path, tile_small_size),
             tiny  = love.graphics.newFont(font_path, tile_tiny_size),
+            six   = love.graphics.newFont(font_path, tile_six_size),
         }
     end
 
     font_tile_large = font_cache[cache_key].large
     font_tile_small = font_cache[cache_key].small
     font_tile_tiny  = font_cache[cache_key].tiny
+    renderer._font_tile_six = font_cache[cache_key].six
 end
 
 -- ============================================================================
@@ -5017,7 +5020,9 @@ function renderer.drawTile(tile, slideProgress, popProgress)
     love.graphics.setColor(textColor)
 
     local font
-    if tile.value >= 10000 then
+    if tile.value >= 100000 and renderer._font_tile_six then
+        font = renderer._font_tile_six
+    elseif tile.value >= 10000 then
         font = font_tile_tiny
     elseif tile.value >= 1000 then
         font = font_tile_small
@@ -5029,7 +5034,9 @@ function renderer.drawTile(tile, slideProgress, popProgress)
     local text = tostring(tile.value)
     local tw = font:getWidth(text)
     local th = font:getHeight()
-    love.graphics.print(text, cx - tw / 2, cy - th / 2)
+    local max_text_w = cs * 0.88
+    local text_scale = (max_text_w > 0 and tw > max_text_w) and (max_text_w / tw) or 1.0
+    love.graphics.print(text, cx - (tw * text_scale) / 2, cy - (th * text_scale) / 2, 0, text_scale, text_scale)
 
     if needs_tile_transform then
         love.graphics.pop()
