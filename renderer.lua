@@ -8,14 +8,20 @@ local input = require("input")
 local sound = require("sound")
 
 local renderer = {}
+renderer._catalogs = require("scripts.renderer_catalogs")
+renderer._fn = renderer._fn or {}
+renderer._ui_anim = renderer._ui_anim or {}
+renderer._toast = renderer._toast or {}
+renderer._media = renderer._media or {}
+renderer._pets = renderer._pets or {}
 
 -- Theme transition animation state
-local transition_canvas = nil
-local transition_timer = 0
-local transition_duration = 0.5
-local transition_center_x = 0
-local transition_center_y = 0
-local transition_direction = 1
+renderer._ui_anim.transition_canvas = nil
+renderer._ui_anim.transition_timer = 0
+renderer._ui_anim.transition_duration = 0.5
+renderer._ui_anim.transition_center_x = 0
+renderer._ui_anim.transition_center_y = 0
+renderer._ui_anim.transition_direction = 1
 renderer.theme_button_x = nil
 renderer.theme_button_y = nil
 renderer.theme_prev_button_x = nil
@@ -24,33 +30,33 @@ renderer.theme_dpad_x = nil
 renderer.theme_dpad_y = nil
 
 -- Menu selection animation state
-local menu_anim_y = nil
-local menu_anim_target_y = nil
-local menu_anim_x = nil
-local menu_anim_target_x = nil
-local menu_anim_w = nil
-local menu_anim_target_w = nil
-local menu_anim_h = nil
-local menu_anim_target_h = nil
-local tutorial_old_canvas = nil
-local tutorial_new_canvas = nil
-local achievements_old_canvas = nil
-local achievements_new_canvas = nil
-local logo_2048 = nil
-local store_icon = nil
+renderer._ui_anim.menu_anim_y = nil
+renderer._ui_anim.menu_anim_target_y = nil
+renderer._ui_anim.menu_anim_x = nil
+renderer._ui_anim.menu_anim_target_x = nil
+renderer._ui_anim.menu_anim_w = nil
+renderer._ui_anim.menu_anim_target_w = nil
+renderer._ui_anim.menu_anim_h = nil
+renderer._ui_anim.menu_anim_target_h = nil
+renderer._ui_anim.tutorial_old_canvas = nil
+renderer._ui_anim.tutorial_new_canvas = nil
+renderer._ui_anim.achievements_old_canvas = nil
+renderer._ui_anim.achievements_new_canvas = nil
+renderer._media.logo_2048 = nil
+renderer._media.store_icon = nil
 renderer._info_icon = nil
-local coin_icon = nil
-local sort_icon = nil
-local vinyl_record_img = nil
-local music_manager_icon = nil
-local dino_icon = nil
-local playlist_icon = nil
-local music_icon = nil
-local achievement_icons = {}
-local achievementsList = nil
-local game_start_transition = nil
-local layout = nil
-local function createModalAnimState()
+renderer._media.coin_icon = nil
+renderer._media.sort_icon = nil
+renderer._media.vinyl_record_img = nil
+renderer._media.music_manager_icon = nil
+renderer._media.dino_icon = nil
+renderer._media.playlist_icon = nil
+renderer._media.music_icon = nil
+renderer._media.achievement_icons = {}
+renderer._media.achievementsList = nil
+renderer._ui_anim.game_start_transition = nil
+renderer._board_layout = nil
+function renderer._fn.createModalAnimState()
     return {
         state = "closed",
         timer = 0,
@@ -62,10 +68,10 @@ local function createModalAnimState()
         wait_a_release = false,
     }
 end
-local modals = {
-    jukebox = createModalAnimState(),
-    reset = createModalAnimState(),
-    secret_info = createModalAnimState(),
+renderer._ui_anim.modals = {
+    jukebox = renderer._fn.createModalAnimState(),
+    reset = renderer._fn.createModalAnimState(),
+    secret_info = renderer._fn.createModalAnimState(),
     clean = {
         active = false,
         timer = 0,
@@ -79,7 +85,7 @@ renderer.MENU_TITLE_Y = 18
 renderer.TITLE_CONTENT_GAP = 18
 
 -- Pause and overlay transition state
-local pause_trans = {
+renderer._ui_anim.pause_trans = {
     modal_state = "closed",
     modal_timer = 0,
     modal_anim = 0,
@@ -94,29 +100,29 @@ local pause_trans = {
     game_over_timer = 0,
     game_over_dur = 0.35,
 }
-local item_icons = {}
-local icon_shader = nil
+renderer._media.item_icons = {}
+renderer._media.icon_shader = nil
 local font_bgm = nil
-local pet_cat_idle_down_frames = {}
-local pet_cat_idle_left_frames = {}
-local pet_cat_idle_right_frames = {}
-local pet_cat_idle_up_frames = {}
-local pet_cat_idle_frames = pet_cat_idle_down_frames
-local pet_cat_walk_down_frames = {}
-local pet_cat_walk_up_frames = {}
-local pet_cat_happy_frames = {}
-local pet_cat_sit_frames = {}
-local pet_cat_sleep_frames = {}
-local pet_cat_stretch_frames = {}
+renderer._pets.pet_cat_idle_down_frames = {}
+renderer._pets.pet_cat_idle_left_frames = {}
+renderer._pets.pet_cat_idle_right_frames = {}
+renderer._pets.pet_cat_idle_up_frames = {}
+renderer._pets.pet_cat_idle_frames = renderer._pets.pet_cat_idle_down_frames
+renderer._pets.pet_cat_walk_down_frames = {}
+renderer._pets.pet_cat_walk_up_frames = {}
+renderer._pets.pet_cat_happy_frames = {}
+renderer._pets.pet_cat_sit_frames = {}
+renderer._pets.pet_cat_sleep_frames = {}
+renderer._pets.pet_cat_stretch_frames = {}
 
-local pet_dog_breed_frames = {}
-local pet_goose_sprites = {}
-local mode_icons = {}
+renderer._pets.pet_dog_breed_frames = {}
+renderer._pets.pet_goose_sprites = {}
+renderer._media.mode_icons = {}
 
-local badge_canvas = nil
-local badge_quad = nil
-local menu_logo_canvas = nil
-local menu_logo_quad = nil
+renderer._media.badge_canvas = nil
+renderer._media.badge_quad = nil
+renderer._media.menu_logo_canvas = nil
+renderer._media.menu_logo_quad = nil
 
 renderer._cache = {
     BADGE_MAX = 24,
@@ -158,29 +164,29 @@ renderer._cache = {
 }
 
 -- Win animation state
-local win_timer = 0
+renderer._ui_anim.win_timer = 0
 
 -- Endless Mode header animation state: 0 normal header, 1 endless header
-local endless_anim_progress = 0
+renderer._ui_anim.endless_anim_progress = 0
 
 -- CRT filter transition state
-local crt_transition_timer = 0
-local crt_transition_duration = 0.38
-local crt_transition_turning_on = true
+renderer._ui_anim.crt_transition_timer = 0
+renderer._ui_anim.crt_transition_duration = 0.38
+renderer._ui_anim.crt_transition_turning_on = true
 
 -- Store sort transition state
-local store_sort_transition_timer = 0
-local STORE_SORT_TRANSITION_DURATION = 0.28
-local store_sort_old_canvas = nil
+renderer._ui_anim.store_sort_transition_timer = 0
+renderer._ui_anim.STORE_SORT_TRANSITION_DURATION = 0.28
+renderer._ui_anim.store_sort_old_canvas = nil
 
 -- Control hint transition state
-local footer_prompt_anim_timer = 0
-local FOOTER_PROMPT_DURATION = 0.20
-local footer_prompt_prev_kb_mode = nil
-local last_control_hint_kb_mode = nil
+renderer._ui_anim.footer_prompt_anim_timer = 0
+renderer._ui_anim.FOOTER_PROMPT_DURATION = 0.20
+renderer._ui_anim.footer_prompt_prev_kb_mode = nil
+renderer._ui_anim.last_control_hint_kb_mode = nil
 
 -- Gameplay footer transition state
-local help_trans = {
+renderer._ui_anim.help_trans = {
     timer = 0,
     old_actions = nil,
     last_actions = nil,
@@ -217,17 +223,17 @@ function renderer._footer.resetUi()
 end
 
 -- Arcade Menu animation state
-local arcade_panel_y_offset = 9999  -- starts fully hidden off screen below
-local arcade_panel_target = 9999    -- target offset
-local arcade_menu_bg_alpha = 0      -- dim overlay alpha
-local panel_page_target = 0         -- 0 for Play Selection, 1 for Arcade modes
-local panel_page_current = 0
+renderer._ui_anim.arcade_panel_y_offset = 9999  -- starts fully hidden off screen below
+renderer._ui_anim.arcade_panel_target = 9999    -- target offset
+renderer._ui_anim.arcade_menu_bg_alpha = 0      -- dim overlay alpha
+renderer._ui_anim.panel_page_target = 0         -- 0 for Play Selection, 1 for Arcade modes
+renderer._ui_anim.panel_page_current = 0
 
-local play_select_sel_current = nil
-local arcade_sel_col_current = nil
-local arcade_sel_row_current = nil
+renderer._ui_anim.play_select_sel_current = nil
+renderer._ui_anim.arcade_sel_col_current = nil
+renderer._ui_anim.arcade_sel_row_current = nil
 
-local function getArcadePanelHeight(scale)
+function renderer._fn.getArcadePanelHeight(scale)
     local card_h = math.floor(138 * (scale or 1))
     local card_gap = math.floor(12 * (scale or 1))
     local panel_pad_y = math.floor(16 * (scale or 1))
@@ -238,82 +244,82 @@ local function getArcadePanelHeight(scale)
 end
 
 function renderer.setArcadeMenuOpen(open)
-    local panel_h = getArcadePanelHeight(_G.scale or 1)
+    local panel_h = renderer._fn.getArcadePanelHeight(_G.scale or 1)
 
     if open then
-        arcade_panel_target = 0
+        renderer._ui_anim.arcade_panel_target = 0
         if _G.screen_transitions then
-            arcade_panel_y_offset = panel_h
-            arcade_menu_bg_alpha = 0
+            renderer._ui_anim.arcade_panel_y_offset = panel_h
+            renderer._ui_anim.arcade_menu_bg_alpha = 0
         else
-            arcade_panel_y_offset = 0
-            arcade_menu_bg_alpha = 0.75
+            renderer._ui_anim.arcade_panel_y_offset = 0
+            renderer._ui_anim.arcade_menu_bg_alpha = 0.75
         end
-        play_select_sel_current = nil
-        arcade_sel_col_current = nil
-        arcade_sel_row_current = nil
+        renderer._ui_anim.play_select_sel_current = nil
+        renderer._ui_anim.arcade_sel_col_current = nil
+        renderer._ui_anim.arcade_sel_row_current = nil
         if _G.appState == "PLAY_SELECT" then
-            panel_page_current = 0
+            renderer._ui_anim.panel_page_current = 0
         elseif _G.appState == "ARCADE_MENU" then
-            panel_page_current = 1
+            renderer._ui_anim.panel_page_current = 1
         end
     else
-        arcade_panel_target = panel_h
+        renderer._ui_anim.arcade_panel_target = panel_h
     end
 end
 
 function renderer.startCrtTransition(turning_on)
     if not _G.screen_transitions then
-        crt_transition_timer = 0
+        renderer._ui_anim.crt_transition_timer = 0
         _G.crt_transition_timer = 0
         return
     end
-    crt_transition_timer = crt_transition_duration
-    crt_transition_turning_on = turning_on
-    _G.crt_transition_timer = crt_transition_duration
+    renderer._ui_anim.crt_transition_timer = renderer._ui_anim.crt_transition_duration
+    renderer._ui_anim.crt_transition_turning_on = turning_on
+    _G.crt_transition_timer = renderer._ui_anim.crt_transition_duration
     _G.crt_transition_turning_on = turning_on
 end
 
 function renderer.isCrtTransitionActive()
-    return _G.screen_transitions and crt_transition_timer > 0
+    return _G.screen_transitions and renderer._ui_anim.crt_transition_timer > 0
 end
 
 function renderer.resetMenuAnimation()
-    menu_anim_y = nil
-    menu_anim_target_y = nil
-    menu_anim_x = nil
-    menu_anim_target_x = nil
-    menu_anim_w = nil
-    menu_anim_target_w = nil
-    menu_anim_h = nil
-    menu_anim_target_h = nil
-    tutorial_old_canvas = nil
-    tutorial_new_canvas = nil
-    achievements_old_canvas = nil
-    achievements_new_canvas = nil
+    renderer._ui_anim.menu_anim_y = nil
+    renderer._ui_anim.menu_anim_target_y = nil
+    renderer._ui_anim.menu_anim_x = nil
+    renderer._ui_anim.menu_anim_target_x = nil
+    renderer._ui_anim.menu_anim_w = nil
+    renderer._ui_anim.menu_anim_target_w = nil
+    renderer._ui_anim.menu_anim_h = nil
+    renderer._ui_anim.menu_anim_target_h = nil
+    renderer._ui_anim.tutorial_old_canvas = nil
+    renderer._ui_anim.tutorial_new_canvas = nil
+    renderer._ui_anim.achievements_old_canvas = nil
+    renderer._ui_anim.achievements_new_canvas = nil
     _G.achievements_slide_timer = 0
     _G.achievements_tab_timer = 0
-    crt_transition_timer = 0
+    renderer._ui_anim.crt_transition_timer = 0
     _G.crt_transition_timer = 0
-    store_sort_transition_timer = 0
-    store_sort_old_canvas = nil
-    help_trans.timer = 0
+    renderer._ui_anim.store_sort_transition_timer = 0
+    renderer._ui_anim.store_sort_old_canvas = nil
+    renderer._ui_anim.help_trans.timer = 0
     if renderer._resetOptionChipAnim then
         renderer._resetOptionChipAnim()
     end
-    help_trans.old_actions = nil
+    renderer._ui_anim.help_trans.old_actions = nil
     _G.studio_anim_y = nil
     _G.studio_anim_target_y = nil
     _G.studio_scroll_y = nil
     _G.studio_scroll_target = nil
-    modals.clean.active = false
-    modals.clean.timer = 0
-    modals.clean.toast_shown = false
-    modals.clean.canvas = nil
-    help_trans.last_actions = nil
-    help_trans.old_dpad = nil
-    help_trans.last_dpad = nil
-    help_trans.last_state = nil
+    renderer._ui_anim.modals.clean.active = false
+    renderer._ui_anim.modals.clean.timer = 0
+    renderer._ui_anim.modals.clean.toast_shown = false
+    renderer._ui_anim.modals.clean.canvas = nil
+    renderer._ui_anim.help_trans.last_actions = nil
+    renderer._ui_anim.help_trans.old_dpad = nil
+    renderer._ui_anim.help_trans.last_dpad = nil
+    renderer._ui_anim.help_trans.last_state = nil
     renderer._footer.resetUi()
 end
 
@@ -321,12 +327,12 @@ function renderer.captureOldTutorialSlide(page)
     local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
     local w = is_console and 640 or love.graphics.getWidth()
     local h = is_console and 480 or love.graphics.getHeight()
-    if not tutorial_old_canvas or tutorial_old_canvas:getWidth() ~= w or tutorial_old_canvas:getHeight() ~= h then
-        tutorial_old_canvas = love.graphics.newCanvas(w, h)
-        tutorial_old_canvas:setFilter("linear", "linear")
+    if not renderer._ui_anim.tutorial_old_canvas or renderer._ui_anim.tutorial_old_canvas:getWidth() ~= w or renderer._ui_anim.tutorial_old_canvas:getHeight() ~= h then
+        renderer._ui_anim.tutorial_old_canvas = love.graphics.newCanvas(w, h)
+        renderer._ui_anim.tutorial_old_canvas:setFilter("linear", "linear")
     end
     local prev_canvas = love.graphics.getCanvas()
-    love.graphics.setCanvas({tutorial_old_canvas, stencil = true})
+    love.graphics.setCanvas({renderer._ui_anim.tutorial_old_canvas, stencil = true})
     love.graphics.clear()
     if is_console then
         local real_getDims = love.graphics.getDimensions
@@ -354,11 +360,11 @@ end
 
 function renderer.captureOldAchievementsSlide(tab)
     local w, h = love.graphics.getDimensions()
-    if not achievements_old_canvas or achievements_old_canvas:getWidth() ~= w or achievements_old_canvas:getHeight() ~= h then
-        achievements_old_canvas = love.graphics.newCanvas(w, h)
+    if not renderer._ui_anim.achievements_old_canvas or renderer._ui_anim.achievements_old_canvas:getWidth() ~= w or renderer._ui_anim.achievements_old_canvas:getHeight() ~= h then
+        renderer._ui_anim.achievements_old_canvas = love.graphics.newCanvas(w, h)
     end
     local prev_canvas = love.graphics.getCanvas()
-    love.graphics.setCanvas({achievements_old_canvas, stencil = true})
+    love.graphics.setCanvas({renderer._ui_anim.achievements_old_canvas, stencil = true})
     love.graphics.clear()
     local s = (tab == 2) and (_G.stats_scroll or 0) or (_G.achievements_scroll or 0)
     renderer.drawAchievements(s, true, true, tab)
@@ -371,18 +377,18 @@ end
 
 function renderer.captureOldStoreScreen()
     if not _G.screen_transitions then
-        store_sort_transition_timer = 0
+        renderer._ui_anim.store_sort_transition_timer = 0
         return
     end
     local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
     local w = is_console and 640 or love.graphics.getWidth()
     local h = is_console and 480 or love.graphics.getHeight()
-    if not store_sort_old_canvas or store_sort_old_canvas:getWidth() ~= w or store_sort_old_canvas:getHeight() ~= h then
-        store_sort_old_canvas = love.graphics.newCanvas(w, h)
-        store_sort_old_canvas:setFilter("linear", "linear")
+    if not renderer._ui_anim.store_sort_old_canvas or renderer._ui_anim.store_sort_old_canvas:getWidth() ~= w or renderer._ui_anim.store_sort_old_canvas:getHeight() ~= h then
+        renderer._ui_anim.store_sort_old_canvas = love.graphics.newCanvas(w, h)
+        renderer._ui_anim.store_sort_old_canvas:setFilter("linear", "linear")
     end
     local prev_canvas = love.graphics.getCanvas()
-    love.graphics.setCanvas({store_sort_old_canvas, stencil = true})
+    love.graphics.setCanvas({renderer._ui_anim.store_sort_old_canvas, stencil = true})
     love.graphics.clear(0, 0, 0, 0)
     if is_console then
         local real_getDims = love.graphics.getDimensions
@@ -406,24 +412,24 @@ function renderer.captureOldStoreScreen()
     else
         love.graphics.setCanvas()
     end
-    store_sort_transition_timer = STORE_SORT_TRANSITION_DURATION
+    renderer._ui_anim.store_sort_transition_timer = renderer._ui_anim.STORE_SORT_TRANSITION_DURATION
 end
 
 -- Toast state
-local toast_message = nil
-local toast_timer = 0
-local toast_max_duration = 1.5
-local TOAST_DURATION = 1.5
-local toast_queue = {}
-local toast_particles = {}
-local toast_ach_id = nil
-local coin_toast_timer = 0
-local coin_toast_max_duration = 1.8
-local coin_toast_text = ""
-local pending_logo_morph_text = nil
-local pending_coin_total = 0
+renderer._toast.toast_message = nil
+renderer._toast.toast_timer = 0
+renderer._toast.toast_max_duration = 1.5
+renderer._toast.TOAST_DURATION = 1.5
+renderer._toast.toast_queue = {}
+renderer._toast.toast_particles = {}
+renderer._toast.toast_ach_id = nil
+renderer._toast.coin_toast_timer = 0
+renderer._toast.coin_toast_max_duration = 1.8
+renderer._toast.coin_toast_text = ""
+renderer._toast.pending_logo_morph_text = nil
+renderer._toast.pending_coin_total = 0
 
-local function getToastViewportMetrics()
+function renderer._fn.getToastViewportMetrics()
     local w, h = love.graphics.getDimensions()
     local s = _G.scale or 1
     local ac = _G.android_console
@@ -444,8 +450,8 @@ local function getToastViewportMetrics()
     return w, h, s, target_y
 end
 
-local function spawnToastParticles()
-    local w, _, p_scale, target_y = getToastViewportMetrics()
+function renderer._fn.spawnToastParticles()
+    local w, _, p_scale, target_y = renderer._fn.getToastViewportMetrics()
     local theme_gold, theme_super = renderer.getThemeHighlightColors()
     local tile_colors_t = renderer.getThemeTileColors()
     
@@ -469,7 +475,7 @@ local function spawnToastParticles()
         local speed = love.math.random(100, 300) * p_scale
         local p_color = possible_colors[love.math.random(#possible_colors)]
         
-        table.insert(toast_particles, {
+        table.insert(renderer._toast.toast_particles, {
             x = cx + (love.math.random() - 0.5) * 120 * p_scale,
             y = cy + (love.math.random() - 0.5) * 16 * p_scale,
             vx = math.cos(angle) * speed,
@@ -483,35 +489,35 @@ local function spawnToastParticles()
 end
 
 function renderer.showToast(msg, custom_duration, is_achievement)
-    local duration = custom_duration or TOAST_DURATION
+    local duration = custom_duration or renderer._toast.TOAST_DURATION
     local ach_id = type(is_achievement) == "string" and is_achievement or nil
 
     if not is_achievement then
         -- Update active message and clear pending purchase queue for store toasts
-        if toast_timer > 0 and not toast_ach_id then
-            toast_message = msg
-            toast_timer = duration
-            toast_max_duration = duration
+        if renderer._toast.toast_timer > 0 and not renderer._toast.toast_ach_id then
+            renderer._toast.toast_message = msg
+            renderer._toast.toast_timer = duration
+            renderer._toast.toast_max_duration = duration
             local new_queue = {}
-            for _, item in ipairs(toast_queue) do
+            for _, item in ipairs(renderer._toast.toast_queue) do
                 if item.is_achievement then
                     table.insert(new_queue, item)
                 end
             end
-            toast_queue = new_queue
+            renderer._toast.toast_queue = new_queue
             return
         end
     end
 
-    if toast_timer > 0 then
-        table.insert(toast_queue, {msg = msg, duration = duration, is_achievement = is_achievement, ach_id = ach_id})
+    if renderer._toast.toast_timer > 0 then
+        table.insert(renderer._toast.toast_queue, {msg = msg, duration = duration, is_achievement = is_achievement, ach_id = ach_id})
     else
-        toast_message = msg
-        toast_timer = duration
-        toast_max_duration = duration
-        toast_ach_id = ach_id
+        renderer._toast.toast_message = msg
+        renderer._toast.toast_timer = duration
+        renderer._toast.toast_max_duration = duration
+        renderer._toast.toast_ach_id = ach_id
         if is_achievement then
-            spawnToastParticles()
+            renderer._fn.spawnToastParticles()
         end
     end
 end
@@ -569,7 +575,7 @@ function renderer.getContrastTextColor(bg_col, desired_text_col, dark_fallback)
     end
 end
 
-local function blendRgb(bg, fg, alpha)
+function renderer._fn.blendRgb(bg, fg, alpha)
     local a = alpha or 1
     local inv = 1 - a
     return {
@@ -629,1259 +635,6 @@ end
 
 -- Color palette from Android XML assets
 -- ============================================================================
-local function hex(h)
-    h = h:gsub("#", "")
-    return tonumber(h:sub(1, 2), 16) / 255,
-           tonumber(h:sub(3, 4), 16) / 255,
-           tonumber(h:sub(5, 6), 16) / 255
-end
-
-local themes = {
-    light = {
-        tile_colors = {
-            [0]    = {hex("#cdc1b4")},   -- empty cell
-            [2]    = {hex("#eee4da")},
-            [4]    = {hex("#ede0c8")},
-            [8]    = {hex("#f2b179")},
-            [16]   = {hex("#f59563")},
-            [32]   = {hex("#f67c5f")},
-            [64]   = {hex("#f65e3b")},
-            [128]  = {hex("#edcf72")},
-            [256]  = {hex("#edcc61")},
-            [512]  = {hex("#edc850")},
-            [1024] = {hex("#edc53f")},
-            [2048] = {hex("#edc22e")},
-        },
-        super_tile_color = {hex("#3c3a32")},
-        dark_text        = {hex("#776e65")},
-        light_text       = {hex("#f9f6f2")},
-        ui_text          = {hex("#776e65")},
-        bg_color         = {hex("#faf8ef")},
-        board_color      = {hex("#bbada0")},
-        score_bg_color   = {hex("#bbada0")},
-        score_label      = {hex("#eee4da")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#edc22e")},
-        overlay_lose     = {hex("#eee4da")},
-        help_bg_color    = {hex("#bbada0")},
-        help_key_color   = {hex("#edc22e")},
-        help_key_text    = {hex("#776e65")},
-    },
-    dark = {
-        tile_colors = {
-            [0]    = {hex("#3a3a3a")},   -- empty cell
-            [2]    = {hex("#eee4da")},
-            [4]    = {hex("#ede0c8")},
-            [8]    = {hex("#f2b179")},
-            [16]   = {hex("#f59563")},
-            [32]   = {hex("#f67c5f")},
-            [64]   = {hex("#f65e3b")},
-            [128]  = {hex("#edcf72")},
-            [256]  = {hex("#edcc61")},
-            [512]  = {hex("#edc850")},
-            [1024] = {hex("#edc53f")},
-            [2048] = {hex("#edc22e")},
-        },
-        super_tile_color = {hex("#eee4da")},
-        dark_text        = {hex("#776e65")},  -- Kept dark for light tiles
-        light_text       = {hex("#f9f6f2")},
-        ui_text          = {hex("#eee4da")},  -- Light color for UI text
-        bg_color         = {hex("#121212")},
-        board_color      = {hex("#2d2d2d")},
-        score_bg_color   = {hex("#2d2d2d")},
-        score_label      = {hex("#bbada0")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#edc22e")},
-        overlay_lose     = {hex("#2d2d2d")},
-        help_bg_color    = {hex("#2d2d2d")},
-        help_key_color   = {hex("#4a4a4a")},
-        help_key_text    = {hex("#eee4da")},
-    },
-    oled = {
-        tile_colors = {
-            [0]    = {hex("#1a1a1a")},   -- empty cell
-            [2]    = {hex("#333333")},
-            [4]    = {hex("#4d4d4d")},
-            [8]    = {hex("#666666")},
-            [16]   = {hex("#808080")},
-            [32]   = {hex("#999999")},
-            [64]   = {hex("#b3b3b3")},
-            [128]  = {hex("#cccccc")},
-            [256]  = {hex("#e6e6e6")},
-            [512]  = {hex("#ffffff")},
-            [1024] = {hex("#ffffff")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#ffffff")},
-        dark_text        = {hex("#000000")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#ffffff")},
-        bg_color         = {hex("#000000")},
-        board_color      = {hex("#0f0f0f")},
-        score_bg_color   = {hex("#0f0f0f")},
-        score_label      = {hex("#888888")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ffffff")},
-        overlay_lose     = {hex("#0f0f0f")},
-        help_bg_color    = {hex("#0f0f0f")},
-        help_key_color   = {hex("#333333")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    neon = {
-        tile_colors = {
-            [0]    = {hex("#1f2833")},   -- empty cell
-            [2]    = {hex("#0f172a")},
-            [4]    = {hex("#23194d")},
-            [8]    = {hex("#371b71")},
-            [16]    = {hex("#4c1d95")},
-            [32]    = {hex("#711b82")},
-            [64]    = {hex("#97196f")},
-            [128]    = {hex("#be185d")},
-            [256]    = {hex("#cd454b")},
-            [512]    = {hex("#dc7239")},
-            [1024]    = {hex("#eb9f27")},
-            [2048]    = {hex("#facc15")},
-        },
-        super_tile_color = {hex("#ff00ff")},
-        dark_text        = {hex("#0b0c10")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#66fcf1")},
-        bg_color         = {hex("#0b0c10")},
-        board_color      = {hex("#1f2833")},
-        score_bg_color   = {hex("#1f2833")},
-        score_label      = {hex("#45a29e")},
-        score_value      = {hex("#66fcf1")},
-        overlay_win      = {hex("#ff00ff")},
-        overlay_lose     = {hex("#1f2833")},
-        help_bg_color    = {hex("#1f2833")},
-        help_key_color   = {hex("#45a29e")},
-        help_key_text    = {hex("#0b0c10")},
-    },
-    retro = {
-        tile_colors = {
-            [0]    = {hex("#306230")},   -- empty cell mid-dark green
-            [2]    = {hex("#9bbc0f")},
-            [4]    = {hex("#8fb00f")},
-            [8]    = {hex("#83a40f")},
-            [16]   = {hex("#77980f")},
-            [32]   = {hex("#6b8c0f")},
-            [64]   = {hex("#5f800f")},
-            [128]  = {hex("#53740f")},
-            [256]  = {hex("#47680f")},
-            [512]  = {hex("#3b5c0f")},
-            [1024] = {hex("#2f500f")},
-            [2048] = {hex("#0f380f")},
-        },
-        super_tile_color = {hex("#0f380f")},
-        dark_text        = {hex("#0f380f")},
-        light_text       = {hex("#9bbc0f")},
-        ui_text          = {hex("#0f380f")},
-        bg_color         = {hex("#9bbc0f")},
-        board_color      = {hex("#306230")},
-        score_bg_color   = {hex("#306230")},
-        score_label      = {hex("#0f380f")},
-        score_value      = {hex("#9bbc0f")},
-        overlay_win      = {hex("#306230")},
-        overlay_lose     = {hex("#8bac0f")},
-        help_bg_color    = {hex("#8bac0f")},
-        help_key_color   = {hex("#0f380f")},
-        help_key_text    = {hex("#9bbc0f")},
-    },
-    peach = {
-        tile_colors = {
-            [0]    = {hex("#ffdab9")},   -- empty cell
-            [2]    = {hex("#ffe5b4")},
-            [4]    = {hex("#f3cea2")},
-            [8]    = {hex("#e7b790")},
-            [16]    = {hex("#dca07e")},
-            [32]    = {hex("#d0896c")},
-            [64]    = {hex("#c5725a")},
-            [128]    = {hex("#b95b48")},
-            [256]    = {hex("#ad4436")},
-            [512]    = {hex("#a22d24")},
-            [1024]    = {hex("#961612")},
-            [2048]    = {hex("#8b0000")},
-        },
-        super_tile_color = {hex("#c27a7e")},
-        dark_text        = {hex("#783f44")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#783f44")},
-        bg_color         = {hex("#ffe5b4")},
-        board_color      = {hex("#ffdab9")},
-        score_bg_color   = {hex("#ffdab9")},
-        score_label      = {hex("#783f44")},
-        score_value      = {hex("#541e22")},
-        overlay_win      = {hex("#ff69b4")},
-        overlay_lose     = {hex("#ffdab9")},
-        help_bg_color    = {hex("#ffdab9")},
-        help_key_color   = {hex("#9e5055")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    glitch = {
-        tile_colors = {
-            [0]    = {hex("#0d0e15")},
-            [2]    = {hex("#0e1e38")},
-            [4]    = {hex("#1e1b4b")},
-            [8]    = {hex("#311042")},
-            [16]   = {hex("#4d073b")},
-            [32]   = {hex("#014751")},
-            [64]   = {hex("#0f766e")},
-            [128]  = {hex("#be185d")},
-            [256]  = {hex("#a21caf")},
-            [512]  = {hex("#6366f1")},
-            [1024] = {hex("#06b6d4")},
-            [2048] = {hex("#ec4899")},
-        },
-        super_tile_color = {hex("#f43f5e")},
-        dark_text        = {hex("#0d0e15")},
-        light_text       = {hex("#fdf4ff")},
-        ui_text          = {hex("#06b6d4")},
-        bg_color         = {hex("#090a0f")},
-        board_color      = {hex("#161b26")},
-        score_bg_color   = {hex("#161b26")},
-        score_label      = {hex("#ec4899")},
-        score_value      = {hex("#06b6d4")},
-        overlay_win      = {hex("#ec4899")},
-        overlay_lose     = {hex("#1e1b4b")},
-        help_bg_color    = {hex("#161b26")},
-        help_key_color   = {hex("#ec4899")},
-        help_key_text    = {hex("#0d0e15")},
-    },
-    -- Ocean theme
-    ocean = {
-        tile_colors = {
-            [0]    = {hex("#0a1c38")},
-            [2]    = {hex("#edf4fc")},
-            [4]    = {hex("#cce0f5")},
-            [8]    = {hex("#9dc2ee")},
-            [16]   = {hex("#6da2e4")},
-            [32]   = {hex("#4382d6")},
-            [64]   = {hex("#2566c4")},
-            [128]  = {hex("#1b4fb0")},
-            [256]  = {hex("#153b8f")},
-            [512]  = {hex("#0e2a6d")},
-            [1024] = {hex("#081a48")},
-            [2048] = {hex("#f59e0b")},
-        },
-        super_tile_color = {hex("#f59e0b")},
-        dark_text        = {hex("#0a2240")},
-        light_text       = {hex("#f0f8ff")},
-        ui_text          = {hex("#60a5fa")},
-        bg_color         = {hex("#061527")},
-        board_color      = {hex("#0c274c")},
-        score_bg_color   = {hex("#0c274c")},
-        score_label      = {hex("#60a5fa")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#f59e0b")},
-        overlay_lose     = {hex("#0c274c")},
-        help_bg_color    = {hex("#0c274c")},
-        help_key_color   = {hex("#f59e0b")},
-        help_key_text    = {hex("#0a2240")},
-    },
-    forest = {
-        tile_colors = {
-            [0]    = {hex("#c8dbbe")},
-            [2]    = {hex("#edf7ed")},
-            [4]    = {hex("#d7ecd5")},
-            [8]    = {hex("#bce0b8")},
-            [16]   = {hex("#98cf92")},
-            [32]   = {hex("#6fba67")},
-            [64]   = {hex("#4ba342")},
-            [128]  = {hex("#358b2d")},
-            [256]  = {hex("#25731d")},
-            [512]  = {hex("#195c13")},
-            [1024] = {hex("#0f420b")},
-            [2048] = {hex("#059669")},
-        },
-        super_tile_color = {hex("#064e3b")},
-        dark_text        = {hex("#1b3a1f")},
-        light_text       = {hex("#f9fbe7")},
-        ui_text          = {hex("#1b5e20")},
-        bg_color         = {hex("#e8f5e9")},
-        board_color      = {hex("#a5d6a7")},
-        score_bg_color   = {hex("#a5d6a7")},
-        score_label      = {hex("#2e7d32")},
-        score_value      = {hex("#1b5e20")},
-        overlay_win      = {hex("#059669")},
-        overlay_lose     = {hex("#a5d6a7")},
-        help_bg_color    = {hex("#a5d6a7")},
-        help_key_color   = {hex("#059669")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    sunset = {
-        tile_colors = {
-            [0]    = {hex("#f5cba7")},
-            [2]    = {hex("#fadbd8")},
-            [4]    = {hex("#f5b7b1")},
-            [8]    = {hex("#f1948a")},
-            [16]   = {hex("#ec7063")},
-            [32]   = {hex("#e74c3c")},
-            [64]   = {hex("#cb4335")},
-            [128]  = {hex("#b03a2e")},
-            [256]  = {hex("#f9e79f")},
-            [512]  = {hex("#f7dc6f")},
-            [1024] = {hex("#f4d03f")},
-            [2048] = {hex("#f1c40f")},
-        },
-        super_tile_color = {hex("#922b21")},
-        dark_text        = {hex("#784212")},
-        light_text       = {hex("#fef9e7")},
-        ui_text          = {hex("#922b21")},
-        bg_color         = {hex("#fdebd0")},
-        board_color      = {hex("#f0b27a")},
-        score_bg_color   = {hex("#f0b27a")},
-        score_label      = {hex("#d35400")},
-        score_value      = {hex("#922b21")},
-        overlay_win      = {hex("#e67e22")},
-        overlay_lose     = {hex("#f0b27a")},
-        help_bg_color    = {hex("#f0b27a")},
-        help_key_color   = {hex("#d35400")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    candy = {
-        tile_colors = {
-            [0]    = {hex("#f8c8dc")},
-            [2]    = {hex("#f5eef8")},
-            [4]    = {hex("#ebdef0")},
-            [8]    = {hex("#d7bde2")},
-            [16]   = {hex("#c39bd3")},
-            [32]   = {hex("#af7ac5")},
-            [64]   = {hex("#9b59b6")},
-            [128]  = {hex("#884ea0")},
-            [256]  = {hex("#76448a")},
-            [512]  = {hex("#f1948a")},
-            [1024] = {hex("#ec7063")},
-            [2048] = {hex("#e74c3c")},
-        },
-        super_tile_color = {hex("#9b2335")},
-        dark_text        = {hex("#6c3483")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#9b2335")},
-        bg_color         = {hex("#fdedec")},
-        board_color      = {hex("#f5b7b1")},
-        score_bg_color   = {hex("#f5b7b1")},
-        score_label      = {hex("#c0392b")},
-        score_value      = {hex("#9b2335")},
-        overlay_win      = {hex("#e74c3c")},
-        overlay_lose     = {hex("#f5b7b1")},
-        help_bg_color    = {hex("#f5b7b1")},
-        help_key_color   = {hex("#c0392b")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    midnight = {
-        tile_colors = {
-            [0]    = {hex("#334155")},
-            [2]    = {hex("#2c3e50")},
-            [4]    = {hex("#3f3f62")},
-            [8]    = {hex("#534075")},
-            [16]    = {hex("#664187")},
-            [32]    = {hex("#7a429a")},
-            [64]    = {hex("#8e44ad")},
-            [128]    = {hex("#a15d8d")},
-            [256]    = {hex("#b5776d")},
-            [512]    = {hex("#c9904e")},
-            [1024]    = {hex("#ddaa2e")},
-            [2048]    = {hex("#f1c40f")},
-        },
-        super_tile_color = {hex("#818cf8")},
-        dark_text        = {hex("#0f172a")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#cbd5e1")},
-        bg_color         = {hex("#0f172a")},
-        board_color      = {hex("#1e293b")},
-        score_bg_color   = {hex("#1e293b")},
-        score_label      = {hex("#cbd5e1")},
-        score_value      = {hex("#f8fafc")},
-        overlay_win      = {hex("#6366f1")},
-        overlay_lose     = {hex("#1e293b")},
-        help_bg_color    = {hex("#1e293b")},
-        help_key_color   = {hex("#6366f1")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    volcano = {
-        tile_colors = {
-            [0]    = {hex("#404040")},
-            [2]    = {hex("#d6dbdf")},
-            [4]    = {hex("#aeb6bf")},
-            [8]    = {hex("#85929e")},
-            [16]   = {hex("#5d6d7e")},
-            [32]   = {hex("#34495e")},
-            [64]   = {hex("#2e4053")},
-            [128]  = {hex("#f5b041")},
-            [256]  = {hex("#f39c12")},
-            [512]  = {hex("#e67e22")},
-            [1024] = {hex("#d35400")},
-            [2048] = {hex("#e74c3c")},
-        },
-        super_tile_color = {hex("#ef4444")},
-        dark_text        = {hex("#1a1a1a")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#e5e5e5")},
-        bg_color         = {hex("#1a1a1a")},
-        board_color      = {hex("#2d2d2d")},
-        score_bg_color   = {hex("#2d2d2d")},
-        score_label      = {hex("#ef4444")},
-        score_value      = {hex("#fca5a5")},
-        overlay_win      = {hex("#dc2626")},
-        overlay_lose     = {hex("#2d2d2d")},
-        help_bg_color    = {hex("#2d2d2d")},
-        help_key_color   = {hex("#dc2626")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    abyss = {
-        tile_colors = {
-            [0]    = {hex("#0f766e")},
-            [2]    = {hex("#a3e4d7")},
-            [4]    = {hex("#76d7c4")},
-            [8]    = {hex("#48c9b0")},
-            [16]   = {hex("#1abc9c")},
-            [32]   = {hex("#17a589")},
-            [64]   = {hex("#148f77")},
-            [128]  = {hex("#094a40")},
-            [256]  = {hex("#053029")},
-            [512]  = {hex("#58d68d")},
-            [1024] = {hex("#2ecc71")},
-            [2048] = {hex("#27ae60")},
-        },
-        super_tile_color = {hex("#14b8a6")},
-        dark_text        = {hex("#042f2e")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#ccfbf1")},
-        bg_color         = {hex("#042f2e")},
-        board_color      = {hex("#115e59")},
-        score_bg_color   = {hex("#115e59")},
-        score_label      = {hex("#ccfbf1")},
-        score_value      = {hex("#5eead4")},
-        overlay_win      = {hex("#0d9488")},
-        overlay_lose     = {hex("#115e59")},
-        help_bg_color    = {hex("#115e59")},
-        help_key_color   = {hex("#0d9488")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    eclipse = {
-        tile_colors = {
-            [0]    = {hex("#3f3f46")},
-            [2]    = {hex("#f2f3f4")},
-            [4]    = {hex("#e5e7e9")},
-            [8]    = {hex("#d7dbdd")},
-            [16]   = {hex("#cacfd2")},
-            [32]   = {hex("#bdc3c7")},
-            [64]   = {hex("#a6acaf")},
-            [128]  = {hex("#909497")},
-            [256]  = {hex("#797d7f")},
-            [512]  = {hex("#626567")},
-            [1024] = {hex("#4d5656")},
-            [2048] = {hex("#f1c40f")},
-        },
-        super_tile_color = {hex("#facc15")},
-        dark_text        = {hex("#18181b")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#f4f4f5")},
-        bg_color         = {hex("#18181b")},
-        board_color      = {hex("#27272a")},
-        score_bg_color   = {hex("#27272a")},
-        score_label      = {hex("#fde047")},
-        score_value      = {hex("#fef08a")},
-        overlay_win      = {hex("#eab308")},
-        overlay_lose     = {hex("#27272a")},
-        help_bg_color    = {hex("#27272a")},
-        help_key_color   = {hex("#eab308")},
-        help_key_text    = {hex("#18181b")},
-    },
-    cyberpunk = {
-        tile_colors = {
-            [0]    = {hex("#2d1b4e")},
-            [2]    = {hex("#2d1b4e")},
-            [4]    = {hex("#472583")},
-            [8]    = {hex("#612fb8")},
-            [16]    = {hex("#7c3aed")},
-            [32]    = {hex("#a44cda")},
-            [64]    = {hex("#cc5fc8")},
-            [128]    = {hex("#f472b6")},
-            [256]    = {hex("#8ba2d2")},
-            [512]    = {hex("#22d3ee")},
-            [1024]    = {hex("#8ecf81")},
-            [2048]    = {hex("#facc15")},
-        },
-        super_tile_color = {hex("#facc15")},
-        dark_text        = {hex("#0f172a")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#f472b6")},
-        bg_color         = {hex("#0f172a")},
-        board_color      = {hex("#1e1b4b")},
-        score_bg_color   = {hex("#1e1b4b")},
-        score_label      = {hex("#e879f9")},
-        score_value      = {hex("#facc15")},
-        overlay_win      = {hex("#f472b6")},
-        overlay_lose     = {hex("#1e1b4b")},
-        help_bg_color    = {hex("#1e1b4b")},
-        help_key_color   = {hex("#f472b6")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    matrix = {
-        tile_colors = {
-            [0]    = {hex("#022c22")},
-            [2]    = {hex("#064e3b")},
-            [4]    = {hex("#065f46")},
-            [8]    = {hex("#047857")},
-            [16]   = {hex("#059669")},
-            [32]   = {hex("#10b981")},
-            [64]   = {hex("#34d399")},
-            [128]  = {hex("#6ee7b7")},
-            [256]  = {hex("#a7f3d0")},
-            [512]  = {hex("#d1fae5")},
-            [1024] = {hex("#ecfdf5")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#10b981")},
-        dark_text        = {hex("#022c22")},
-        light_text       = {hex("#a7f3d0")},
-        ui_text          = {hex("#10b981")},
-        bg_color         = {hex("#000000")},
-        board_color      = {hex("#020617")},
-        score_bg_color   = {hex("#020617")},
-        score_label      = {hex("#059669")},
-        score_value      = {hex("#10b981")},
-        overlay_win      = {hex("#10b981")},
-        overlay_lose     = {hex("#020617")},
-        help_bg_color    = {hex("#020617")},
-        help_key_color   = {hex("#10b981")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    vaporwave = {
-        tile_colors = {
-            [0]    = {hex("#312e81")},
-            [2]    = {hex("#1e3a8a")},
-            [4]    = {hex("#433c9e")},
-            [8]    = {hex("#683eb2")},
-            [16]    = {hex("#8e41c6")},
-            [32]    = {hex("#b343da")},
-            [64]    = {hex("#d946ef")},
-            [128]    = {hex("#c366e3")},
-            [256]    = {hex("#ae86d8")},
-            [512]    = {hex("#98a6cd")},
-            [1024]    = {hex("#83c6c2")},
-            [2048]    = {hex("#6ee7b7")},
-        },
-        super_tile_color = {hex("#c084fc")},
-        dark_text        = {hex("#1e1b4b")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#f472b6")},
-        bg_color         = {hex("#172554")},
-        board_color      = {hex("#1e1b4b")},
-        score_bg_color   = {hex("#1e1b4b")},
-        score_label      = {hex("#818cf8")},
-        score_value      = {hex("#e879f9")},
-        overlay_win      = {hex("#f472b6")},
-        overlay_lose     = {hex("#1e1b4b")},
-        help_bg_color    = {hex("#1e1b4b")},
-        help_key_color   = {hex("#c084fc")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    dracula = {
-        tile_colors = {
-            [0]    = {hex("#44475a")},
-            [2]    = {hex("#282a36")},
-            [4]    = {hex("#3b425a")},
-            [8]    = {hex("#4e597f")},
-            [16]    = {hex("#6272a4")},
-            [32]    = {hex("#9674af")},
-            [64]    = {hex("#ca76ba")},
-            [128]    = {hex("#ff79c6")},
-            [256]    = {hex("#fb99b7")},
-            [512]    = {hex("#f8b9a9")},
-            [1024]    = {hex("#f4d99a")},
-            [2048]    = {hex("#f1fa8c")},
-        },
-        super_tile_color = {hex("#ff79c6")},
-        dark_text        = {hex("#282a36")},
-        light_text       = {hex("#f8f8f2")},
-        ui_text          = {hex("#ff79c6")},
-        bg_color         = {hex("#282a36")},
-        board_color      = {hex("#44475a")},
-        score_bg_color   = {hex("#44475a")},
-        score_label      = {hex("#6272a4")},
-        score_value      = {hex("#f8f8f2")},
-        overlay_win      = {hex("#ff79c6")},
-        overlay_lose     = {hex("#44475a")},
-        help_bg_color    = {hex("#44475a")},
-        help_key_color   = {hex("#bd93f9")},
-        help_key_text    = {hex("#f8f8f2")},
-    },
-    gold = {
-        tile_colors = {
-            [0]    = {hex("#262626")},
-            [2]    = {hex("#78716c")},
-            [4]    = {hex("#a8a29e")},
-            [8]    = {hex("#d6d3d1")},
-            [16]   = {hex("#f5f5f4")},
-            [32]   = {hex("#d4a373")},
-            [64]   = {hex("#dda15e")},
-            [128]  = {hex("#e6ccb2")},
-            [256]  = {hex("#ede0d4")},
-            [512]  = {hex("#fcd5ce")},
-            [1024] = {hex("#f8edeb")},
-            [2048] = {hex("#ffd700")},
-        },
-        super_tile_color = {hex("#ffd700")},
-        dark_text        = {hex("#171717")},
-        light_text       = {hex("#f5f5f5")},
-        ui_text          = {hex("#d4af37")},
-        bg_color         = {hex("#0f0f0f")},
-        board_color      = {hex("#171717")},
-        score_bg_color   = {hex("#171717")},
-        score_label      = {hex("#a8a29e")},
-        score_value      = {hex("#ffd700")},
-        overlay_win      = {hex("#ffd700")},
-        overlay_lose     = {hex("#171717")},
-        help_bg_color    = {hex("#171717")},
-        help_key_color   = {hex("#d4af37")},
-        help_key_text    = {hex("#171717")},
-    },
-    matcha = {
-        tile_colors = {
-            [0]    = {hex("#dbe7d9")},
-            [2]    = {hex("#fff8e1")},
-            [4]    = {hex("#ffecb3")},
-            [8]    = {hex("#dce775")},
-            [16]   = {hex("#cddc39")},
-            [32]   = {hex("#aed581")},
-            [64]   = {hex("#8bc34a")},
-            [128]  = {hex("#689f38")},
-            [256]  = {hex("#558b2f")},
-            [512]  = {hex("#33691e")},
-            [1024] = {hex("#8d6e63")},
-            [2048] = {hex("#5d4037")},
-        },
-        super_tile_color = {hex("#5d4037")},
-        dark_text        = {hex("#1c3822")},
-        light_text       = {hex("#f4f9f2")},
-        ui_text          = {hex("#1c3822")},
-        bg_color         = {hex("#f4f7f2")},
-        board_color      = {hex("#7b9a78")},
-        score_bg_color   = {hex("#7b9a78")},
-        score_label      = {hex("#eef5ed")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#4a7c59")},
-        overlay_lose     = {hex("#7b9a78")},
-        help_bg_color    = {hex("#7b9a78")},
-        help_key_color   = {hex("#4a7c59")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    aurora = {
-        -- Deep-space Northern Lights: pitch-black void, tiles shift from
-        -- electric teal → violet → magenta → blinding white as they grow.
-        -- UI text is a soft spectral cyan that pops against the darkness.
-        tile_colors = {
-            [0]    = {hex("#050d14")},   -- near-void dark
-            [2]    = {hex("#062e2e")},   -- deep teal abyss
-            [4]    = {hex("#0a3d3d")},   -- dark teal
-            [8]    = {hex("#0e6666")},   -- glowing teal
-            [16]   = {hex("#0aabb5")},   -- electric cyan
-            [32]   = {hex("#0dd4e0")},   -- bright arctic
-            [64]   = {hex("#2854a0")},   -- deep violet-blue
-            [128]  = {hex("#5b2c8b")},   -- royal violet
-            [256]  = {hex("#8b24a0")},   -- deep magenta-violet
-            [512]  = {hex("#bf1ea8")},   -- vivid magenta
-            [1024] = {hex("#e01d9e")},   -- hot pink-magenta
-            [2048] = {hex("#ffffff")},   -- pure blinding white — the peak
-        },
-        super_tile_color = {hex("#ffffff")},
-        dark_text        = {hex("#010810")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#5efcee")},   -- spectral aurora cyan
-        bg_color         = {hex("#010810")},   -- deep space black
-        board_color      = {hex("#050d14")},   -- near-void board
-        score_bg_color   = {hex("#050d14")},
-        score_label      = {hex("#2cd4c4")},   -- aurora teal label
-        score_value      = {hex("#5efcee")},   -- spectral cyan value
-        overlay_win      = {hex("#0dd4e0")},   -- arctic cyan win
-        overlay_lose     = {hex("#050d14")},
-        help_bg_color    = {hex("#050d14")},
-        help_key_color   = {hex("#0aabb5")},   -- electric teal highlight
-        help_key_text    = {hex("#ffffff")},
-    },
-    nebula = {
-        -- Deep Space Nebula: dark indigo cosmic dust void, tiles shift from
-        -- deep blue -> pink -> neon cyan -> white.
-        tile_colors = {
-            [0]    = {hex("#0b031a")},   -- near-black dark purple
-            [2]    = {hex("#1d0e3a")},   -- deep violet
-            [4]    = {hex("#2e114f")},   -- purple
-            [8]    = {hex("#4d1b7d")},   -- vivid magenta-purple
-            [16]   = {hex("#7e1ba8")},   -- purple-pink
-            [32]   = {hex("#b817b2")},   -- bright magenta
-            [64]   = {hex("#d61596")},   -- neon pink
-            [128]  = {hex("#00c5cd")},   -- cosmic cyan
-            [256]  = {hex("#00e5ee")},   -- electric blue-cyan
-            [512]  = {hex("#22ebc2")},   -- neon teal
-            [1024] = {hex("#5efcee")},   -- neon cyan
-            [2048] = {hex("#ffffff")},   -- white star
-        },
-        super_tile_color = {hex("#ffffff")},
-        dark_text        = {hex("#090212")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#cc66ff")},   -- glowing pink-purple
-        bg_color         = {hex("#05010d")},   -- pitch space black
-        board_color      = {hex("#0b031a")},   -- board frame
-        score_bg_color   = {hex("#0b031a")},
-        score_label      = {hex("#a366ff")},
-        score_value      = {hex("#cc66ff")},
-        overlay_win      = {hex("#00e5ee")},
-        overlay_lose     = {hex("#0b031a")},
-        help_bg_color    = {hex("#0b031a")},
-        help_key_color   = {hex("#7e1ba8")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    inferno = {
-        -- Fire & Brimstone: ash black floor, fiery orange and glowing embers.
-        tile_colors = {
-            [0]    = {hex("#0e0404")},   -- deep ember ash
-            [2]    = {hex("#2d0a0a")},   -- dark red ember
-            [4]    = {hex("#4a1010")},   -- blood red
-            [8]    = {hex("#7c1616")},   -- solid crimson
-            [16]   = {hex("#b21f1f")},   -- glowing red
-            [32]   = {hex("#d63e15")},   -- hot orange-red
-            [64]   = {hex("#e65c00")},   -- fire orange
-            [128]  = {hex("#ff7700")},   -- safety orange
-            [256]  = {hex("#ff9900")},   -- gold-yellow flame
-            [512]  = {hex("#ffcc00")},   -- bright yellow
-            [1024] = {hex("#ffff66")},   -- sulfur yellow
-            [2048] = {hex("#ffffff")},   -- white fire
-        },
-        super_tile_color = {hex("#ffffff")},
-        dark_text        = {hex("#0d0303")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#ff4500")},   -- neon orangered
-        bg_color         = {hex("#050101")},   -- pitch black coal
-        board_color      = {hex("#0e0404")},   -- ash frame
-        score_bg_color   = {hex("#0e0404")},
-        score_label      = {hex("#cc3300")},
-        score_value      = {hex("#ff4500")},
-        overlay_win      = {hex("#ff7700")},
-        overlay_lose     = {hex("#0e0404")},
-        help_bg_color    = {hex("#0e0404")},
-        help_key_color   = {hex("#b21f1f")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    honk = {
-        -- Goose Pond: clean pond water with goose feather and beak tones
-        tile_colors = {
-            [0]    = {hex("#224654")},
-            [2]    = {hex("#ffffff")},
-            [4]    = {hex("#fef08a")},
-            [8]    = {hex("#fde047")},
-            [16]   = {hex("#facc15")},
-            [32]   = {hex("#fb923c")},
-            [64]   = {hex("#f97316")},
-            [128]  = {hex("#ea580c")},
-            [256]  = {hex("#06b6d4")},
-            [512]  = {hex("#0284c7")},
-            [1024] = {hex("#0f766e")},
-            [2048] = {hex("#eab308")},
-        },
-        super_tile_color = {hex("#f43f5e")},
-        dark_text        = {hex("#112630")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#0f3342")},
-        bg_color         = {hex("#e8f4f8")},
-        board_color      = {hex("#183b48")},
-        score_bg_color   = {hex("#183b48")},
-        score_label      = {hex("#7dd3fc")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#eab308")},
-        overlay_lose     = {hex("#183b48")},
-        help_bg_color    = {hex("#183b48")},
-        help_key_color   = {hex("#f59e0b")},
-        help_key_text    = {hex("#112630")},
-    },
-    quantum = {
-        -- Quantum Cyber: Deep cyber navy, glowing electric cyan and blue.
-        tile_colors = {
-            [0]    = {hex("#05162b")},
-            [2]    = {hex("#ffffff")},
-            [4]    = {hex("#e0f7fa")},
-            [8]    = {hex("#80deea")},
-            [16]   = {hex("#26c6da")},
-            [32]   = {hex("#00bcd4")},
-            [64]   = {hex("#00acc1")},
-            [128]  = {hex("#00838f")},
-            [256]  = {hex("#006064")},
-            [512]  = {hex("#004d40")},
-            [1024] = {hex("#009688")},
-            [2048] = {hex("#00ffea")},
-        },
-        super_tile_color = {hex("#00ffea")},
-        dark_text        = {hex("#011c3a")},
-        light_text       = {hex("#e0ffff")},
-        ui_text          = {hex("#00b0ff")},
-        bg_color         = {hex("#020813")},
-        board_color      = {hex("#051b3b")},
-        score_bg_color   = {hex("#051b3b")},
-        score_label      = {hex("#00b0ff")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#00b0ff")},
-        overlay_lose     = {hex("#051b3b")},
-        help_bg_color    = {hex("#051b3b")},
-        help_key_color   = {hex("#00ffea")},
-        help_key_text    = {hex("#020813")},
-    },
-    hyperdrive = {
-        -- Hyperdrive Space: Dark indigo cosmos with neon magenta and white warp highlights.
-        tile_colors = {
-            [0]    = {hex("#140b24")},
-            [2]    = {hex("#f3e5f5")},
-            [4]    = {hex("#e1bee7")},
-            [8]    = {hex("#ce93d8")},
-            [16]   = {hex("#ba68c8")},
-            [32]   = {hex("#ab47bc")},
-            [64]   = {hex("#9c27b0")},
-            [128]  = {hex("#8e24aa")},
-            [256]  = {hex("#7b1fa2")},
-            [512]  = {hex("#6a1b9a")},
-            [1024] = {hex("#4a148c")},
-            [2048] = {hex("#ff007f")},
-        },
-        super_tile_color = {hex("#ff007f")},
-        dark_text        = {hex("#1d003b")},
-        light_text       = {hex("#f5e6ff")},
-        ui_text          = {hex("#ba68c8")},
-        bg_color         = {hex("#090212")},
-        board_color      = {hex("#22123b")},
-        score_bg_color   = {hex("#22123b")},
-        score_label      = {hex("#ba68c8")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ff007f")},
-        overlay_lose     = {hex("#22123b")},
-        help_bg_color    = {hex("#22123b")},
-        help_key_color   = {hex("#ff007f")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    retrogold = {
-        -- Retro Gold: Amber yellows and gold textures on dark carbon.
-        tile_colors = {
-            [0]    = {hex("#24211b")},
-            [2]    = {hex("#fffdf0")},
-            [4]    = {hex("#fff9c4")},
-            [8]    = {hex("#fff59d")},
-            [16]   = {hex("#fff176")},
-            [32]   = {hex("#ffee58")},
-            [64]   = {hex("#ffeb3b")},
-            [128]  = {hex("#fdd835")},
-            [256]  = {hex("#fbc02d")},
-            [512]  = {hex("#f9a825")},
-            [1024] = {hex("#f57f17")},
-            [2048] = {hex("#ffd700")},
-        },
-        super_tile_color = {hex("#ffd700")},
-        dark_text        = {hex("#3e2723")},
-        light_text       = {hex("#fffde7")},
-        ui_text          = {hex("#f57f17")},
-        bg_color         = {hex("#141310")},
-        board_color      = {hex("#332e24")},
-        score_bg_color   = {hex("#332e24")},
-        score_label      = {hex("#fbc02d")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ffd700")},
-        overlay_lose     = {hex("#332e24")},
-        help_bg_color    = {hex("#332e24")},
-        help_key_color   = {hex("#ffd700")},
-        help_key_text    = {hex("#141310")},
-    },
-    spectrum = {
-        -- Spectrum: Neon rainbow colors on clean dark charcoal backdrop.
-        tile_colors = {
-            [0]    = {hex("#26262b")},
-            [2]    = {hex("#f87171")},   -- red
-            [4]    = {hex("#fb923c")},   -- orange
-            [8]    = {hex("#fbbf24")},   -- yellow
-            [16]   = {hex("#34d399")},   -- emerald
-            [32]   = {hex("#2dd4bf")},   -- teal
-            [64]   = {hex("#38bdf8")},   -- sky blue
-            [128]  = {hex("#60a5fa")},   -- blue
-            [256]  = {hex("#818cf8")},   -- indigo
-            [512]  = {hex("#a78bfa")},   -- violet
-            [1024] = {hex("#f472b6")},   -- pink
-            [2048] = {hex("#ec4899")},   -- hot pink
-        },
-        super_tile_color = {hex("#ec4899")},
-        dark_text        = {hex("#111116")},
-        light_text       = {hex("#f3f4f6")},
-        ui_text          = {hex("#a78bfa")},
-        bg_color         = {hex("#121214")},
-        board_color      = {hex("#26262c")},
-        score_bg_color   = {hex("#26262c")},
-        score_label      = {hex("#a78bfa")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ec4899")},
-        overlay_lose     = {hex("#26262c")},
-        help_bg_color    = {hex("#26262c")},
-        help_key_color   = {hex("#38bdf8")},
-        help_key_text    = {hex("#121214")},
-    },
-    steel = {
-        -- Steel Metallic: Polished industrial gray-blue tones.
-        tile_colors = {
-            [0]    = {hex("#cfd8dc")},
-            [2]    = {hex("#eceff1")},
-            [4]    = {hex("#b0bec5")},
-            [8]    = {hex("#90a4ae")},
-            [16]   = {hex("#78909c")},
-            [32]   = {hex("#607d8b")},
-            [64]   = {hex("#546e7a")},
-            [128]  = {hex("#455a64")},
-            [256]  = {hex("#37474f")},
-            [512]  = {hex("#263238")},
-            [1024] = {hex("#1a242f")},
-            [2048] = {hex("#0d1218")},
-        },
-        super_tile_color = {hex("#0d1218")},
-        dark_text        = {hex("#263238")},
-        light_text       = {hex("#eceff1")},
-        ui_text          = {hex("#37474f")},
-        bg_color         = {hex("#e0e0e0")},
-        board_color      = {hex("#9e9e9e")},
-        score_bg_color   = {hex("#9e9e9e")},
-        score_label      = {hex("#37474f")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#37474f")},
-        overlay_lose     = {hex("#9e9e9e")},
-        help_bg_color    = {hex("#9e9e9e")},
-        help_key_color   = {hex("#455a64")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    cosmic = {
-        tile_colors = {
-            [0]    = {hex("#161a29")},
-            [2]    = {hex("#2d1b4e")},
-            [4]    = {hex("#3c185e")},
-            [8]    = {hex("#4d146c")},
-            [16]   = {hex("#6a0d83")},
-            [32]   = {hex("#88069a")},
-            [64]   = {hex("#a300b1")},
-            [128]  = {hex("#00a6ff")},
-            [256]  = {hex("#0090ff")},
-            [512]  = {hex("#0060ff")},
-            [1024] = {hex("#0038ff")},
-            [2048] = {hex("#00d0ff")},
-        },
-        super_tile_color = {hex("#ffffff")},
-        dark_text        = {hex("#0b0c10")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#00d0ff")},
-        bg_color         = {hex("#0b0c10")},
-        board_color      = {hex("#1a1a2e")},
-        score_bg_color   = {hex("#161a29")},
-        score_label      = {hex("#00d0ff")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#00d0ff")},
-        overlay_lose     = {hex("#88069a")},
-        help_bg_color    = {hex("#161a29")},
-        help_key_color   = {hex("#88069a")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    cherry = {
-        tile_colors = {
-            [0]    = {hex("#fce4ec")},
-            [2]    = {hex("#f8bbd0")},
-            [4]    = {hex("#f48fb1")},
-            [8]    = {hex("#f06292")},
-            [16]   = {hex("#ec407a")},
-            [32]   = {hex("#e91e63")},
-            [64]   = {hex("#d81b60")},
-            [128]  = {hex("#ff80ab")},
-            [256]  = {hex("#ff4081")},
-            [512]  = {hex("#f50057")},
-            [1024] = {hex("#c51162")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#fff0f5")},
-        dark_text        = {hex("#880e4f")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#ad1457")},
-        bg_color         = {hex("#fff0f5")},
-        board_color      = {hex("#fce4ec")},
-        score_bg_color   = {hex("#f8bbd0")},
-        score_label      = {hex("#ad1457")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ff4081")},
-        overlay_lose     = {hex("#f48fb1")},
-        help_bg_color    = {hex("#fce4ec")},
-        help_key_color   = {hex("#f06292")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    gold_luxe = {
-        tile_colors = {
-            [0]    = {hex("#1a150b")},
-            [2]    = {hex("#382e17")},
-            [4]    = {hex("#52421f")},
-            [8]    = {hex("#735d29")},
-            [16]   = {hex("#947833")},
-            [32]   = {hex("#b5933d")},
-            [64]   = {hex("#d4af37")},
-            [128]  = {hex("#e6bf43")},
-            [256]  = {hex("#f7cf4f")},
-            [512]  = {hex("#ffd700")},
-            [1024] = {hex("#ffe247")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#ffd700")},
-        dark_text        = {hex("#141009")},
-        light_text       = {hex("#fffdf0")},
-        ui_text          = {hex("#ffd700")},
-        bg_color         = {hex("#0d0b07")},
-        board_color      = {hex("#231c0e")},
-        score_bg_color   = {hex("#231c0e")},
-        score_label      = {hex("#d4af37")},
-        score_value      = {hex("#ffd700")},
-        overlay_win      = {hex("#ffd700")},
-        overlay_lose     = {hex("#231c0e")},
-        help_bg_color    = {hex("#231c0e")},
-        help_key_color   = {hex("#ffd700")},
-        help_key_text    = {hex("#0d0b07")},
-    },
-    cyber_grid = {
-        tile_colors = {
-            [0]    = {hex("#0f0724")},
-            [2]    = {hex("#180c38")},
-            [4]    = {hex("#251052")},
-            [8]    = {hex("#38136e")},
-            [16]   = {hex("#52158f")},
-            [32]   = {hex("#00b3ff")},
-            [64]   = {hex("#00e1ff")},
-            [128]  = {hex("#ff007f")},
-            [256]  = {hex("#ff00b7")},
-            [512]  = {hex("#9d00ff")},
-            [1024] = {hex("#00ff66")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#00f3ff")},
-        dark_text        = {hex("#060212")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#00f3ff")},
-        bg_color         = {hex("#060212")},
-        board_color      = {hex("#12082b")},
-        score_bg_color   = {hex("#12082b")},
-        score_label      = {hex("#ff007f")},
-        score_value      = {hex("#00f3ff")},
-        overlay_win      = {hex("#00f3ff")},
-        overlay_lose     = {hex("#12082b")},
-        help_bg_color    = {hex("#12082b")},
-        help_key_color   = {hex("#00f3ff")},
-        help_key_text    = {hex("#060212")},
-    },
-    synthwave = {
-        tile_colors = {
-            [0]    = {hex("#1d0a36")},
-            [2]    = {hex("#2c114d")},
-            [4]    = {hex("#42186e")},
-            [8]    = {hex("#5f1b8c")},
-            [16]   = {hex("#801b9e")},
-            [32]   = {hex("#a61bb0")},
-            [64]   = {hex("#cc1ac2")},
-            [128]  = {hex("#ff1293")},
-            [256]  = {hex("#ff3b65")},
-            [512]  = {hex("#ff6600")},
-            [1024] = {hex("#ffaa00")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#ff1293")},
-        dark_text        = {hex("#120424")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#ff00a0")},
-        bg_color         = {hex("#0d041c")},
-        board_color      = {hex("#1e0b38")},
-        score_bg_color   = {hex("#1e0b38")},
-        score_label      = {hex("#ff5e00")},
-        score_value      = {hex("#ff00a0")},
-        overlay_win      = {hex("#ff00a0")},
-        overlay_lose     = {hex("#1e0b38")},
-        help_bg_color    = {hex("#1e0b38")},
-        help_key_color   = {hex("#ff5e00")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    lofi = {
-        tile_colors = {
-            [0]    = {hex("#342f3f")},   -- empty cell
-            [2]    = {hex("#e8d5c4")},
-            [4]    = {hex("#dcb5a0")},
-            [8]    = {hex("#c89f8d")},
-            [16]   = {hex("#b38b7a")},
-            [32]   = {hex("#d49b9b")},
-            [64]   = {hex("#b8829e")},
-            [128]  = {hex("#9b72aa")},
-            [256]  = {hex("#7a5d99")},
-            [512]  = {hex("#c9a87c")},
-            [1024] = {hex("#8ba892")},
-            [2048] = {hex("#e0a96d")},
-        },
-        super_tile_color = {hex("#f5c48b")},
-        dark_text        = {hex("#5c4b43")},
-        light_text       = {hex("#f5ede6")},
-        ui_text          = {hex("#e6ded6")},
-        bg_color         = {hex("#1b1822")},
-        board_color      = {hex("#272330")},
-        score_bg_color   = {hex("#272330")},
-        score_label      = {hex("#b38b7a")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#e0a96d")},
-        overlay_lose     = {hex("#272330")},
-        help_bg_color    = {hex("#272330")},
-        help_key_color   = {hex("#473c54")},
-        help_key_text    = {hex("#e6ded6")},
-    },
-    platinum = {
-        tile_colors = {
-            [0]    = {hex("#1a2029")},   -- empty cell
-            [2]    = {hex("#d0e1e9")},
-            [4]    = {hex("#a8c9db")},
-            [8]    = {hex("#70b2ce")},
-            [16]   = {hex("#459bbd")},
-            [32]   = {hex("#3283a8")},
-            [64]   = {hex("#276f93")},
-            [128]  = {hex("#42b0d5")},
-            [256]  = {hex("#35cad8")},
-            [512]  = {hex("#62e0eb")},
-            [1024] = {hex("#9df2f8")},
-            [2048] = {hex("#ffffff")},
-        },
-        super_tile_color = {hex("#73f0ff")},
-        dark_text        = {hex("#102028")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#e8f4f8")},
-        bg_color         = {hex("#090b0e")},
-        board_color      = {hex("#12161c")},
-        score_bg_color   = {hex("#12161c")},
-        score_label      = {hex("#70b2ce")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#35cad8")},
-        overlay_lose     = {hex("#12161c")},
-        help_bg_color    = {hex("#12161c")},
-        help_key_color   = {hex("#223040")},
-        help_key_text    = {hex("#e8f4f8")},
-    },
-    guardian = {
-        tile_colors = {
-            [0]    = {hex("#151d38")},   -- empty cell
-            [2]    = {hex("#1e2b4d")},
-            [4]    = {hex("#283b69")},
-            [8]    = {hex("#334d8a")},
-            [16]   = {hex("#4062b0")},
-            [32]   = {hex("#99762a")},
-            [64]   = {hex("#bd9233")},
-            [128]  = {hex("#d9ab3f")},
-            [256]  = {hex("#4d75d6")},
-            [512]  = {hex("#f0c254")},
-            [1024] = {hex("#628ef0")},
-            [2048] = {hex("#ffd700")},
-        },
-        super_tile_color = {hex("#60adff")},
-        dark_text        = {hex("#0a1020")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#e2eafe")},
-        bg_color         = {hex("#060914")},
-        board_color      = {hex("#0d1326")},
-        score_bg_color   = {hex("#0d1326")},
-        score_label      = {hex("#bd9233")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#ffd700")},
-        overlay_lose     = {hex("#0d1326")},
-        help_bg_color    = {hex("#0d1326")},
-        help_key_color   = {hex("#1c2b54")},
-        help_key_text    = {hex("#e2eafe")},
-    },
-    pastel = {
-        tile_colors = {
-            [0]    = {hex("#e8eae6")},   -- soft chalk empty cell
-            [2]    = {hex("#fce1e4")},   -- soft blush pink
-            [4]    = {hex("#fcf4dd")},   -- soft buttery cream
-            [8]    = {hex("#ddedf4")},   -- soft sky blue
-            [16]   = {hex("#e8dff5")},   -- soft lavender
-            [32]   = {hex("#ddf0e7")},   -- soft mint green
-            [64]   = {hex("#f7d6c8")},   -- soft peach coral
-            [128]  = {hex("#fef9ef")},   -- soft pearl white
-            [256]  = {hex("#d0f4de")},   -- soft sage
-            [512]  = {hex("#a9def9")},   -- soft baby blue
-            [1024] = {hex("#e4c1f9")},   -- soft lilac
-            [2048] = {hex("#ff99c8")},   -- soft flamingo pink
-        },
-        super_tile_color = {hex("#ff70a6")},
-        dark_text        = {hex("#4a4e69")},
-        light_text       = {hex("#ffffff")},
-        ui_text          = {hex("#5c6b5d")},
-        bg_color         = {hex("#f4f7f4")},   -- soothing minimal mint-milk
-        board_color      = {hex("#d8e2dc")},   -- soft slate sage frame
-        score_bg_color   = {hex("#d8e2dc")},
-        score_label      = {hex("#6b705c")},
-        score_value      = {hex("#4a4e69")},
-        overlay_win      = {hex("#ff99c8")},
-        overlay_lose     = {hex("#d8e2dc")},
-        help_bg_color    = {hex("#d8e2dc")},
-        help_key_color   = {hex("#f19c79")},
-        help_key_text    = {hex("#2b2d42")},
-    },
-    pawprint = {
-        tile_colors = {
-            [0]    = {hex("#ebdcd0")},
-            [2]    = {hex("#fdf8f5")},
-            [4]    = {hex("#f5cac3")},
-            [8]    = {hex("#f28482")},
-            [16]   = {hex("#e07a5f")},
-            [32]   = {hex("#d4a373")},
-            [64]   = {hex("#bc6c25")},
-            [128]  = {hex("#dda15e")},
-            [256]  = {hex("#c68b59")},
-            [512]  = {hex("#a0522d")},
-            [1024] = {hex("#7f4f24")},
-            [2048] = {hex("#582f0e")},
-        },
-        super_tile_color = {hex("#3a1700")},
-        dark_text        = {hex("#3d2314")},
-        light_text       = {hex("#fdfbf7")},
-        ui_text          = {hex("#3d2314")},
-        bg_color         = {hex("#faf6f0")},
-        board_color      = {hex("#5c3a28")},
-        score_bg_color   = {hex("#5c3a28")},
-        score_label      = {hex("#f5ece3")},
-        score_value      = {hex("#ffffff")},
-        overlay_win      = {hex("#e08a42")},
-        overlay_lose     = {hex("#5c3a28")},
-        help_bg_color    = {hex("#5c3a28")},
-        help_key_color   = {hex("#e08a42")},
-        help_key_text    = {hex("#ffffff")},
-    },
-    neko_night = {
-        tile_colors = {
-            [0]    = {hex("#312046")},
-            [2]    = {hex("#f8fafc")},
-            [4]    = {hex("#e2e8f0")},
-            [8]    = {hex("#ff2a85")},
-            [16]   = {hex("#d946ef")},
-            [32]   = {hex("#8b5cf6")},
-            [64]   = {hex("#6366f1")},
-            [128]  = {hex("#f59e0b")},
-            [256]  = {hex("#fbbf24")},
-            [512]  = {hex("#06b6d4")},
-            [1024] = {hex("#10b981")},
-            [2048] = {hex("#facc15")},
-        },
-        super_tile_color = {hex("#facc15")},
-        dark_text        = {hex("#130e20")},
-        light_text       = {hex("#f8fafc")},
-        ui_text          = {hex("#e2e8f0")},
-        bg_color         = {hex("#130e20")},
-        board_color      = {hex("#241734")},
-        score_bg_color   = {hex("#241734")},
-        score_label      = {hex("#e2e8f0")},
-        score_value      = {hex("#facc15")},
-        overlay_win      = {hex("#ff2a85")},
-        overlay_lose     = {hex("#241734")},
-        help_bg_color    = {hex("#241734")},
-        help_key_color   = {hex("#ff2a85")},
-        help_key_text    = {hex("#ffffff")},
-    }
-}
-themes.cherry_blossom = themes.cherry
 
 -- Custom theme slots and generation
 renderer._studio = {}
@@ -2109,7 +862,7 @@ function renderer.initCustomThemes()
             tile_contrast = src.tile_contrast or def.tile_contrast or 1,
             ui_accent = src.ui_accent or def.ui_accent or 1,
         }
-        themes["custom_" .. i] = renderer._studio.buildTheme(renderer._studio.slots[i])
+        renderer._catalogs.themes["custom_" .. i] = renderer._studio.buildTheme(renderer._studio.slots[i])
     end
 end
 
@@ -2120,7 +873,7 @@ end
 
 function renderer.getCustomThemeTable(slot)
     if not renderer._studio.slots then renderer.initCustomThemes() end
-    return themes["custom_" .. (slot or 1)]
+    return renderer._catalogs.themes["custom_" .. (slot or 1)]
 end
 
 function renderer.triggerStudioWave()
@@ -2131,27 +884,20 @@ function renderer.triggerStudioWave()
     end
 end
 
-local STUDIO_TONE_NAMES = {"Dark", "Light", "OLED"}
-local STUDIO_STYLE_NAMES = {"Gradient Ramp", "Duotone", "Neon Cyber", "Pastel Soft", "Monochrome", "Spectrum", "Inverted Ramp"}
-local STUDIO_BOARD_TONE_NAMES = {"Neutral", "Tinted", "Deep Contrast"}
-local STUDIO_GRID_SLOT_NAMES = {"Standard", "Subtle", "Seamless"}
-local STUDIO_FX_NAMES = {"None", "Petals", "Stars", "Glow", "Embers", "Aurora", "Ripples", "Cyber Grid", "Fireflies", "Waves", "Snowfall", "Bubbles"}
-local STUDIO_CONTRAST_NAMES = {"Balanced", "Soft", "Punchy"}
-local STUDIO_ACCENT_NAMES = {"End Hue", "Start Hue", "Neutral"}
 
-local function getStudioRowsData(slot, s_data)
+function renderer._fn.getStudioRowsData(slot, s_data)
     return {
         { label = "Slot", val = "Custom " .. slot },
-        { label = "Base Tone", val = STUDIO_TONE_NAMES[s_data.base_tone or 1] or "Dark" },
-        { label = "Style", val = STUDIO_STYLE_NAMES[s_data.style or 1] or "Gradient Ramp" },
+        { label = "Base Tone", val = renderer._catalogs.studio_names.tone[s_data.base_tone or 1] or "Dark" },
+        { label = "Style", val = renderer._catalogs.studio_names.style[s_data.style or 1] or "Gradient Ramp" },
         { label = "Start Hue", hue = (s_data.start_hue or 200) },
         { label = "End Hue", hue = (s_data.end_hue or 330) },
         { label = "Vibrancy", val = (s_data.sat or 80) .. "%" },
-        { label = "Board Tint", val = STUDIO_BOARD_TONE_NAMES[s_data.board_tone or 1] or "Neutral" },
-        { label = "Grid Slots", val = STUDIO_GRID_SLOT_NAMES[s_data.grid_slots or 1] or "Standard" },
-        { label = "Backdrop FX", val = STUDIO_FX_NAMES[s_data.backdrop_fx or 1] or "None" },
-        { label = "Tile Contrast", val = STUDIO_CONTRAST_NAMES[s_data.tile_contrast or 1] or "Balanced" },
-        { label = "UI Accent", val = STUDIO_ACCENT_NAMES[s_data.ui_accent or 1] or "End Hue" },
+        { label = "Board Tint", val = renderer._catalogs.studio_names.board_tone[s_data.board_tone or 1] or "Neutral" },
+        { label = "Grid Slots", val = renderer._catalogs.studio_names.grid_slots[s_data.grid_slots or 1] or "Standard" },
+        { label = "Backdrop FX", val = renderer._catalogs.studio_names.fx[s_data.backdrop_fx or 1] or "None" },
+        { label = "Tile Contrast", val = renderer._catalogs.studio_names.contrast[s_data.tile_contrast or 1] or "Balanced" },
+        { label = "UI Accent", val = renderer._catalogs.studio_names.accent[s_data.ui_accent or 1] or "End Hue" },
     }
 end
 
@@ -2162,7 +908,7 @@ function renderer.adjustStudioParameter(delta)
     local s_data = renderer._studio.slots[slot]
     if not s_data then return end
 
-    local prev_rows = _G.screen_transitions and getStudioRowsData(slot, s_data) or nil
+    local prev_rows = _G.screen_transitions and renderer._fn.getStudioRowsData(slot, s_data) or nil
     local prev_item = prev_rows and prev_rows[cur] or nil
 
     if cur == 1 then
@@ -2209,7 +955,7 @@ function renderer.adjustStudioParameter(delta)
     end
 
     if cur >= 2 then
-        themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
+        renderer._catalogs.themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
         renderer.applyStudioPreview(false)
     end
 
@@ -2237,7 +983,7 @@ function renderer.randomizeStudioSlot()
     s_data.tile_contrast = love.math.random(1, 3)
     s_data.ui_accent = love.math.random(1, 3)
 
-    themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
+    renderer._catalogs.themes["custom_" .. slot] = renderer._studio.buildTheme(s_data)
     renderer.applyStudioPreview(true)
 
     local save_mod = require("save")
@@ -2381,7 +1127,7 @@ function renderer.getAllThemeNames()
     -- "light", "dark", and alias "cherry_blossom" are excluded from separate unlock list
     local always_unlocked = { light = true, dark = true, cherry_blossom = true }
     local names = {}
-    for name, t in pairs(themes) do
+    for name, t in pairs(renderer._catalogs.themes) do
         if type(name) == "string" and type(t) == "table" and not always_unlocked[name] then
             table.insert(names, name)
         end
@@ -2417,33 +1163,15 @@ local bg_color, board_color, score_bg_color, score_label, score_value
 local overlay_win, overlay_lose, help_bg_color, help_key_color, help_key_text
 
 -- Now Playing BGM variables
-local now_playing_timer = 0
-local now_playing_track = nil
-local last_track_path = nil
+renderer._ui_anim.now_playing_timer = 0
+renderer._ui_anim.now_playing_track = nil
+renderer._ui_anim.last_track_path = nil
 
-local theme_display_overrides = {
-    cherry = "Cherry",
-    cherry_blossom = "Cherry",
-    gameboy = "Game Boy",
-    gold_luxe = "Gold Luxe",
-    cyber_grid = "Cyber Grid",
-    synthwave = "Synthwave",
-    retrogold = "Retro Gold",
-    hyperdrive = "Hyperdrive",
-    vaporwave = "Vaporwave",
-    cyberpunk = "Cyberpunk",
-    lofi = "Lo-Fi",
-    platinum = "Luxe",
-    guardian = "Sapphire",
-    custom_1 = "Custom 1",
-    custom_2 = "Custom 2",
-    custom_3 = "Custom 3",
-}
 
 function renderer.getThemeDisplayName(theme_id, uppercase)
     if not theme_id then return "" end
     local raw_t = (theme_id == "cherry_blossom") and "cherry" or theme_id
-    local name = theme_display_overrides[raw_t]
+    local name = renderer._catalogs.theme_display_overrides[raw_t]
     if not name then
         name = raw_t:gsub("_", " "):gsub("(%a)(%w*)", function(first, rest)
             return first:upper() .. rest:lower()
@@ -2490,7 +1218,7 @@ function renderer.triggerHeaderLogoMorph(text)
     end
     _G.theme_morph_name = text
     _G.theme_morph_timer = 4.0
-    pending_coin_total = 0
+    renderer._toast.pending_coin_total = 0
 end
 
 function renderer.queueHeaderLogoMorph(text)
@@ -2498,12 +1226,12 @@ function renderer.queueHeaderLogoMorph(text)
 
     local coins = text:match("^%+(%d+) COINS$")
     if coins then
-        pending_coin_total = pending_coin_total + (tonumber(coins) or 0)
-        text = "+" .. tostring(pending_coin_total) .. " COINS"
+        renderer._toast.pending_coin_total = renderer._toast.pending_coin_total + (tonumber(coins) or 0)
+        text = "+" .. tostring(renderer._toast.pending_coin_total) .. " COINS"
     end
 
-    if toast_timer > 0 then
-        pending_logo_morph_text = text
+    if renderer._toast.toast_timer > 0 then
+        renderer._toast.pending_logo_morph_text = text
     else
         renderer.triggerHeaderLogoMorph(text)
     end
@@ -2513,21 +1241,21 @@ function renderer.clearHeaderLogoMorph()
     _G.theme_morph_name = nil
     _G.theme_morph_timer = 0
     _G.theme_morph_prev_name = nil
-    pending_logo_morph_text = nil
-    pending_coin_total = 0
+    renderer._toast.pending_logo_morph_text = nil
+    renderer._toast.pending_coin_total = 0
 end
 
 function renderer.triggerCoinFooterToast()
     -- Only trigger if not already showing
-    if coin_toast_timer and coin_toast_timer > 0.2 then return end
+    if renderer._toast.coin_toast_timer and renderer._toast.coin_toast_timer > 0.2 then return end
     local total = (_G.stats and _G.stats.coins) or 0
-    coin_toast_text = "Coins: " .. tostring(total)
-    coin_toast_timer = 4.0
-    coin_toast_max_duration = 4.0
+    renderer._toast.coin_toast_text = "Coins: " .. tostring(total)
+    renderer._toast.coin_toast_timer = 4.0
+    renderer._toast.coin_toast_max_duration = 4.0
 end
 
 function renderer.applyTheme(show_morph)
-    local t = themes[_G.theme] or themes.light
+    local t = renderer._catalogs.themes[_G.theme] or renderer._catalogs.themes.light
     tile_colors = t.tile_colors
     super_tile_color = t.super_tile_color
     dark_text = t.dark_text
@@ -2578,7 +1306,7 @@ end
 
 function renderer.getWebThemePayload(theme_id)
     local id = theme_id or _G.theme or "light"
-    local t = themes[id] or themes.light
+    local t = renderer._catalogs.themes[id] or renderer._catalogs.themes.light
     local function toHex(c)
         if not c then return nil end
         local r = math.max(0, math.min(255, math.floor((c[1] or 0) * 255 + 0.5)))
@@ -2645,9 +1373,9 @@ end
 
 -- Initialize theme immediately skipping morph
 renderer.applyTheme(true)
-local matrix_cols = nil
-local matrix_last_t = nil
-local skin_matrix_cols = nil
+renderer._ui_anim.matrix_cols = nil
+renderer._ui_anim.matrix_last_t = nil
+renderer._ui_anim.skin_matrix_cols = nil
 
 renderer._bg = {
     pts_buffer = {},
@@ -3509,9 +2237,9 @@ function renderer.drawDynamicBackground(themeName)
 
     elseif themeName == "matrix" then
         local t = love.timer.getTime()
-        if not matrix_last_t then matrix_last_t = t end
-        local dt = math.min(t - matrix_last_t, 0.1)
-        matrix_last_t = t
+        if not renderer._ui_anim.matrix_last_t then renderer._ui_anim.matrix_last_t = t end
+        local dt = math.min(t - renderer._ui_anim.matrix_last_t, 0.1)
+        renderer._ui_anim.matrix_last_t = t
 
         local w, h = love.graphics.getDimensions()
         local scale = _G.scale
@@ -3520,10 +2248,10 @@ function renderer.drawDynamicBackground(themeName)
         local col_w = math.max(1, math.floor(16 * scale))
         local num_cols = math.floor(w / col_w) + 1
 
-        if not matrix_cols or #matrix_cols ~= num_cols or renderer._bg.matrix_w ~= w or renderer._bg.matrix_h ~= h then
+        if not renderer._ui_anim.matrix_cols or #renderer._ui_anim.matrix_cols ~= num_cols or renderer._bg.matrix_w ~= w or renderer._bg.matrix_h ~= h then
             renderer._bg.matrix_w = w
             renderer._bg.matrix_h = h
-            matrix_cols = {}
+            renderer._ui_anim.matrix_cols = {}
             for i = 1, num_cols do
                 local col = {}
                 col.x = (i - 1) * col_w + math.random(-2, 2)
@@ -3538,7 +2266,7 @@ function renderer.drawDynamicBackground(themeName)
                 for j = 1, col.length do
                     col.mut_timers[j] = math.random() * 0.5
                 end
-                matrix_cols[i] = col
+                renderer._ui_anim.matrix_cols[i] = col
             end
         end
 
@@ -3548,7 +2276,7 @@ function renderer.drawDynamicBackground(themeName)
         local chars_pool = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+-=:<>?"
 
         for i = 1, num_cols do
-            local col = matrix_cols[i]
+            local col = renderer._ui_anim.matrix_cols[i]
             col.y = col.y + col.speed * dt
             if col.y > h then
                 col.y = -col.length * char_h
@@ -4638,32 +3366,32 @@ function renderer.getThemeBgColor()
 end
 
 function renderer.getThemeTileColors()
-    local t = themes[_G.theme] or themes.light
+    local t = renderer._catalogs.themes[_G.theme] or renderer._catalogs.themes.light
     return t.tile_colors, t.super_tile_color
 end
 
 function renderer.getThemeHighlightColors()
-    local t = themes[_G.theme] or themes.light
-    return t.super_tile_color or {hex("#edc22e")}, t.board_color or {hex("#bbada0")}
+    local t = renderer._catalogs.themes[_G.theme] or renderer._catalogs.themes.light
+    return t.super_tile_color or {renderer._catalogs.hex("#edc22e")}, t.board_color or {renderer._catalogs.hex("#bbada0")}
 end
 
 function renderer.getLayout()
-    return layout
+    return renderer._board_layout
 end
 
 -- Map viewport coordinates to a powerup or shield target cell when targeting is active
 function renderer.tryTargetAtPoint(vx, vy)
     local g = _G.game
-    if not g or not layout then return false end
+    if not g or not renderer._board_layout then return false end
     local st = g.state
     local is_targeting = _G.powerup_targeting or (st == 5 or st == 6 or st == 7 or st == 8)
     if not is_targeting then return false end
 
-    local bx = layout.board_x or 16
-    local by = layout.board_y or 124
-    local bs = layout.board_size or 358
-    local gap = layout.cell_gap or 7
-    local csize = layout.cell_size or 80
+    local bx = renderer._board_layout.board_x or 16
+    local by = renderer._board_layout.board_y or 124
+    local bs = renderer._board_layout.board_size or 358
+    local gap = renderer._board_layout.cell_gap or 7
+    local csize = renderer._board_layout.cell_size or 80
     local size = g.size or 4
     if bs <= 0 or (csize + gap) <= 0 then return false end
     if vx < bx or vx > (bx + bs) or vy < by or vy > (by + bs) then return false end
@@ -4690,7 +3418,7 @@ end
 -- ============================================================================
 -- Layout
 -- ============================================================================
-layout = {
+renderer._board_layout = {
     board_x = 0, board_y = 0,
     board_size = 0,
     cell_size = 0,
@@ -4720,14 +3448,14 @@ function renderer.updateLayout(size)
         cell_size = math.floor((board_size - cell_gap * (size + 1)) / size)
         board_size = cell_size * size + cell_gap * (size + 1)
 
-        layout.board_size = board_size
-        layout.cell_size = cell_size
-        layout.cell_gap = cell_gap
-        layout.board_x = math.floor((w - board_size) / 2)
-        layout.board_y = _G.android_board_y or math.floor((h - board_size) / 2)
-        layout.corner_radius = math.floor(cell_size * 0.06)
-        layout.help_y = 9999
-        layout.help_h = 0
+        renderer._board_layout.board_size = board_size
+        renderer._board_layout.cell_size = cell_size
+        renderer._board_layout.cell_gap = cell_gap
+        renderer._board_layout.board_x = math.floor((w - board_size) / 2)
+        renderer._board_layout.board_y = _G.android_board_y or math.floor((h - board_size) / 2)
+        renderer._board_layout.corner_radius = math.floor(cell_size * 0.06)
+        renderer._board_layout.help_y = 9999
+        renderer._board_layout.help_h = 0
     else
         local header_h = math.floor(65 * scale)   -- title + score boxes
         local help_h   = math.floor(55 * scale)   -- controls help section
@@ -4743,14 +3471,14 @@ function renderer.updateLayout(size)
         cell_size = math.floor((board_size - cell_gap * (size + 1)) / size)
         board_size = cell_size * size + cell_gap * (size + 1)
 
-        layout.board_size = board_size
-        layout.cell_size = cell_size
-        layout.cell_gap = cell_gap
-        layout.board_x = math.floor((w - board_size) / 2)
-        layout.board_y = header_h + padding
-        layout.corner_radius = math.floor(cell_size * 0.06)
-        layout.help_y = layout.board_y + board_size + padding
-        layout.help_h = help_h
+        renderer._board_layout.board_size = board_size
+        renderer._board_layout.cell_size = cell_size
+        renderer._board_layout.cell_gap = cell_gap
+        renderer._board_layout.board_x = math.floor((w - board_size) / 2)
+        renderer._board_layout.board_y = header_h + padding
+        renderer._board_layout.corner_radius = math.floor(cell_size * 0.06)
+        renderer._board_layout.help_y = renderer._board_layout.board_y + board_size + padding
+        renderer._board_layout.help_h = help_h
     end
 
     -- Re-load fonts relative to the new cell size — using cache to avoid recreation lag
@@ -4782,93 +3510,93 @@ function renderer.loadTextures()
     if renderer._textures_loaded then return end
     renderer._textures_loaded = true
 
-    logo_2048 = love.graphics.newImage("assets/logo/logo_2048.png")
+    renderer._media.logo_2048 = love.graphics.newImage("assets/logo/logo_2048.png")
 
     -- Load UI header icons directly from assets/icon/
     local ok_store, s_img = pcall(love.graphics.newImage, "assets/icon/store.png")
-    if ok_store then store_icon = s_img end
+    if ok_store then renderer._media.store_icon = s_img end
 
     local ok_info, i_img = pcall(love.graphics.newImage, "assets/icon/info.png")
     if ok_info then renderer._info_icon = i_img end
 
     local ok_coin, c_img = pcall(love.graphics.newImage, "assets/icon/coin.png")
-    if ok_coin then coin_icon = c_img end
+    if ok_coin then renderer._media.coin_icon = c_img end
 
     local ok_sort, s_sort_img = pcall(love.graphics.newImage, "assets/icon/sort.png")
-    if ok_sort then sort_icon = s_sort_img end
+    if ok_sort then renderer._media.sort_icon = s_sort_img end
 
     local ok_music, m_img = pcall(love.graphics.newImage, "assets/icon/music.png")
-    if ok_music then music_icon = m_img end
+    if ok_music then renderer._media.music_icon = m_img end
 
     local ok_playlist, pl_img = pcall(love.graphics.newImage, "assets/icon/playlist.png")
-    if ok_playlist then playlist_icon = pl_img end
+    if ok_playlist then renderer._media.playlist_icon = pl_img end
 
     local ok_mm, mm_img = pcall(love.graphics.newImage, "assets/icon/music_manager.png")
     if not ok_mm then ok_mm, mm_img = pcall(love.graphics.newImage, "assets/music_manager.png") end
-    if ok_mm then music_manager_icon = mm_img end
+    if ok_mm then renderer._media.music_manager_icon = mm_img end
 
     local ok_dino, d_img = pcall(love.graphics.newImage, "assets/icon/dino.png")
-    if ok_dino then dino_icon = d_img end
+    if ok_dino then renderer._media.dino_icon = d_img end
 
     local ok_vinyl, v_img = pcall(love.graphics.newImage, "assets/icon/vinyl_record.png")
-    if ok_vinyl then vinyl_record_img = v_img end
+    if ok_vinyl then renderer._media.vinyl_record_img = v_img end
 
     -- Preload pet animations for each state
-    pet_cat_idle_down_frames = {}
-    pet_cat_idle_left_frames = {}
-    pet_cat_idle_right_frames = {}
-    pet_cat_idle_up_frames = {}
-    pet_cat_walk_down_frames = {}
-    pet_cat_walk_up_frames = {}
-    pet_cat_stretch_frames = {}
-    pet_cat_happy_frames = {}
-    pet_cat_sit_frames = {}
-    pet_cat_sleep_frames = {}
+    renderer._pets.pet_cat_idle_down_frames = {}
+    renderer._pets.pet_cat_idle_left_frames = {}
+    renderer._pets.pet_cat_idle_right_frames = {}
+    renderer._pets.pet_cat_idle_up_frames = {}
+    renderer._pets.pet_cat_walk_down_frames = {}
+    renderer._pets.pet_cat_walk_up_frames = {}
+    renderer._pets.pet_cat_stretch_frames = {}
+    renderer._pets.pet_cat_happy_frames = {}
+    renderer._pets.pet_cat_sit_frames = {}
+    renderer._pets.pet_cat_sleep_frames = {}
 
     for i = 1, 4 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_idle_down_" .. i .. ".png")
-        if ok then table.insert(pet_cat_idle_down_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_idle_down_frames, img) end
     end
     for i = 1, 4 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_idle_left_" .. i .. ".png")
-        if ok then table.insert(pet_cat_idle_left_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_idle_left_frames, img) end
     end
     for i = 1, 4 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_idle_right_" .. i .. ".png")
-        if ok then table.insert(pet_cat_idle_right_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_idle_right_frames, img) end
     end
     for i = 1, 4 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_idle_up_" .. i .. ".png")
-        if ok then table.insert(pet_cat_idle_up_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_idle_up_frames, img) end
     end
     for i = 1, 8 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_walk_down_" .. i .. ".png")
-        if ok then table.insert(pet_cat_walk_down_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_walk_down_frames, img) end
     end
     for i = 1, 8 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_walk_up_" .. i .. ".png")
-        if ok then table.insert(pet_cat_walk_up_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_walk_up_frames, img) end
     end
     for i = 1, 8 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_walk_side_" .. i .. ".png")
-        if ok then table.insert(pet_cat_stretch_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_stretch_frames, img) end
     end
     for i = 1, 7 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_happy_" .. i .. ".png")
-        if ok then table.insert(pet_cat_happy_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_happy_frames, img) end
     end
     for i = 1, 6 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_sit_" .. i .. ".png")
-        if ok then table.insert(pet_cat_sit_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_sit_frames, img) end
     end
     for i = 1, 4 do
         local ok, img = pcall(love.graphics.newImage, "assets/pet/cat/cat_sleep_" .. i .. ".png")
-        if ok then table.insert(pet_cat_sleep_frames, img) end
+        if ok then table.insert(renderer._pets.pet_cat_sleep_frames, img) end
     end
-    pet_cat_idle_frames = pet_cat_idle_down_frames
+    renderer._pets.pet_cat_idle_frames = renderer._pets.pet_cat_idle_down_frames
 
     -- Preload Dog Companion animated sprite frames for all dog breeds
-    pet_dog_breed_frames = {}
+    renderer._pets.pet_dog_breed_frames = {}
     local dog_breeds_list = _G.DOG_BREEDS or {
         { id = "roxy",  name = "Roxy",  breed = "Pomeranian" },
         { id = "milo",  name = "Milo",  breed = "Corgi" },
@@ -4919,11 +3647,11 @@ function renderer.loadTextures()
             local ok, img = pcall(love.graphics.newImage, "assets/pet/dog/" .. id .. "/dog_sniff_walk_" .. i .. ".png")
             if ok then table.insert(frames.sniff_walk, img) end
         end
-        pet_dog_breed_frames[id] = frames
+        renderer._pets.pet_dog_breed_frames[id] = frames
     end
 
     -- Load Goose pet sprites
-    pet_goose_sprites = {}
+    renderer._pets.pet_goose_sprites = {}
     local goose_sheets = {
         idle = { file = "assets/pet/goose/Idle.png", frames = 2, fps = 3 },
         walk = { file = "assets/pet/goose/Walk.png", frames = 4, fps = 8 },
@@ -4940,7 +3668,7 @@ function renderer.loadTextures()
             for i = 0, info.frames - 1 do
                 table.insert(quads, love.graphics.newQuad(i * fw, 0, fw, fh, img:getDimensions()))
             end
-            pet_goose_sprites[state_name] = {
+            renderer._pets.pet_goose_sprites[state_name] = {
                 image = img,
                 quads = quads,
                 fps = info.fps,
@@ -4949,7 +3677,7 @@ function renderer.loadTextures()
         end
     end
 
-    mode_icons = {}
+    renderer._media.mode_icons = {}
     local mode_files = {
         classic = "mode_classic",
         plus = "mode_plus",
@@ -4966,31 +3694,31 @@ function renderer.loadTextures()
         local ok, img = pcall(love.graphics.newImage, "assets/icon/" .. fname .. ".png")
         if ok and img then
             pcall(function() img:setFilter("linear", "linear") end)
-            mode_icons[key] = img
+            renderer._media.mode_icons[key] = img
         end
     end
 
     -- Load store item icons and achievement icons
-    item_icons = {}
-    achievement_icons = {}
+    renderer._media.item_icons = {}
+    renderer._media.achievement_icons = {}
     local item_names = { "undo", "swap", "bomb", "cosmic", "cherry", "jukebox", "music", "128", "256", "512", "multiplier", "powerup_undo", "powerup_swap", "powerup_bomb", "shield", "gold_luxe", "cyber_grid", "synthwave", "key", "skin_wood", "skin_glass", "skin_matrix", "skin_marble", "skin_bamboo", "skin_obsidian", "skin_blueprint", "skin_carbon", "skin_neon_grid", "skin_brass", "skin_chess", "coin_rush", "cat", "dog", "theme" }
     for _, name in ipairs(item_names) do
         local ok_item, item_img = pcall(love.graphics.newImage, "assets/icon/" .. name .. ".png")
         if ok_item then
-            item_icons[name] = item_img
+            renderer._media.item_icons[name] = item_img
         end
     end
 
-    if achievementsList then
-        for _, ach in ipairs(achievementsList) do
+    if renderer._media.achievementsList then
+        for _, ach in ipairs(renderer._media.achievementsList) do
             local ok_ach, ach_img = pcall(love.graphics.newImage, "assets/icon/" .. ach.id .. ".png")
             if ok_ach then
-                achievement_icons[ach.id] = ach_img
+                renderer._media.achievement_icons[ach.id] = ach_img
             end
         end
     end
 
-    icon_shader = love.graphics.newShader[[
+    renderer._media.icon_shader = love.graphics.newShader[[
         vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
             vec4 t = Texel(tex, texture_coords);
             return vec4(color.rgb, t.a * color.a);
@@ -5053,20 +3781,20 @@ function renderer.init()
     renderer.loadTextures()
 
     -- Keep active arcade panel visible across window resize
-    local panel_h = getArcadePanelHeight(scale)
+    local panel_h = renderer._fn.getArcadePanelHeight(scale)
     if _G.appState == "PLAY_SELECT" or _G.appState == "ARCADE_MENU" then
-        arcade_panel_y_offset = 0
-        arcade_panel_target = 0
+        renderer._ui_anim.arcade_panel_y_offset = 0
+        renderer._ui_anim.arcade_panel_target = 0
     else
-        arcade_panel_y_offset = panel_h
-        arcade_panel_target = panel_h
+        renderer._ui_anim.arcade_panel_y_offset = panel_h
+        renderer._ui_anim.arcade_panel_target = panel_h
     end
 end
 
 -- ============================================================================
 -- Helper: draw a rounded rectangle
 -- ============================================================================
-local function roundedRect(mode, x, y, w, h, r, solid)
+function renderer._fn.roundedRect(mode, x, y, w, h, r, solid)
     if _G.theme == "matrix" and not solid then
         r = r or 0
         local lw = love.graphics.getLineWidth()
@@ -5092,7 +3820,7 @@ local function roundedRect(mode, x, y, w, h, r, solid)
     end
 end
 
-local function drawSelectionPill(x, y, w, h, cr)
+function renderer._fn.drawSelectionPill(x, y, w, h, cr)
     if w <= 0 or h <= 0 then return end
     local scale = _G.scale or 1
     local pad = math.ceil(4 * scale)
@@ -5137,7 +3865,7 @@ local function drawSelectionPill(x, y, w, h, cr)
 
         love.graphics.setColor(r, g, b, 1)
         love.graphics.setLineWidth(lw)
-        roundedRect("fill", 0, 0, w, h, cr)
+        renderer._fn.roundedRect("fill", 0, 0, w, h, cr)
 
         love.graphics.pop()
         if old_canvas then
@@ -5179,11 +3907,11 @@ end
 -- ============================================================================
 -- Get tile color / text color
 -- ============================================================================
-local function getTileColor(value)
+function renderer._fn.getTileColor(value)
     return tile_colors[value] or super_tile_color
 end
 
-local function getTileTextColor(value)
+function renderer._fn.getTileTextColor(value)
     -- For matrix theme, tile backgrounds are always black, so text must be high-contrast light green/white
     if _G.theme == "matrix" then
         return light_text
@@ -5197,7 +3925,7 @@ local function getTileTextColor(value)
     end
 
     -- Dynamic contrast for all other custom/premium themes
-    local color = getTileColor(value)
+    local color = renderer._fn.getTileColor(value)
     local luminance = 0.299 * color[1] + 0.587 * color[2] + 0.114 * color[3]
     if luminance > 0.5 then
         return dark_text
@@ -5213,10 +3941,10 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
     if skin == "wood" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.32, 0.20, 0.12, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5272,11 +4000,11 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.54, 0.37, 0.23, 0.35)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
+        renderer._fn.roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
 
         love.graphics.setColor(0.48, 0.32, 0.20, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
         
     elseif skin == "glass" then
         -- Minimalist Aesthetic Glassmorphism Board
@@ -5287,32 +4015,32 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         if is_light_theme then
             -- Elegant smoked glass panel
             love.graphics.setColor(0.15, 0.18, 0.24, 0.22)
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
             -- Subtle crisp glass edge line
             love.graphics.setColor(0.15, 0.25, 0.35, 0.45)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * _G.scale)))
-            roundedRect("line", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
         else
             -- Elegant frosted ice glass panel
             love.graphics.setColor(1, 1, 1, 0.14)
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
             -- Subtle crisp glass edge line
             love.graphics.setColor(1, 1, 1, 0.35)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * _G.scale)))
-            roundedRect("line", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
         end
 
     elseif skin == "matrix" then
         -- Cyber Matrix Grid Board
         love.graphics.setColor(0.02, 0.08, 0.04, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         
         -- Neon Matrix grid outline
         love.graphics.setColor(0.1, 0.95, 0.3, 0.75)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * _G.scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
         
         -- Shorter, compact digital letter rain streams inside the board grid
         local font = font_help_label or love.graphics.getFont()
@@ -5322,8 +4050,8 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         local num_cols = math.max(1, math.floor((bs - 8 * scale) / col_w))
         local t = love.timer.getTime()
         
-        if not skin_matrix_cols or #skin_matrix_cols ~= num_cols then
-            skin_matrix_cols = {}
+        if not renderer._ui_anim.skin_matrix_cols or #renderer._ui_anim.skin_matrix_cols ~= num_cols then
+            renderer._ui_anim.skin_matrix_cols = {}
             local chars_pool = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+-=:<>?"
             for i = 1, num_cols do
                 local length = math.random(3, 6)
@@ -5332,7 +4060,7 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
                     local rand_idx = math.random(1, #chars_pool)
                     chars[j] = chars_pool:sub(rand_idx, rand_idx)
                 end
-                skin_matrix_cols[i] = {
+                renderer._ui_anim.skin_matrix_cols[i] = {
                     rel_x = (i - 0.5) * ((bs - 8 * scale) / num_cols) + 4 * scale,
                     speed = math.random(40, 90) * scale,
                     length = length,
@@ -5347,7 +4075,7 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         love.graphics.setScissor(bx + 2, by + 2, math.max(0, bs - 4), math.max(0, bs - 4))
         
         local chars_pool = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ$#@%&*+-=:<>?"
-        for i, col in ipairs(skin_matrix_cols) do
+        for i, col in ipairs(renderer._ui_anim.skin_matrix_cols) do
             local head_y = by + ((t * col.speed + col.offset_t * 50) % (bs + col.length * char_h)) - col.length * char_h
             for j = 1, col.length do
                 local cy = head_y + (j - 1) * char_h
@@ -5371,10 +4099,10 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
     elseif skin == "marble" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.94, 0.93, 0.90, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5414,20 +4142,20 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         -- Polished bevel and silver trim outline
         love.graphics.setColor(1.0, 1.0, 1.0, 0.55)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
+        renderer._fn.roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
 
         love.graphics.setColor(0.78, 0.80, 0.84, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "bamboo" then
         -- Natural Japanese Bamboo Board
         love.graphics.setColor(0.34, 0.46, 0.24, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         -- Stencil clip bamboo slats to rounded board bounds
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5480,15 +4208,15 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         -- Dark organic mossy bamboo frame
         love.graphics.setColor(0.14, 0.22, 0.08, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * _G.scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "obsidian" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.08, 0.08, 0.11, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5518,18 +4246,18 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.30, 0.32, 0.40, 0.50)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
+        renderer._fn.roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
         love.graphics.setColor(0.22, 0.23, 0.30, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "blueprint" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.07, 0.22, 0.44, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5567,18 +4295,18 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.75, 0.92, 1.0, 0.50)
         love.graphics.setLineWidth(math.max(1, math.floor(1.4 * scale)))
-        roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
+        renderer._fn.roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
         love.graphics.setColor(0.55, 0.84, 1.0, 0.92)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "carbon" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.08, 0.09, 0.11, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5605,20 +4333,20 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.42, 0.45, 0.52, 0.45)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
+        renderer._fn.roundedRect("line", bx + 2 * scale, by + 2 * scale, bs - 4 * scale, bs - 4 * scale, math.max(1, cr * 2 - 2 * scale))
         love.graphics.setColor(0.26, 0.28, 0.34, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "neon_grid" then
         local scale = _G.scale or 1
         local t = love.timer.getTime()
         local pulse = 0.78 + 0.22 * math.sin(t * 2.4)
         love.graphics.setColor(0.06, 0.03, 0.13, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5646,18 +4374,18 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.15, 0.92, 1.0, 0.55 * pulse)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
+        renderer._fn.roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
         love.graphics.setColor(1.0, 0.22, 0.72, 0.92)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     elseif skin == "brass" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.54, 0.40, 0.14, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5683,10 +4411,10 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 
         love.graphics.setColor(0.95, 0.82, 0.44, 0.62)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
+        renderer._fn.roundedRect("line", bx + 2.5 * scale, by + 2.5 * scale, bs - 5 * scale, bs - 5 * scale, math.max(1, cr * 2 - 2.5 * scale))
         love.graphics.setColor(0.76, 0.58, 0.22, 0.96)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
         -- Machined corner rivets
         local rr = math.max(2.2, math.floor(bs * 0.015))
@@ -5704,10 +4432,10 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
     elseif skin == "chess" then
         local scale = _G.scale or 1
         love.graphics.setColor(0.22, 0.14, 0.08, 1.0)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
 
         love.graphics.stencil(function()
-            roundedRect("fill", bx, by, bs, bs, cr * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
         end, "replace", 1)
         love.graphics.setStencilTest("greater", 0)
 
@@ -5728,16 +4456,16 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
         -- Inner brass inlay fillet and walnut outer trim
         love.graphics.setColor(0.84, 0.72, 0.45, 0.60)
         love.graphics.setLineWidth(math.max(1, math.floor(1.4 * scale)))
-        roundedRect("line", gx0, gy0, bs - cg, bs - cg, math.max(1, cr))
+        renderer._fn.roundedRect("line", gx0, gy0, bs - cg, bs - cg, math.max(1, cr))
 
         love.graphics.setColor(0.44, 0.29, 0.17, 0.95)
         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-        roundedRect("line", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("line", bx, by, bs, bs, cr * 2)
 
     else
         -- Default theme board
         love.graphics.setColor(board_color)
-        roundedRect("fill", bx, by, bs, bs, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, cr * 2)
     end
 
     -- Draw cell cutouts
@@ -5835,16 +4563,16 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
                 if is_chess then
                     local is_light_sq = ((col + row) % 2 == 0)
                     love.graphics.setColor(is_light_sq and renderer._bg.chess_light_cell or renderer._bg.chess_dark_cell)
-                    roundedRect("fill", cx, cy, cs, cs, cr)
+                    renderer._fn.roundedRect("fill", cx, cy, cs, cs, cr)
                     love.graphics.setColor(is_light_sq and renderer._bg.chess_light_rim or renderer._bg.chess_dark_rim)
                     love.graphics.setLineWidth(rim_lw)
-                    roundedRect("line", cx, cy, cs, cs, cr)
+                    renderer._fn.roundedRect("line", cx, cy, cs, cs, cr)
                 else
-                    roundedRect("fill", cx, cy, cs, cs, cr)
+                    renderer._fn.roundedRect("fill", cx, cy, cs, cs, cr)
                     if rim_col then
                         love.graphics.setColor(rim_col)
                         love.graphics.setLineWidth(rim_lw)
-                        roundedRect("line", cx, cy, cs, cs, cr)
+                        renderer._fn.roundedRect("line", cx, cy, cs, cs, cr)
                         love.graphics.setColor(cell_fill)
                     end
                 end
@@ -5858,7 +4586,7 @@ renderer._cache.renderBoardLayer = function(bx, by, bs, cs, cg, cr, size, skin, 
 end
 
 function renderer.drawBoard(game, override_skin, override_layout)
-    local cur_layout = override_layout or layout
+    local cur_layout = override_layout or renderer._board_layout
     local bx, by = cur_layout.board_x, cur_layout.board_y
     local bs = cur_layout.board_size
     local cs = cur_layout.cell_size
@@ -5867,8 +4595,8 @@ function renderer.drawBoard(game, override_skin, override_layout)
     local size = game and game.size or 4
     local skin = override_skin or _G.board_skin or "default"
 
-    local is_trans = _G.screen_transitions and game_start_transition and game_start_transition.active
-    local trans_elapsed = is_trans and (love.timer.getTime() - game_start_transition.start_time) or 10
+    local is_trans = _G.screen_transitions and renderer._ui_anim.game_start_transition and renderer._ui_anim.game_start_transition.active
+    local trans_elapsed = is_trans and (love.timer.getTime() - renderer._ui_anim.game_start_transition.start_time) or 10
 
     -- Neon grid and matrix pulse continuously so skip the static canvas cache for those
     local rc = renderer._cache
@@ -5956,7 +4684,7 @@ function renderer.drawBoard(game, override_skin, override_layout)
     love.graphics.setBlendMode("alpha", "alphamultiply")
 end
 
-local function drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, slideProgress, popProgress)
+function renderer._fn.drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, slideProgress, popProgress)
     local state = "idle"
     local facing = 1
     local now = love.timer.getTime()
@@ -6015,7 +4743,7 @@ local function drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, slideProgr
         end
     end
 
-    local spr_data = pet_goose_sprites and pet_goose_sprites[state]
+    local spr_data = renderer._pets.pet_goose_sprites and renderer._pets.pet_goose_sprites[state]
     if spr_data and spr_data.image then
         local now = love.timer.getTime()
         local f_idx = (math.floor(now * spr_data.fps) % spr_data.count) + 1
@@ -6094,7 +4822,7 @@ local function drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, slideProgr
     love.graphics.pop()
 end
 
-game_start_transition = {
+renderer._ui_anim.game_start_transition = {
     active = false,
     start_time = 0,
     duration = 0.66,
@@ -6108,10 +4836,10 @@ game_start_transition = {
 function renderer.drawTile(tile, slideProgress, popProgress)
     popProgress = popProgress or slideProgress
     local scale = _G.scale or 1
-    local bx, by = layout.board_x, layout.board_y
-    local cs = layout.cell_size
-    local cg = layout.cell_gap
-    local cr = layout.corner_radius
+    local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+    local cs = renderer._board_layout.cell_size
+    local cg = renderer._board_layout.cell_gap
+    local cr = renderer._board_layout.corner_radius
 
     local tx = bx + cg + (tile.x - 1) * (cs + cg)
     local ty = by + cg + (tile.y - 1) * (cs + cg)
@@ -6154,8 +4882,8 @@ function renderer.drawTile(tile, slideProgress, popProgress)
         end
     end
 
-    if _G.screen_transitions and game_start_transition and game_start_transition.active then
-        local elapsed = love.timer.getTime() - game_start_transition.start_time
+    if _G.screen_transitions and renderer._ui_anim.game_start_transition and renderer._ui_anim.game_start_transition.active then
+        local elapsed = love.timer.getTime() - renderer._ui_anim.game_start_transition.start_time
         local delay = ((tile.x or 1) + (tile.y or 1) - 2) * 0.04
         local ct = elapsed - delay
         local t_scale = 1.0
@@ -6202,7 +4930,7 @@ function renderer.drawTile(tile, slideProgress, popProgress)
     if is_booster_active then
         local theme_gold = renderer.getThemeHighlightColors()
         accent_col = help_key_color or theme_gold
-        tile_col = getTileColor(tile.booster_val or tile.value)
+        tile_col = renderer._fn.getTileColor(tile.booster_val or tile.value)
         local b_age = now - (tile.booster_spawn_t or now)
         b_alpha = math.max(0.0, math.min(1.0, (5.0 - b_age) / 1.2))
 
@@ -6212,7 +4940,7 @@ function renderer.drawTile(tile, slideProgress, popProgress)
             local expand = (layer * 4.0 * scale) * breath
             local layer_alpha = b_alpha * (0.12 / layer)
             love.graphics.setColor(tile_col[1], tile_col[2], tile_col[3], layer_alpha)
-            roundedRect("fill", sx - expand, sy - expand, scaledW + expand * 2, scaledH + expand * 2, cr + expand * 0.4)
+            renderer._fn.roundedRect("fill", sx - expand, sy - expand, scaledW + expand * 2, scaledH + expand * 2, cr + expand * 0.4)
         end
 
         -- 2. Rotating light cone rays
@@ -6239,15 +4967,15 @@ function renderer.drawTile(tile, slideProgress, popProgress)
     -- Tile background
     if tile.value == "goose" then
         love.graphics.setColor(0.15, 0.55, 0.75, 1)
-        roundedRect("fill", sx, sy, scaledW, scaledH, cr)
-        drawGooseTile(cx, cy, cs, scale, true, tile, slideProgress, popProgress)
+        renderer._fn.roundedRect("fill", sx, sy, scaledW, scaledH, cr)
+        renderer._fn.drawGooseTile(cx, cy, cs, scale, true, tile, slideProgress, popProgress)
         if needs_tile_transform then love.graphics.pop() end
         return
     end
 
-    local color = getTileColor(tile.value)
+    local color = renderer._fn.getTileColor(tile.value)
     love.graphics.setColor(color)
-    roundedRect("fill", sx, sy, scaledW, scaledH, cr)
+    renderer._fn.roundedRect("fill", sx, sy, scaledW, scaledH, cr)
 
 
 
@@ -6258,7 +4986,7 @@ function renderer.drawTile(tile, slideProgress, popProgress)
         local stroke_pulse = 0.6 + 0.4 * math.sin(now * 5.0)
         love.graphics.setColor(accent_col[1], accent_col[2], accent_col[3], 0.8 * b_alpha * stroke_pulse)
         love.graphics.setLineWidth(math.max(1, math.floor(2.0 * scale)))
-        roundedRect("line", sx, sy, scaledW, scaledH, cr)
+        renderer._fn.roundedRect("line", sx, sy, scaledW, scaledH, cr)
 
         -- Corner sparkle dots
         local dot_sz = math.floor(2.5 * scale)
@@ -6285,7 +5013,7 @@ function renderer.drawTile(tile, slideProgress, popProgress)
     end
 
     -- Tile text
-    local textColor = getTileTextColor(tile.value)
+    local textColor = renderer._fn.getTileTextColor(tile.value)
     love.graphics.setColor(textColor)
 
     local font
@@ -6450,9 +5178,9 @@ function renderer.drawTiles(game)
     end
 
     if game.floatingNotifications then
-        local bx, by = layout.board_x, layout.board_y
-        local cs = layout.cell_size
-        local cg = layout.cell_gap
+        local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+        local cs = renderer._board_layout.cell_size
+        local cg = renderer._board_layout.cell_gap
         for _, n in ipairs(game.floatingNotifications) do
             local cx = bx + cg + (n.col - 1) * (cs + cg) + cs / 2
             local cy = by + cg + (n.row - 1) * (cs + cg) + cs / 2
@@ -6487,15 +5215,15 @@ function renderer.drawTiles(game)
             if not _G.booster_sparkles then _G.booster_sparkles = {} end
             if not _G.booster_shockwaves then _G.booster_shockwaves = {} end
             
-            local bx, by = layout.board_x, layout.board_y
-            local cs, cg = layout.cell_size, layout.cell_gap
+            local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+            local cs, cg = renderer._board_layout.cell_size, renderer._board_layout.cell_gap
             local cx = bx + cg + (tile.x - 1) * (cs + cg) + cs / 2
             local cy = by + cg + (tile.y - 1) * (cs + cg) + cs / 2
             local scale = _G.scale
 
             local theme_gold, theme_board = renderer.getThemeHighlightColors()
             local accent_col = help_key_color or theme_gold
-            local tile_col = getTileColor(tile.booster_val or tile.value)
+            local tile_col = renderer._fn.getTileColor(tile.booster_val or tile.value)
 
             -- Screen flash effect
             _G.booster_screen_flash = 0.65
@@ -6653,8 +5381,8 @@ end
 -- Draw score boxes
 -- ============================================================================
 function renderer.drawScores(game)
-    local bx = layout.board_x
-    local bs = layout.board_size
+    local bx = renderer._board_layout.board_x
+    local bs = renderer._board_layout.board_size
     local scale = _G.scale
 
     local box_w = math.floor(115 * scale)
@@ -6666,12 +5394,12 @@ function renderer.drawScores(game)
     local score_x = best_x - box_w - box_gap
 
     -- Vertical placement above board
-    local box_y = math.floor((layout.board_y - box_h) / 2)
+    local box_y = math.floor((renderer._board_layout.board_y - box_h) / 2)
     local is_portrait_fs = _G.android_fullscreen and (love.graphics.getHeight() > love.graphics.getWidth())
     if is_portrait_fs and _G.android_header_y then
         box_y = _G.android_header_y + math.floor(8 * scale)
     elseif is_portrait_fs then
-        box_y = layout.board_y - box_h - 12
+        box_y = renderer._board_layout.board_y - box_h - 12
     end
 
     -- Dynamic vertical centering of text inside score boxes
@@ -6687,7 +5415,7 @@ function renderer.drawScores(game)
 
     -- SCORE box
     love.graphics.setColor(score_bg_color)
-    roundedRect("fill", score_x, box_y, box_w, box_h, cr)
+    renderer._fn.roundedRect("fill", score_x, box_y, box_w, box_h, cr)
 
     love.graphics.setFont(font_label)
     love.graphics.setColor(score_label)
@@ -6728,7 +5456,7 @@ function renderer.drawScores(game)
         else
             love.graphics.setColor(score_bg_color)
         end
-        roundedRect("fill", best_x, box_y, box_w, box_h, cr)
+        renderer._fn.roundedRect("fill", best_x, box_y, box_w, box_h, cr)
 
         -- "TIME" label
         love.graphics.setFont(font_label)
@@ -6816,7 +5544,7 @@ function renderer.drawScores(game)
     else
         -- Normal BEST box
         love.graphics.setColor(score_bg_color)
-        roundedRect("fill", best_x, box_y, box_w, box_h, cr)
+        renderer._fn.roundedRect("fill", best_x, box_y, box_w, box_h, cr)
 
         love.graphics.setFont(font_label)
         love.graphics.setColor(score_label)
@@ -6832,7 +5560,7 @@ end
 -- Draw header title
 -- ============================================================================
 function renderer.drawHeader(game)
-    local bx = layout.board_x
+    local bx = renderer._board_layout.board_x
     local scale = _G.scale
 
     love.graphics.setFont(font_header_2048)
@@ -6927,20 +5655,20 @@ function renderer.drawHeader(game)
     end
 
     -- Normal gameplay position without subtitle
-    local normal_title_y = math.floor((layout.board_y - title_h) / 2)
+    local normal_title_y = math.floor((renderer._board_layout.board_y - title_h) / 2)
     local is_portrait_fs = _G.android_fullscreen and (love.graphics.getHeight() > love.graphics.getWidth())
     if is_portrait_fs and _G.android_header_y then
         normal_title_y = _G.android_header_y
     elseif is_portrait_fs then
         local box_h_std = math.floor(56 * scale)
-        normal_title_y = layout.board_y - box_h_std - 12
+        normal_title_y = renderer._board_layout.board_y - box_h_std - 12
     end
     local normal_y_2048 = normal_title_y
 
     -- Endless Mode position shifted up for subtitle
     local eh = font_header_plus:getHeight()
     local total_h = title_h + eh - math.floor(2 * scale)
-    local endless_title_y = math.floor((layout.board_y - total_h) / 2)
+    local endless_title_y = math.floor((renderer._board_layout.board_y - total_h) / 2)
     if is_portrait_fs then
         endless_title_y = normal_title_y - math.floor(10 * scale)
     end
@@ -6951,14 +5679,14 @@ function renderer.drawHeader(game)
     local dt = love.timer.getDelta()
 
     if is_endless then
-        if endless_anim_progress < 1.0 then
-            endless_anim_progress = math.min(1.0, endless_anim_progress + dt / 0.45)
+        if renderer._ui_anim.endless_anim_progress < 1.0 then
+            renderer._ui_anim.endless_anim_progress = math.min(1.0, renderer._ui_anim.endless_anim_progress + dt / 0.45)
         end
     else
-        endless_anim_progress = 0.0
+        renderer._ui_anim.endless_anim_progress = 0.0
     end
 
-    local p = endless_anim_progress
+    local p = renderer._ui_anim.endless_anim_progress
 
     -- Smooth cubic ease-out for 2048 PLUS gliding upward
     local slide_ease = 1 - math.pow(1 - p, 3)
@@ -6980,7 +5708,7 @@ function renderer.drawHeader(game)
         
         local box_w = math.floor(115 * scale)
         local box_gap = math.floor(8 * scale)
-        local best_x = bx + layout.board_size - box_w
+        local best_x = bx + renderer._board_layout.board_size - box_w
         local score_x = best_x - box_w - box_gap
         local right_edge = bx + tw - math.floor(2 * scale)
         local min_left_x = math.floor(8 * scale)
@@ -7027,22 +5755,22 @@ end
 function renderer.checkControlModeChange()
     if renderer.isKeyboardMode then
         local cur_kb = renderer.isKeyboardMode()
-        if last_control_hint_kb_mode == nil then
-            last_control_hint_kb_mode = cur_kb
-        elseif cur_kb ~= last_control_hint_kb_mode then
+        if renderer._ui_anim.last_control_hint_kb_mode == nil then
+            renderer._ui_anim.last_control_hint_kb_mode = cur_kb
+        elseif cur_kb ~= renderer._ui_anim.last_control_hint_kb_mode then
             if _G.screen_transitions then
-                footer_prompt_anim_timer = FOOTER_PROMPT_DURATION
-                footer_prompt_prev_kb_mode = last_control_hint_kb_mode
+                renderer._ui_anim.footer_prompt_anim_timer = renderer._ui_anim.FOOTER_PROMPT_DURATION
+                renderer._ui_anim.footer_prompt_prev_kb_mode = renderer._ui_anim.last_control_hint_kb_mode
             else
-                footer_prompt_anim_timer = 0
-                footer_prompt_prev_kb_mode = nil
+                renderer._ui_anim.footer_prompt_anim_timer = 0
+                renderer._ui_anim.footer_prompt_prev_kb_mode = nil
             end
-            last_control_hint_kb_mode = cur_kb
+            renderer._ui_anim.last_control_hint_kb_mode = cur_kb
         end
     end
 end
 
-local function trimLastUtf8Char(s)
+function renderer._fn.trimLastUtf8Char(s)
     local n = #s
     if n == 0 then return "" end
     local i = n
@@ -7056,7 +5784,7 @@ local function trimLastUtf8Char(s)
     return s:sub(1, i - 1)
 end
 
-local function truncateUtf8ToWidth(text, font, max_w)
+function renderer._fn.truncateUtf8ToWidth(text, font, max_w)
     if not text or not font then return text end
     local ok_full, full_w = pcall(font.getWidth, font, text)
     if not ok_full or (max_w > 0 and full_w <= max_w) then
@@ -7071,7 +5799,7 @@ local function truncateUtf8ToWidth(text, font, max_w)
         if not ok_w or cw <= max_w then
             break
         end
-        local next_display = trimLastUtf8Char(display)
+        local next_display = renderer._fn.trimLastUtf8Char(display)
         if #next_display == #display then
             break
         end
@@ -7090,10 +5818,10 @@ function renderer.getHelpBadgeWidth(key, font, explicit_kb_mode)
         return cur_w
     end
 
-    if explicit_kb_mode == nil and _G.screen_transitions and footer_prompt_anim_timer > 0 and footer_prompt_prev_kb_mode ~= nil then
-        local prev_prompt = renderer.getButtonPrompt(key, footer_prompt_prev_kb_mode)
+    if explicit_kb_mode == nil and _G.screen_transitions and renderer._ui_anim.footer_prompt_anim_timer > 0 and renderer._ui_anim.footer_prompt_prev_kb_mode ~= nil then
+        local prev_prompt = renderer.getButtonPrompt(key, renderer._ui_anim.footer_prompt_prev_kb_mode)
         local prev_w = math.max(math.floor(28 * scale), (font_key and font_key:getWidth(prev_prompt) or 0) + math.floor(12 * scale))
-        local t_prog = math.max(0, math.min(1, 1 - (footer_prompt_anim_timer / FOOTER_PROMPT_DURATION)))
+        local t_prog = math.max(0, math.min(1, 1 - (renderer._ui_anim.footer_prompt_anim_timer / renderer._ui_anim.FOOTER_PROMPT_DURATION)))
         local p = 1 - (1 - t_prog) ^ 3
         return math.floor(prev_w + (cur_w - prev_w) * p)
     end
@@ -7103,12 +5831,12 @@ end
 -- ============================================================================
 -- Draw key badge rounded rectangle with text
 -- ============================================================================
-local function getFooterLabelY(badge_y, badge_h, font)
+function renderer._fn.getFooterLabelY(badge_y, badge_h, font)
     local f = font or font_help_label
     local cy = badge_y + badge_h / 2
     return math.floor(cy - f:getAscent() * 0.690 + 0.5)
 end
-renderer.getFooterLabelY = getFooterLabelY
+renderer.getFooterLabelY = renderer._fn.getFooterLabelY
 
 function renderer._getBadgeRenderFont(key_font)
     local bi = renderer._badge_ink
@@ -7397,13 +6125,13 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         end
     end
 
-    if modals.suppress_badge_press then
+    if renderer._ui_anim.modals.suppress_badge_press then
         is_pressed = false
     end
-    if (modals.jukebox.state == "opening" or modals.secret_info.state == "opening") and original_text == "B" then
+    if (renderer._ui_anim.modals.jukebox.state == "opening" or renderer._ui_anim.modals.secret_info.state == "opening") and original_text == "B" then
         is_pressed = false
     end
-    if (modals.reset.state == "opening" or modals.reset.wait_a_release) and not _G.reset_modal_action_active and original_text == "A" then
+    if (renderer._ui_anim.modals.reset.state == "opening" or renderer._ui_anim.modals.reset.wait_a_release) and not _G.reset_modal_action_active and original_text == "A" then
         is_pressed = false
     end
 
@@ -7416,16 +6144,16 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
     end
 
     local is_transitioning = _G.screen_transitions and (
-        (footer_prompt_anim_timer > 0 and footer_prompt_prev_kb_mode ~= nil) or
+        (renderer._ui_anim.footer_prompt_anim_timer > 0 and renderer._ui_anim.footer_prompt_prev_kb_mode ~= nil) or
         (pop_override ~= nil)
     )
     local t_prog = is_transitioning and (
-        t_prog_override or math.max(0, math.min(1, 1 - (footer_prompt_anim_timer / FOOTER_PROMPT_DURATION)))
+        t_prog_override or math.max(0, math.min(1, 1 - (renderer._ui_anim.footer_prompt_anim_timer / renderer._ui_anim.FOOTER_PROMPT_DURATION)))
     ) or 0
     local cur_kb = renderer.isKeyboardMode and renderer.isKeyboardMode() or false
     local old_prompt = is_transitioning and (
         (old_text and renderer.getButtonPrompt(old_text, cur_kb)) or
-        (footer_prompt_prev_kb_mode ~= nil and renderer.getButtonPrompt(original_text, footer_prompt_prev_kb_mode)) or
+        (renderer._ui_anim.footer_prompt_prev_kb_mode ~= nil and renderer.getButtonPrompt(original_text, renderer._ui_anim.footer_prompt_prev_kb_mode)) or
         text
     ) or text
     local new_prompt = is_transitioning and renderer.getButtonPrompt(original_text, cur_kb) or text
@@ -7551,12 +6279,12 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             if _G.theme == "matrix" then
                 -- Black background capsule
                 love.graphics.setColor(0, 0, 0, cur_badge_a)
-                roundedRect("fill", x, y + press_shift_y, w, h, cr)
+                renderer._fn.roundedRect("fill", x, y + press_shift_y, w, h, cr)
 
                 -- Green outline capsule
                 love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], (help_key_color[4] or 1.0) * cur_badge_a)
                 love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-                roundedRect("line", x, y + press_shift_y, w, h, cr)
+                renderer._fn.roundedRect("line", x, y + press_shift_y, w, h, cr)
 
                 drawCenteredBadgeText(target_text, cx, cy, cur_badge_a)
                 return
@@ -7565,16 +6293,16 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
             -- Shadow shrinks when pressed
             love.graphics.setColor(0, 0, 0, 0.2 * cur_badge_a)
             local sh = math.max(1, math.floor(1.5 * scale)) * shadow_shrink
-            roundedRect("fill", x, y + sh, w, h, cr)
+            renderer._fn.roundedRect("fill", x, y + sh, w, h, cr)
 
             -- Body shifted by press_shift_y
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], (help_key_color[4] or 1.0) * cur_badge_a)
-            roundedRect("fill", x, y + press_shift_y, w, h, cr)
+            renderer._fn.roundedRect("fill", x, y + press_shift_y, w, h, cr)
 
             -- Border
             love.graphics.setColor(1, 1, 1, 0.15 * cur_badge_a)
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-            roundedRect("line", x, y + press_shift_y, w, h, cr)
+            renderer._fn.roundedRect("line", x, y + press_shift_y, w, h, cr)
 
             drawCenteredBadgeText(target_text, cx, cy, cur_badge_a)
             return
@@ -7585,16 +6313,16 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         -- Badge shadow shrinks when pressed
         love.graphics.setColor(0, 0, 0, 0.2 * cur_badge_a)
         local sh_off = math.max(1, math.floor(2 * scale)) * shadow_shrink
-        roundedRect("fill", x, y + sh_off, w, h, cr)
+        renderer._fn.roundedRect("fill", x, y + sh_off, w, h, cr)
 
         -- Badge background shifted by press_shift_y
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], (help_key_color[4] or 1.0) * cur_badge_a)
-        roundedRect("fill", x, y + press_shift_y, w, h, cr)
+        renderer._fn.roundedRect("fill", x, y + press_shift_y, w, h, cr)
 
         -- Badge border
         love.graphics.setColor(1, 1, 1, 0.15 * cur_badge_a)
         love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-        roundedRect("line", x, y + press_shift_y, w, h, cr)
+        renderer._fn.roundedRect("line", x, y + press_shift_y, w, h, cr)
 
         drawCenteredBadgeText(target_text, x + w / 2, y + h / 2 + press_shift_y, cur_badge_a)
     end
@@ -7605,23 +6333,23 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
     local canvas_h = math.max(2, math.ceil((h + pad * 2) * 2))
 
     if is_transitioning and old_prompt ~= new_prompt then
-        if not badge_canvas or badge_canvas:getWidth() < canvas_w or badge_canvas:getHeight() < canvas_h then
-            local new_w = badge_canvas and math.max(badge_canvas:getWidth(), canvas_w) or canvas_w
-            local new_h = badge_canvas and math.max(badge_canvas:getHeight(), canvas_h) or canvas_h
-            badge_canvas = love.graphics.newCanvas(new_w, new_h)
-            badge_canvas:setFilter("linear", "linear")
+        if not renderer._media.badge_canvas or renderer._media.badge_canvas:getWidth() < canvas_w or renderer._media.badge_canvas:getHeight() < canvas_h then
+            local new_w = renderer._media.badge_canvas and math.max(renderer._media.badge_canvas:getWidth(), canvas_w) or canvas_w
+            local new_h = renderer._media.badge_canvas and math.max(renderer._media.badge_canvas:getHeight(), canvas_h) or canvas_h
+            renderer._media.badge_canvas = love.graphics.newCanvas(new_w, new_h)
+            renderer._media.badge_canvas:setFilter("linear", "linear")
         end
-        if not badge_quad then
-            badge_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
+        if not renderer._media.badge_quad then
+            renderer._media.badge_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, renderer._media.badge_canvas:getDimensions())
         else
-            badge_quad:setViewport(0, 0, canvas_w, canvas_h, badge_canvas:getDimensions())
+            renderer._media.badge_quad:setViewport(0, 0, canvas_w, canvas_h, renderer._media.badge_canvas:getDimensions())
         end
 
         local old_canvas = love.graphics.getCanvas()
         local sx, sy, sw, sh = love.graphics.getScissor()
         love.graphics.setScissor()
 
-        love.graphics.setCanvas(badge_canvas)
+        love.graphics.setCanvas(renderer._media.badge_canvas)
         love.graphics.clear(0, 0, 0, 0)
         love.graphics.push("all")
         love.graphics.origin()
@@ -7648,7 +6376,7 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         local pop = pop_override or (1.0 + 0.10 * math.sin(t_prog * math.pi))
         local cx = x + w / 2
         local cy = y + h / 2
-        love.graphics.draw(badge_canvas, badge_quad, cx, cy, 0, 0.5 * pop, 0.5 * pop, (w / 2 + pad) * 2, (h / 2 + pad) * 2)
+        love.graphics.draw(renderer._media.badge_canvas, renderer._media.badge_quad, cx, cy, 0, 0.5 * pop, 0.5 * pop, (w / 2 + pad) * 2, (h / 2 + pad) * 2)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         return
     end
@@ -7780,7 +6508,7 @@ function renderer._footer.draw(opts)
     local actions = opts.actions or {}
     local badge_y = opts.badge_y
     local badge_h = opts.badge_h
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
     local item_gap = opts.item_gap or math.floor(10 * scale)
     local label_gap = opts.label_gap or math.floor(4 * scale)
     local skip_trans = opts.skip_transition == true
@@ -7800,7 +6528,7 @@ function renderer._footer.draw(opts)
         elseif trans.last_sig ~= sig then
             trans.last_sig = sig
             if _G.screen_transitions then
-                trans.timer = FOOTER_PROMPT_DURATION
+                trans.timer = renderer._ui_anim.FOOTER_PROMPT_DURATION
                 trans.old_actions = trans.last_actions
                 trans.old_dpad = trans.last_dpad
                 trans.old_dpad_label = trans.last_dpad_label
@@ -7814,7 +6542,7 @@ function renderer._footer.draw(opts)
     end
 
     local is_trans = (not skip_trans) and _G.screen_transitions and trans.timer > 0 and trans.old_actions ~= nil
-    local t_prog = is_trans and math.max(0, math.min(1, 1 - (trans.timer / FOOTER_PROMPT_DURATION))) or 0
+    local t_prog = is_trans and math.max(0, math.min(1, 1 - (trans.timer / renderer._ui_anim.FOOTER_PROMPT_DURATION))) or 0
     local p = 1 - (1 - t_prog) ^ 3
     local pop = 1.0 + 0.10 * math.sin(t_prog * math.pi)
 
@@ -8064,14 +6792,14 @@ end
 function renderer.drawHelp(game)
     local is_portrait_fs = _G.android_fullscreen and (love.graphics.getHeight() > love.graphics.getWidth())
     if is_portrait_fs and _G.hide_game_footer then
-        help_trans.last_state = nil
-        help_trans.timer = 0
-        help_trans.old_actions = nil
-        modals.clean.active = false
-    modals.clean.timer = 0
-    modals.clean.toast_shown = false
-    modals.clean.canvas = nil
-    help_trans.last_actions = nil
+        renderer._ui_anim.help_trans.last_state = nil
+        renderer._ui_anim.help_trans.timer = 0
+        renderer._ui_anim.help_trans.old_actions = nil
+        renderer._ui_anim.modals.clean.active = false
+    renderer._ui_anim.modals.clean.timer = 0
+    renderer._ui_anim.modals.clean.toast_shown = false
+    renderer._ui_anim.modals.clean.canvas = nil
+    renderer._ui_anim.help_trans.last_actions = nil
         return
     end
 
@@ -8080,15 +6808,15 @@ function renderer.drawHelp(game)
     local padding = math.floor(10 * scale)
     local bar_x = padding
     local bar_w = w - padding * 2
-    local hy = layout.help_y
-    local hh = layout.help_h
+    local hy = renderer._board_layout.help_y
+    local hh = renderer._board_layout.help_h
     local cr = math.floor(8 * scale)
 
     local badge_h = math.floor(28 * scale)
     local badge_y = h - badge_h - math.floor(7 * scale)
     local item_gap = math.floor(8 * scale)
     local label_gap = math.floor(4 * scale)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
 
     -- Determine cross-fade alphas for BGM info, Coin info, and normal help prompts
     local is_active_gameplay = (game.state ~= Game.STATE_WON and game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_PAUSED and not (game.state == Game.STATE_TARGETING_BOMB or game.state == Game.STATE_TARGETING_SWAP_1 or game.state == Game.STATE_TARGETING_SWAP_2))
@@ -8097,23 +6825,23 @@ function renderer.drawHelp(game)
     local bgm_alpha = 0.0
     local coin_alpha = 0.0
 
-    local ct = coin_toast_timer or 0
+    local ct = renderer._toast.coin_toast_timer or 0
 
-    if is_active_gameplay and now_playing_timer > 0 then
-        if now_playing_timer > 3.8 then
-            help_alpha = (now_playing_timer - 3.8) / 0.2
+    if is_active_gameplay and renderer._ui_anim.now_playing_timer > 0 then
+        if renderer._ui_anim.now_playing_timer > 3.8 then
+            help_alpha = (renderer._ui_anim.now_playing_timer - 3.8) / 0.2
             bgm_alpha = 0.0
-        elseif now_playing_timer > 3.6 then
+        elseif renderer._ui_anim.now_playing_timer > 3.6 then
             help_alpha = 0.0
-            bgm_alpha = (3.8 - now_playing_timer) / 0.2
-        elseif now_playing_timer > 0.4 then
+            bgm_alpha = (3.8 - renderer._ui_anim.now_playing_timer) / 0.2
+        elseif renderer._ui_anim.now_playing_timer > 0.4 then
             help_alpha = 0.0
             bgm_alpha = 1.0
-        elseif now_playing_timer > 0.2 then
+        elseif renderer._ui_anim.now_playing_timer > 0.2 then
             help_alpha = 0.0
-            bgm_alpha = (now_playing_timer - 0.2) / 0.2
+            bgm_alpha = (renderer._ui_anim.now_playing_timer - 0.2) / 0.2
         else
-            help_alpha = (0.2 - now_playing_timer) / 0.2
+            help_alpha = (0.2 - renderer._ui_anim.now_playing_timer) / 0.2
             bgm_alpha = 0.0
         end
     elseif is_active_gameplay and ct > 0 then
@@ -8149,13 +6877,13 @@ function renderer.drawHelp(game)
         local c_bgm = (c_state == Game.STATE_PAUSED) and (sound.isBgmEnabled() == true) or false
         local c_sc = (c_state == Game.STATE_LOST and c_mode ~= "nomercy" and game.second_chance_count) or 0
 
-        if help_trans.cached_actions
-            and help_trans.c_state == c_state and help_trans.c_mode == c_mode
-            and help_trans.c_undo == c_undo and help_trans.c_timeup == c_timeup
-            and help_trans.c_pu == c_pu and help_trans.c_ps == c_ps and help_trans.c_pb == c_pb
-            and help_trans.c_bgm == c_bgm and help_trans.c_sc == c_sc
+        if renderer._ui_anim.help_trans.cached_actions
+            and renderer._ui_anim.help_trans.c_state == c_state and renderer._ui_anim.help_trans.c_mode == c_mode
+            and renderer._ui_anim.help_trans.c_undo == c_undo and renderer._ui_anim.help_trans.c_timeup == c_timeup
+            and renderer._ui_anim.help_trans.c_pu == c_pu and renderer._ui_anim.help_trans.c_ps == c_ps and renderer._ui_anim.help_trans.c_pb == c_pb
+            and renderer._ui_anim.help_trans.c_bgm == c_bgm and renderer._ui_anim.help_trans.c_sc == c_sc
         then
-            actions = help_trans.cached_actions
+            actions = renderer._ui_anim.help_trans.cached_actions
         else
             if game.state == Game.STATE_WON then
                 table.insert(actions, 1, {key = "A", label = "Continue"})
@@ -8218,43 +6946,43 @@ function renderer.drawHelp(game)
                     end
                 end
             end
-            help_trans.c_state = c_state
-            help_trans.c_mode = c_mode
-            help_trans.c_undo = c_undo
-            help_trans.c_timeup = c_timeup
-            help_trans.c_pu = c_pu
-            help_trans.c_ps = c_ps
-            help_trans.c_pb = c_pb
-            help_trans.c_bgm = c_bgm
-            help_trans.c_sc = c_sc
-            help_trans.cached_actions = actions
+            renderer._ui_anim.help_trans.c_state = c_state
+            renderer._ui_anim.help_trans.c_mode = c_mode
+            renderer._ui_anim.help_trans.c_undo = c_undo
+            renderer._ui_anim.help_trans.c_timeup = c_timeup
+            renderer._ui_anim.help_trans.c_pu = c_pu
+            renderer._ui_anim.help_trans.c_ps = c_ps
+            renderer._ui_anim.help_trans.c_pb = c_pb
+            renderer._ui_anim.help_trans.c_bgm = c_bgm
+            renderer._ui_anim.help_trans.c_sc = c_sc
+            renderer._ui_anim.help_trans.cached_actions = actions
         end
 
         local dpad_visible = (game.state ~= Game.STATE_LOST and game.state ~= Game.STATE_WON and game.state ~= Game.STATE_TARGETING_SHIELD)
         local help_state_key = tostring(game.state) .. (game.timesUp and "_timeup" or "")
 
-        if help_trans.last_state == nil then
-            help_trans.last_state = help_state_key
-            help_trans.timer = 0
-            help_trans.old_actions = nil
-            help_trans.old_dpad = dpad_visible
-            help_trans.last_actions = actions
-            help_trans.last_dpad = dpad_visible
-        elseif help_trans.last_state ~= help_state_key then
-            help_trans.last_state = help_state_key
+        if renderer._ui_anim.help_trans.last_state == nil then
+            renderer._ui_anim.help_trans.last_state = help_state_key
+            renderer._ui_anim.help_trans.timer = 0
+            renderer._ui_anim.help_trans.old_actions = nil
+            renderer._ui_anim.help_trans.old_dpad = dpad_visible
+            renderer._ui_anim.help_trans.last_actions = actions
+            renderer._ui_anim.help_trans.last_dpad = dpad_visible
+        elseif renderer._ui_anim.help_trans.last_state ~= help_state_key then
+            renderer._ui_anim.help_trans.last_state = help_state_key
             if _G.screen_transitions then
-                help_trans.timer = FOOTER_PROMPT_DURATION
-                help_trans.old_actions = help_trans.last_actions
-                help_trans.old_dpad = help_trans.last_dpad
+                renderer._ui_anim.help_trans.timer = renderer._ui_anim.FOOTER_PROMPT_DURATION
+                renderer._ui_anim.help_trans.old_actions = renderer._ui_anim.help_trans.last_actions
+                renderer._ui_anim.help_trans.old_dpad = renderer._ui_anim.help_trans.last_dpad
             else
-                help_trans.timer = 0
-                help_trans.old_actions = nil
-                help_trans.old_dpad = nil
+                renderer._ui_anim.help_trans.timer = 0
+                renderer._ui_anim.help_trans.old_actions = nil
+                renderer._ui_anim.help_trans.old_dpad = nil
             end
         end
 
         renderer._footer.draw({
-            trans = help_trans,
+            trans = renderer._ui_anim.help_trans,
             left_x = bar_x + math.floor(10 * scale),
             right_x = bar_x + bar_w - math.floor(10 * scale),
             badge_y = badge_y,
@@ -8270,26 +6998,26 @@ function renderer.drawHelp(game)
     end
 
     -- Draw Coin notification in footer
-    if coin_alpha > 0 and coin_toast_text and coin_toast_text ~= "" then
+    if coin_alpha > 0 and renderer._toast.coin_toast_text and renderer._toast.coin_toast_text ~= "" then
         love.graphics.setFont(font_help_label)
-        local display_text = coin_toast_text
+        local display_text = renderer._toast.coin_toast_text
         local font_h = font_help_label:getHeight()
         local text_w = font_help_label:getWidth(display_text)
 
         local c_icon_sz = math.floor(font_h * 1.25)
         local gap = math.floor(6 * scale)
-        local total_w = text_w + (coin_icon and (c_icon_sz + gap) or 0)
+        local total_w = text_w + (renderer._media.coin_icon and (c_icon_sz + gap) or 0)
         local start_x = bar_x + math.floor((bar_w - total_w) / 2)
 
         local text_y = badge_y + math.floor((badge_h - font_h) / 2) - math.floor(1 * scale)
         local icon_y = badge_y + math.floor((badge_h - c_icon_sz) / 2)
 
-        if coin_icon then
+        if renderer._media.coin_icon then
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.95 * coin_alpha)
-            love.graphics.setShader(icon_shader)
-            local sw = c_icon_sz / coin_icon:getWidth()
-            local sh = c_icon_sz / coin_icon:getHeight()
-            love.graphics.draw(coin_icon, start_x, icon_y, 0, sw, sh)
+            love.graphics.setShader(renderer._media.icon_shader)
+            local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
+            local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
+            love.graphics.draw(renderer._media.coin_icon, start_x, icon_y, 0, sw, sh)
             love.graphics.setShader()
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], coin_alpha)
             love.graphics.print(display_text, start_x + c_icon_sz + gap, text_y)
@@ -8300,10 +7028,10 @@ function renderer.drawHelp(game)
     end
 
     -- Draw BGM notification in footer
-    if bgm_alpha > 0 and now_playing_track then
+    if bgm_alpha > 0 and renderer._ui_anim.now_playing_track then
         local bgm_right_x = bar_x + bar_w - math.floor(10 * scale)
         love.graphics.setFont(font_help_label)
-        local display_text = now_playing_track.title .. " - " .. now_playing_track.artist
+        local display_text = renderer._ui_anim.now_playing_track.title .. " - " .. renderer._ui_anim.now_playing_track.artist
         local text_w = font_help_label:getWidth(display_text)
         local font_h = font_help_label:getHeight()
         local text_y = badge_y + math.floor((badge_h - font_h) / 2)
@@ -8318,7 +7046,7 @@ function renderer.drawHelp(game)
         local min_left = bar_x + math.floor(96 * scale)
         if start_x < min_left then
             local max_txt_w = bgm_right_x - min_left - viz_w - math.floor(8 * scale)
-            display_text = truncateUtf8ToWidth(display_text, font_help_label, max_txt_w)
+            display_text = renderer._fn.truncateUtf8ToWidth(display_text, font_help_label, max_txt_w)
             text_w = font_help_label:getWidth(display_text)
             total_w = text_w + viz_w + math.floor(8 * scale)
             start_x = bgm_right_x - total_w
@@ -8363,7 +7091,7 @@ function renderer.drawHelp(game)
 end
 
 -- Format track title and artist
-local function getPauseTrackLabel(t)
+function renderer._fn.getPauseTrackLabel(t)
     if not t then return "" end
     local title = t.title or ""
     local artist = t.artist or ""
@@ -8376,26 +7104,26 @@ local function getPauseTrackLabel(t)
 end
 
 -- Synchronize pause track transition
-local function syncPauseTrackTransition(current_track)
-    if not (_G.game and _G.game.state == Game.STATE_PAUSED and pause_trans.modal_state ~= "closed") then
-        pause_trans.last_track_path = current_track and current_track.path or nil
-        pause_trans.current_track_saved = current_track
+function renderer._fn.syncPauseTrackTransition(current_track)
+    if not (_G.game and _G.game.state == Game.STATE_PAUSED and renderer._ui_anim.pause_trans.modal_state ~= "closed") then
+        renderer._ui_anim.pause_trans.last_track_path = current_track and current_track.path or nil
+        renderer._ui_anim.pause_trans.current_track_saved = current_track
         return
     end
 
     local track_path = current_track and current_track.path or nil
-    if track_path ~= pause_trans.last_track_path then
-        if pause_trans.last_track_path ~= nil then
-            if pause_trans.track_timer > 0 and pause_trans.track_timer > pause_trans.track_dur * 0.45 then
+    if track_path ~= renderer._ui_anim.pause_trans.last_track_path then
+        if renderer._ui_anim.pause_trans.last_track_path ~= nil then
+            if renderer._ui_anim.pause_trans.track_timer > 0 and renderer._ui_anim.pause_trans.track_timer > renderer._ui_anim.pause_trans.track_dur * 0.45 then
                 -- Keep earlier track reference during rapid skips
             else
-                pause_trans.track_prev = _G.jukebox_prev_track or pause_trans.current_track_saved
+                renderer._ui_anim.pause_trans.track_prev = _G.jukebox_prev_track or renderer._ui_anim.pause_trans.current_track_saved
             end
-            pause_trans.track_timer = pause_trans.track_dur
+            renderer._ui_anim.pause_trans.track_timer = renderer._ui_anim.pause_trans.track_dur
         end
-        pause_trans.last_track_path = track_path
+        renderer._ui_anim.pause_trans.last_track_path = track_path
     end
-    pause_trans.current_track_saved = current_track
+    renderer._ui_anim.pause_trans.current_track_saved = current_track
 end
 
 -- ============================================================================
@@ -8403,19 +7131,19 @@ end
 -- ============================================================================
 function renderer.drawOverlay(game)
     if game:isPlaying() then
-        win_timer = 0
-        pause_trans.game_over_timer = 0
+        renderer._ui_anim.win_timer = 0
+        renderer._ui_anim.pause_trans.game_over_timer = 0
         return
     end
     if game.state == Game.STATE_TARGETING_BOMB or game.state == Game.STATE_TARGETING_SWAP_1 or game.state == Game.STATE_TARGETING_SWAP_2 or game.state == Game.STATE_TARGETING_SHIELD then
-        win_timer = 0
-        pause_trans.game_over_timer = 0
+        renderer._ui_anim.win_timer = 0
+        renderer._ui_anim.pause_trans.game_over_timer = 0
         return
     end
     if game:isAnimating() and game.state ~= Game.STATE_PAUSED then return end
 
-    local bx, by = layout.board_x, layout.board_y
-    local bs = layout.board_size
+    local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+    local bs = renderer._board_layout.board_size
     local scale = _G.scale or 1.0
     local raw_dt = love.timer.getDelta()
     local dt = math.min(raw_dt, 0.05)
@@ -8432,15 +7160,15 @@ function renderer.drawOverlay(game)
 
     if game.state == Game.STATE_WON then
         if not _G.screen_transitions then
-            win_timer = 0.8
+            renderer._ui_anim.win_timer = 0.8
         else
-            win_timer = win_timer + dt
+            renderer._ui_anim.win_timer = renderer._ui_anim.win_timer + dt
         end
-        local fade_t = math.min(win_timer / 0.8, 1.0)
+        local fade_t = math.min(renderer._ui_anim.win_timer / 0.8, 1.0)
         local ease_t = not _G.screen_transitions and 1.0 or (1 - math.pow(1 - fade_t, 3))
 
         love.graphics.setColor(overlay_win[1], overlay_win[2], overlay_win[3], 0.6 * ease_t)
-        roundedRect("fill", bx, by, bs, bs, layout.corner_radius * 2)
+        renderer._fn.roundedRect("fill", bx, by, bs, bs, renderer._board_layout.corner_radius * 2)
 
         local msg = "You Win!"
         love.graphics.setFont(font_message)
@@ -8450,8 +7178,8 @@ function renderer.drawOverlay(game)
         local textY = by + bs / 2
 
         -- Pulsing golden glow behind the text
-        local glow_alpha = (math.sin(win_timer * 3) * 0.5 + 0.5) * 0.4 * ease_t
-        local glow_color = getTileColor(2048)
+        local glow_alpha = (math.sin(renderer._ui_anim.win_timer * 3) * 0.5 + 0.5) * 0.4 * ease_t
+        local glow_color = renderer._fn.getTileColor(2048)
         if _G.theme == "matrix" then
             -- Matrix roundedRect paints black wireframes, so draw soft emerald glow directly
             local matrix_glow = overlay_win or super_tile_color or {0.06, 0.72, 0.50}
@@ -8459,7 +7187,7 @@ function renderer.drawOverlay(game)
             for i = 1, 3 do
                 local gw = tw + (40 * _G.scale * i)
                 local gh = th + (40 * _G.scale * i)
-                local gr = math.min(layout.corner_radius * 2, gh / 2)
+                local gr = math.min(renderer._board_layout.corner_radius * 2, gh / 2)
                 love.graphics.rectangle("fill", textX - gw/2, textY - gh/2, gw, gh, gr, gr)
             end
         else
@@ -8469,7 +7197,7 @@ function renderer.drawOverlay(game)
             for i = 1, 3 do
                 local gw = tw + (40 * _G.scale * i)
                 local gh = th + (40 * _G.scale * i)
-                roundedRect("fill", textX - gw/2, textY - gh/2, gw, gh, layout.corner_radius * 2)
+                renderer._fn.roundedRect("fill", textX - gw/2, textY - gh/2, gw, gh, renderer._board_layout.corner_radius * 2)
             end
         end
 
@@ -8510,13 +7238,13 @@ function renderer.drawOverlay(game)
         love.graphics.print(msg, -tw/2, -th/2)
         love.graphics.pop()
     else
-        win_timer = 0
+        renderer._ui_anim.win_timer = 0
 
         if game.state == Game.STATE_PAUSED then
-            pause_trans.game_over_timer = 0
-            local pause_t = _G.screen_transitions and pause_trans.modal_anim or 1.0
+            renderer._ui_anim.pause_trans.game_over_timer = 0
+            local pause_t = _G.screen_transitions and renderer._ui_anim.pause_trans.modal_anim or 1.0
             love.graphics.setColor(0, 0, 0, 0.65 * pause_t)
-            roundedRect("fill", bx, by, bs, bs, layout.corner_radius * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, renderer._board_layout.corner_radius * 2)
 
             local pause_scale = _G.screen_transitions and (0.95 + 0.05 * pause_t) or 1.0
             love.graphics.push()
@@ -8534,14 +7262,14 @@ function renderer.drawOverlay(game)
 
             -- Active Perks and Boosters List
             local active_perks = {}
-            if game.coin_rush_active and item_icons and item_icons["coin_rush"] then
-                table.insert(active_perks, item_icons["coin_rush"])
+            if game.coin_rush_active and renderer._media.item_icons and renderer._media.item_icons["coin_rush"] then
+                table.insert(active_perks, renderer._media.item_icons["coin_rush"])
             end
-            if _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["coin_multiplier"] or _G.stats.purchased_items["multiplier"]) and item_icons and item_icons["multiplier"] then
-                table.insert(active_perks, item_icons["multiplier"])
+            if _G.stats and _G.stats.purchased_items and (_G.stats.purchased_items["coin_multiplier"] or _G.stats.purchased_items["multiplier"]) and renderer._media.item_icons and renderer._media.item_icons["multiplier"] then
+                table.insert(active_perks, renderer._media.item_icons["multiplier"])
             end
-            if game.start_booster_val and item_icons and item_icons[tostring(game.start_booster_val)] then
-                table.insert(active_perks, item_icons[tostring(game.start_booster_val)])
+            if game.start_booster_val and renderer._media.item_icons and renderer._media.item_icons[tostring(game.start_booster_val)] then
+                table.insert(active_perks, renderer._media.item_icons[tostring(game.start_booster_val)])
             end
             local has_shield = ((game and (game.second_chance_count or 0) > 0 and game.mode ~= "nomercy") or game.hasShield)
             if not has_shield and game.grid then
@@ -8549,8 +7277,8 @@ function renderer.drawOverlay(game)
                     if tile and tile.shielded then has_shield = true end
                 end)
             end
-            if has_shield and item_icons and item_icons["shield"] then
-                table.insert(active_perks, item_icons["shield"])
+            if has_shield and renderer._media.item_icons and renderer._media.item_icons["shield"] then
+                table.insert(active_perks, renderer._media.item_icons["shield"])
             end
 
             local has_track = track ~= nil
@@ -8585,7 +7313,7 @@ function renderer.drawOverlay(game)
 
             -- Draw track details centered and bounded inside board width
             if has_track then
-                syncPauseTrackTransition(track)
+                renderer._fn.syncPauseTrackTransition(track)
                 love.graphics.setFont(font_help_label)
                 local tr_r = light_text[1] or 0.75
                 local tr_g = light_text[2] or 0.75
@@ -8594,7 +7322,7 @@ function renderer.drawOverlay(game)
                 local max_track_w = math.max(1, bs - math.floor(24 * scale))
 
                 local function drawBoundedTrack(t_info, y_pos, alpha_val)
-                    local lbl = getPauseTrackLabel(t_info)
+                    local lbl = renderer._fn.getPauseTrackLabel(t_info)
                     if renderer._text and renderer._text.truncateToWidth then
                         lbl = renderer._text.truncateToWidth(lbl, font_help_label, max_track_w)
                     end
@@ -8603,13 +7331,13 @@ function renderer.drawOverlay(game)
                     love.graphics.print(lbl, bx + math.floor((bs - tw_lbl) / 2), y_pos)
                 end
 
-                if pause_trans.track_prev and track and pause_trans.track_prev.path == track.path then
-                    pause_trans.track_prev = nil
-                    pause_trans.track_timer = 0
+                if renderer._ui_anim.pause_trans.track_prev and track and renderer._ui_anim.pause_trans.track_prev.path == track.path then
+                    renderer._ui_anim.pause_trans.track_prev = nil
+                    renderer._ui_anim.pause_trans.track_timer = 0
                 end
 
-                if _G.screen_transitions and pause_trans.track_timer > 0 and pause_trans.track_prev then
-                    local p = math.max(0, math.min(1, 1 - (pause_trans.track_timer / pause_trans.track_dur)))
+                if _G.screen_transitions and renderer._ui_anim.pause_trans.track_timer > 0 and renderer._ui_anim.pause_trans.track_prev then
+                    local p = math.max(0, math.min(1, 1 - (renderer._ui_anim.pause_trans.track_timer / renderer._ui_anim.pause_trans.track_dur)))
                     local slide_dist = math.floor(7 * scale)
 
                     -- Fade out old track
@@ -8617,7 +7345,7 @@ function renderer.drawOverlay(game)
                     local ease_out = 1 - (1 - p_out) * (1 - p_out)
                     local old_alpha = (1 - p_out) * (1 - p_out) * track_base_a
                     if old_alpha > 0.005 then
-                        drawBoundedTrack(pause_trans.track_prev, next_y - ease_out * slide_dist, old_alpha)
+                        drawBoundedTrack(renderer._ui_anim.pause_trans.track_prev, next_y - ease_out * slide_dist, old_alpha)
                     end
 
                     -- Fade in new track
@@ -8640,19 +7368,19 @@ function renderer.drawOverlay(game)
             local c_w = font_help_label:getWidth(coin_str)
             local c_icon_sz = math.floor(18 * scale)
             local c_gap = math.floor(5 * scale)
-            local total_c_w = c_w + (coin_icon and (c_icon_sz + c_gap) or 0)
+            local total_c_w = c_w + (renderer._media.coin_icon and (c_icon_sz + c_gap) or 0)
             local coin_start_x = bx + math.floor((bs - total_c_w) / 2)
             local coin_y = next_y
             local row_h = math.max(font_h, c_icon_sz)
             local text_y = coin_y + math.floor((row_h - font_h) / 2) - 1.5 * scale
             local icon_y = coin_y + math.floor((row_h - c_icon_sz) / 2)
 
-            if coin_icon then
+            if renderer._media.coin_icon then
                 love.graphics.setColor(1.0, 0.82, 0.25, 0.95 * pause_t)
-                love.graphics.setShader(icon_shader)
-                local sw = c_icon_sz / coin_icon:getWidth()
-                local sh = c_icon_sz / coin_icon:getHeight()
-                love.graphics.draw(coin_icon, coin_start_x, icon_y, 0, sw, sh)
+                love.graphics.setShader(renderer._media.icon_shader)
+                local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
+                local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
+                love.graphics.draw(renderer._media.coin_icon, coin_start_x, icon_y, 0, sw, sh)
                 love.graphics.setShader()
                 love.graphics.setColor(0.9, 0.9, 0.9, 0.95 * pause_t)
                 love.graphics.print(coin_str, coin_start_x + c_icon_sz + c_gap, text_y)
@@ -8669,7 +7397,7 @@ function renderer.drawOverlay(game)
                 local row_y = next_y
 
                 love.graphics.setColor(1, 1, 1, 0.95 * pause_t)
-                love.graphics.setShader(icon_shader)
+                love.graphics.setShader(renderer._media.icon_shader)
                 for idx, icon in ipairs(active_perks) do
                     local ix = start_x + (idx - 1) * (icon_sz + icon_gap)
                     local iw, ih = icon:getDimensions()
@@ -8683,11 +7411,11 @@ function renderer.drawOverlay(game)
         else
             -- Game Over or Time Up overlay
             if not _G.screen_transitions then
-                pause_trans.game_over_timer = pause_trans.game_over_dur
+                renderer._ui_anim.pause_trans.game_over_timer = renderer._ui_anim.pause_trans.game_over_dur
             else
-                pause_trans.game_over_timer = math.min(pause_trans.game_over_dur, pause_trans.game_over_timer + dt)
+                renderer._ui_anim.pause_trans.game_over_timer = math.min(renderer._ui_anim.pause_trans.game_over_dur, renderer._ui_anim.pause_trans.game_over_timer + dt)
             end
-            local gt = math.min(1.0, pause_trans.game_over_timer / pause_trans.game_over_dur)
+            local gt = math.min(1.0, renderer._ui_anim.pause_trans.game_over_timer / renderer._ui_anim.pause_trans.game_over_dur)
             local ease_gt = not _G.screen_transitions and 1.0 or (gt * gt * (3 - 2 * gt))
 
             if game.mode == "timeattack" and game.timesUp then
@@ -8696,7 +7424,7 @@ function renderer.drawOverlay(game)
             else
                 love.graphics.setColor(overlay_lose[1], overlay_lose[2], overlay_lose[3], 0.5 * ease_gt)
             end
-            roundedRect("fill", bx, by, bs, bs, layout.corner_radius * 2)
+            renderer._fn.roundedRect("fill", bx, by, bs, bs, renderer._board_layout.corner_radius * 2)
 
             local go_scale = _G.screen_transitions and (0.92 + 0.08 * ease_gt) or 1.0
             love.graphics.push()
@@ -8726,7 +7454,7 @@ function renderer.drawOverlay(game)
                 local total_h = th + gap + mh
                 local start_y = by + math.floor((bs - total_h) / 2)
 
-                local lose_bg = blendRgb(board_color, overlay_lose, 0.5)
+                local lose_bg = renderer._fn.blendRgb(board_color, overlay_lose, 0.5)
                 local lose_lum = 0.299 * lose_bg[1] + 0.587 * lose_bg[2] + 0.114 * lose_bg[3]
                 local ui_lum = 0.299 * (ui_text[1] or 0) + 0.587 * (ui_text[2] or 0) + 0.114 * (ui_text[3] or 0)
                 local lose_col = (math.abs(lose_lum - ui_lum) < 0.25)
@@ -8753,10 +7481,10 @@ end
 -- ============================================================================
 -- Main draw function
 -- ============================================================================
-local function drawStencilCircle()
-    local progress = 1 - (transition_timer / transition_duration)
+function renderer._fn.drawStencilCircle()
+    local progress = 1 - (renderer._ui_anim.transition_timer / renderer._ui_anim.transition_duration)
     local p = 1 - math.pow(1 - progress, 3)
-    if transition_direction < 0 then
+    if renderer._ui_anim.transition_direction < 0 then
         p = 1 - p
     end
     local w, h = 640, 480
@@ -8766,24 +7494,24 @@ local function drawStencilCircle()
     elseif not (_G.is_console_active and _G.is_console_active()) then
         w, h = love.graphics.getDimensions()
     end
-    local dx = math.max(transition_center_x, w - transition_center_x)
-    local dy = math.max(transition_center_y, h - transition_center_y)
+    local dx = math.max(renderer._ui_anim.transition_center_x, w - renderer._ui_anim.transition_center_x)
+    local dy = math.max(renderer._ui_anim.transition_center_y, h - renderer._ui_anim.transition_center_y)
     local max_radius = math.sqrt(dx*dx + dy*dy) + 20
     local radius = max_radius * p
-    love.graphics.circle("fill", transition_center_x, transition_center_y, radius)
+    love.graphics.circle("fill", renderer._ui_anim.transition_center_x, renderer._ui_anim.transition_center_y, radius)
 end
 
 function renderer.isThemeTransitionActive()
-    return transition_timer > 0 and transition_canvas ~= nil
+    return renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas ~= nil
 end
 
 function renderer.drawThemeTransitionOverlay()
-    if transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
@@ -8801,10 +7529,10 @@ function renderer.startThemeTransition(drawTarget, direction)
         w, h = love.graphics.getDimensions()
     end
     local prev_canvas = love.graphics.getCanvas()
-    if not transition_canvas or transition_canvas:getWidth() ~= w or transition_canvas:getHeight() ~= h then
-        transition_canvas = love.graphics.newCanvas(w, h)
+    if not renderer._ui_anim.transition_canvas or renderer._ui_anim.transition_canvas:getWidth() ~= w or renderer._ui_anim.transition_canvas:getHeight() ~= h then
+        renderer._ui_anim.transition_canvas = love.graphics.newCanvas(w, h)
     end
-    love.graphics.setCanvas({transition_canvas, stencil = true})
+    love.graphics.setCanvas({renderer._ui_anim.transition_canvas, stencil = true})
     love.graphics.clear()
 
     if (_G.is_console_active and _G.is_console_active()) and not _G.android_fullscreen then
@@ -8848,10 +7576,10 @@ function renderer.startThemeTransition(drawTarget, direction)
             if fs_c then
                 local fw = fs_c:getWidth()
                 local fh = fs_c:getHeight()
-                if not transition_canvas or transition_canvas:getWidth() ~= fw or transition_canvas:getHeight() ~= fh then
-                    transition_canvas = love.graphics.newCanvas(fw, fh)
+                if not renderer._ui_anim.transition_canvas or renderer._ui_anim.transition_canvas:getWidth() ~= fw or renderer._ui_anim.transition_canvas:getHeight() ~= fh then
+                    renderer._ui_anim.transition_canvas = love.graphics.newCanvas(fw, fh)
                 end
-                love.graphics.setCanvas({transition_canvas, stencil = true})
+                love.graphics.setCanvas({renderer._ui_anim.transition_canvas, stencil = true})
                 love.graphics.clear()
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.draw(fs_c, 0, 0)
@@ -8868,7 +7596,7 @@ function renderer.startThemeTransition(drawTarget, direction)
             local prev_scale = _G.scale
             _G.scale = 1.0
 
-            love.graphics.setCanvas({transition_canvas, stencil = true})
+            love.graphics.setCanvas({renderer._ui_anim.transition_canvas, stencil = true})
             love.graphics.clear()
             if type(drawTarget) == "function" then
                 drawTarget()
@@ -8894,33 +7622,33 @@ function renderer.startThemeTransition(drawTarget, direction)
         love.graphics.setCanvas()
     end
 
-    transition_timer = transition_duration
+    renderer._ui_anim.transition_timer = renderer._ui_anim.transition_duration
     local dir = direction or 1
-    transition_direction = dir
+    renderer._ui_anim.transition_direction = dir
     local scale_factor = (_G.is_console_active and _G.is_console_active()) and 1.0 or (_G.scale or 1.0)
     if _G.android_fullscreen then
         local cur_w = _G.android_fs_vw or w
         local cur_h = _G.android_fs_vh or h
-        transition_center_x = _G.android_fs_theme_x or math.floor(cur_w / 2)
-        transition_center_y = _G.android_fs_theme_y or math.floor(cur_h - 50)
+        renderer._ui_anim.transition_center_x = _G.android_fs_theme_x or math.floor(cur_w / 2)
+        renderer._ui_anim.transition_center_y = _G.android_fs_theme_y or math.floor(cur_h - 50)
     elseif _G.appState == "THEME_SELECT" and (_G.customization_tab or 1) == 1 then
-        transition_center_x = renderer.theme_dpad_x or math.floor(32 * scale_factor)
-        transition_center_y = renderer.theme_dpad_y or (h - math.floor(21 * scale_factor))
-        transition_direction = (dir < 0) and -1 or 1
+        renderer._ui_anim.transition_center_x = renderer.theme_dpad_x or math.floor(32 * scale_factor)
+        renderer._ui_anim.transition_center_y = renderer.theme_dpad_y or (h - math.floor(21 * scale_factor))
+        renderer._ui_anim.transition_direction = (dir < 0) and -1 or 1
     elseif dir < 0 then
-        transition_center_x = renderer.theme_prev_button_x or (w - math.floor(180 * scale_factor))
-        transition_center_y = renderer.theme_prev_button_y or (h - math.floor(30 * scale_factor))
+        renderer._ui_anim.transition_center_x = renderer.theme_prev_button_x or (w - math.floor(180 * scale_factor))
+        renderer._ui_anim.transition_center_y = renderer.theme_prev_button_y or (h - math.floor(30 * scale_factor))
     else
-        transition_center_x = renderer.theme_button_x or (w - math.floor(90 * scale_factor))
-        transition_center_y = renderer.theme_button_y or (h - math.floor(30 * scale_factor))
+        renderer._ui_anim.transition_center_x = renderer.theme_button_x or (w - math.floor(90 * scale_factor))
+        renderer._ui_anim.transition_center_y = renderer.theme_button_y or (h - math.floor(30 * scale_factor))
     end
 end
 
 -- Draw canvas with CRT wipe transition and phosphor beam front
 function renderer.drawCrtScreenWithTransition(source_canvas, crt_shader, vx, vy, vw, vh, draw_x, draw_y, sx, sy, rx, ry)
-    local p = math.max(0, math.min(1, 1 - (crt_transition_timer / crt_transition_duration)))
+    local p = math.max(0, math.min(1, 1 - (renderer._ui_anim.crt_transition_timer / renderer._ui_anim.crt_transition_duration)))
     local ease_p = p * p * (3 - 2 * p)
-    local turning_on = crt_transition_turning_on
+    local turning_on = renderer._ui_anim.crt_transition_turning_on
 
     local cx, cy
     if turning_on then
@@ -9039,103 +7767,103 @@ function renderer.drawCrtScreenWithTransition(source_canvas, crt_shader, vx, vy,
 end
 
 -- Update pause modal and track skip state
-local function updatePauseTransition(dt)
+function renderer._fn.updatePauseTransition(dt)
     local sound = require("sound")
     local current_track = sound.getCurrentTrack()
 
     if _G.game and _G.game.state == Game.STATE_PAUSED then
-        if pause_trans.modal_state == "closed" then
+        if renderer._ui_anim.pause_trans.modal_state == "closed" then
             if not _G.screen_transitions then
-                pause_trans.modal_state = "open"
-                pause_trans.modal_anim = 1
-                pause_trans.modal_timer = pause_trans.dur_open
+                renderer._ui_anim.pause_trans.modal_state = "open"
+                renderer._ui_anim.pause_trans.modal_anim = 1
+                renderer._ui_anim.pause_trans.modal_timer = renderer._ui_anim.pause_trans.dur_open
             else
-                pause_trans.modal_state = "opening"
-                pause_trans.modal_timer = 0
-                pause_trans.modal_anim = 0
+                renderer._ui_anim.pause_trans.modal_state = "opening"
+                renderer._ui_anim.pause_trans.modal_timer = 0
+                renderer._ui_anim.pause_trans.modal_anim = 0
             end
             local cur_trk = current_track
-            pause_trans.last_track_path = cur_trk and cur_trk.path or nil
-            pause_trans.current_track_saved = cur_trk
-            pause_trans.track_prev = nil
-            pause_trans.track_timer = 0
+            renderer._ui_anim.pause_trans.last_track_path = cur_trk and cur_trk.path or nil
+            renderer._ui_anim.pause_trans.current_track_saved = cur_trk
+            renderer._ui_anim.pause_trans.track_prev = nil
+            renderer._ui_anim.pause_trans.track_timer = 0
         end
     elseif not _G.game or _G.game.state ~= Game.STATE_PAUSED then
-        if pause_trans.modal_state ~= "closing" and pause_trans.modal_state ~= "closed" then
-            pause_trans.modal_state = "closed"
-            pause_trans.modal_anim = 0
-            pause_trans.modal_timer = 0
-            pause_trans.track_prev = nil
-            pause_trans.track_timer = 0
+        if renderer._ui_anim.pause_trans.modal_state ~= "closing" and renderer._ui_anim.pause_trans.modal_state ~= "closed" then
+            renderer._ui_anim.pause_trans.modal_state = "closed"
+            renderer._ui_anim.pause_trans.modal_anim = 0
+            renderer._ui_anim.pause_trans.modal_timer = 0
+            renderer._ui_anim.pause_trans.track_prev = nil
+            renderer._ui_anim.pause_trans.track_timer = 0
         end
     end
 
     if not _G.screen_transitions then
-        if pause_trans.modal_state == "closing" then
-            pause_trans.modal_state = "closed"
-            pause_trans.modal_timer = 0
-            pause_trans.modal_anim = 0
-            if pause_trans.close_cb then
-                local cb = pause_trans.close_cb
-                pause_trans.close_cb = nil
+        if renderer._ui_anim.pause_trans.modal_state == "closing" then
+            renderer._ui_anim.pause_trans.modal_state = "closed"
+            renderer._ui_anim.pause_trans.modal_timer = 0
+            renderer._ui_anim.pause_trans.modal_anim = 0
+            if renderer._ui_anim.pause_trans.close_cb then
+                local cb = renderer._ui_anim.pause_trans.close_cb
+                renderer._ui_anim.pause_trans.close_cb = nil
                 cb()
             end
-        elseif pause_trans.modal_state == "opening" or (_G.game and _G.game.state == Game.STATE_PAUSED) then
-            pause_trans.modal_state = "open"
-            pause_trans.modal_timer = pause_trans.dur_open
-            pause_trans.modal_anim = 1
+        elseif renderer._ui_anim.pause_trans.modal_state == "opening" or (_G.game and _G.game.state == Game.STATE_PAUSED) then
+            renderer._ui_anim.pause_trans.modal_state = "open"
+            renderer._ui_anim.pause_trans.modal_timer = renderer._ui_anim.pause_trans.dur_open
+            renderer._ui_anim.pause_trans.modal_anim = 1
         else
-            pause_trans.modal_state = "closed"
-            pause_trans.modal_timer = 0
-            pause_trans.modal_anim = 0
+            renderer._ui_anim.pause_trans.modal_state = "closed"
+            renderer._ui_anim.pause_trans.modal_timer = 0
+            renderer._ui_anim.pause_trans.modal_anim = 0
         end
-        pause_trans.track_timer = 0
-        pause_trans.track_prev = nil
-        pause_trans.last_track_path = current_track and current_track.path or nil
-        pause_trans.current_track_saved = current_track
+        renderer._ui_anim.pause_trans.track_timer = 0
+        renderer._ui_anim.pause_trans.track_prev = nil
+        renderer._ui_anim.pause_trans.last_track_path = current_track and current_track.path or nil
+        renderer._ui_anim.pause_trans.current_track_saved = current_track
     else
-        if pause_trans.modal_state == "opening" then
-            pause_trans.modal_timer = pause_trans.modal_timer + dt
-            local p = math.min(1, pause_trans.modal_timer / pause_trans.dur_open)
+        if renderer._ui_anim.pause_trans.modal_state == "opening" then
+            renderer._ui_anim.pause_trans.modal_timer = renderer._ui_anim.pause_trans.modal_timer + dt
+            local p = math.min(1, renderer._ui_anim.pause_trans.modal_timer / renderer._ui_anim.pause_trans.dur_open)
             local inv = 1 - p
-            pause_trans.modal_anim = 1 - inv * inv * inv
+            renderer._ui_anim.pause_trans.modal_anim = 1 - inv * inv * inv
             if p >= 1 then
-                pause_trans.modal_state = "open"
-                pause_trans.modal_anim = 1
+                renderer._ui_anim.pause_trans.modal_state = "open"
+                renderer._ui_anim.pause_trans.modal_anim = 1
             end
-        elseif pause_trans.modal_state == "closing" then
-            pause_trans.modal_timer = pause_trans.modal_timer + dt
-            local p = math.min(1, pause_trans.modal_timer / pause_trans.dur_close)
+        elseif renderer._ui_anim.pause_trans.modal_state == "closing" then
+            renderer._ui_anim.pause_trans.modal_timer = renderer._ui_anim.pause_trans.modal_timer + dt
+            local p = math.min(1, renderer._ui_anim.pause_trans.modal_timer / renderer._ui_anim.pause_trans.dur_close)
             local inv = 1 - p
-            pause_trans.modal_anim = inv * inv
+            renderer._ui_anim.pause_trans.modal_anim = inv * inv
             if p >= 1 then
-                pause_trans.modal_state = "closed"
-                pause_trans.modal_anim = 0
-                if pause_trans.close_cb then
-                    local cb = pause_trans.close_cb
-                    pause_trans.close_cb = nil
+                renderer._ui_anim.pause_trans.modal_state = "closed"
+                renderer._ui_anim.pause_trans.modal_anim = 0
+                if renderer._ui_anim.pause_trans.close_cb then
+                    local cb = renderer._ui_anim.pause_trans.close_cb
+                    renderer._ui_anim.pause_trans.close_cb = nil
                     cb()
                 end
             end
-        elseif pause_trans.modal_state == "open" then
-            pause_trans.modal_anim = 1
-        elseif pause_trans.modal_state == "closed" then
-            pause_trans.modal_anim = 0
+        elseif renderer._ui_anim.pause_trans.modal_state == "open" then
+            renderer._ui_anim.pause_trans.modal_anim = 1
+        elseif renderer._ui_anim.pause_trans.modal_state == "closed" then
+            renderer._ui_anim.pause_trans.modal_anim = 0
         end
 
         -- Check song skip while pause screen is active
-        syncPauseTrackTransition(current_track)
+        renderer._fn.syncPauseTrackTransition(current_track)
 
-        if pause_trans.track_timer > 0 then
-            pause_trans.track_timer = math.max(0, pause_trans.track_timer - dt)
-            if pause_trans.track_timer == 0 then
-                pause_trans.track_prev = nil
+        if renderer._ui_anim.pause_trans.track_timer > 0 then
+            renderer._ui_anim.pause_trans.track_timer = math.max(0, renderer._ui_anim.pause_trans.track_timer - dt)
+            if renderer._ui_anim.pause_trans.track_timer == 0 then
+                renderer._ui_anim.pause_trans.track_prev = nil
             end
         end
     end
 end
 
-function modals.isConfirmInputDown()
+function renderer._ui_anim.modals.isConfirmInputDown()
     if not (input and input.state) then return false end
     return (input.events and input.state[input.events.CONFIRM] == true)
         or input.state["a"] == true
@@ -9143,7 +7871,7 @@ function modals.isConfirmInputDown()
         or input.state["return"] == true
 end
 
-function modals.update(m, is_open_flag, clear_flag_fn, dt)
+function renderer._ui_anim.modals.update(m, is_open_flag, clear_flag_fn, dt)
     if is_open_flag then
         if not m.prev_flag then
             m.prev_flag = true
@@ -9166,7 +7894,7 @@ function modals.update(m, is_open_flag, clear_flag_fn, dt)
         end
     end
 
-    if m.wait_a_release and not modals.isConfirmInputDown() then
+    if m.wait_a_release and not renderer._ui_anim.modals.isConfirmInputDown() then
         m.wait_a_release = false
     end
 
@@ -9224,7 +7952,7 @@ function modals.update(m, is_open_flag, clear_flag_fn, dt)
     end
 end
 
-function modals.resetAnim(m)
+function renderer._ui_anim.modals.resetAnim(m)
     m.state = "closed"
     m.timer = 0
     m.anim = 0
@@ -9233,10 +7961,10 @@ function modals.resetAnim(m)
     m.wait_a_release = false
 end
 
-function modals.open(m)
+function renderer._ui_anim.modals.open(m)
     m.prev_flag = true
     m.close_cb = nil
-    m.wait_a_release = modals.isConfirmInputDown()
+    m.wait_a_release = renderer._ui_anim.modals.isConfirmInputDown()
     if not _G.screen_transitions then
         m.state = "open"
         m.timer = m.dur_open
@@ -9254,7 +7982,7 @@ function modals.open(m)
     end
 end
 
-function modals.close(m, clear_flag_fn, cb)
+function renderer._ui_anim.modals.close(m, clear_flag_fn, cb)
     m.close_cb = cb
     if not _G.screen_transitions then
         m.state = "closed"
@@ -9289,7 +8017,7 @@ function modals.close(m, clear_flag_fn, cb)
 end
 
 -- Draw modal backdrop, shadow, rounded card, accent border and compute theme palette
-function modals.beginCard(w, h, scale, mw, mh, t)
+function renderer._ui_anim.modals.beginCard(w, h, scale, mw, mh, t)
     local mx = math.floor((w - mw) / 2)
     local my = math.floor((h - mh) / 2)
     local cr = math.floor(14 * scale)
@@ -9346,16 +8074,16 @@ function modals.beginCard(w, h, scale, mw, mh, t)
 
     -- Outer soft shadow
     love.graphics.setColor(0, 0, 0, 0.38 * card_alpha)
-    roundedRect("fill", mx + math.floor(3 * scale), my + math.floor(4 * scale), mw, mh, cr)
+    renderer._fn.roundedRect("fill", mx + math.floor(3 * scale), my + math.floor(4 * scale), mw, mh, cr)
 
     -- Card background
     love.graphics.setColor(br, bg, bb, 0.98 * math.min(1.0, card_alpha * 1.5))
-    roundedRect("fill", mx, my, mw, mh, cr)
+    renderer._fn.roundedRect("fill", mx, my, mw, mh, cr)
 
     -- Theme accent outline
     love.graphics.setColor(hr, hg, hb, (is_light_theme and 0.50 or 0.70) * card_alpha)
     love.graphics.setLineWidth(math.max(1, math.floor(2 * scale)))
-    roundedRect("line", mx, my, mw, mh, cr)
+    renderer._fn.roundedRect("line", mx, my, mw, mh, cr)
 
     return {
         mx = mx,
@@ -9375,8 +8103,8 @@ function modals.beginCard(w, h, scale, mw, mh, t)
     }
 end
 
-function modals.updateClean(dt)
-    local c = modals.clean
+function renderer._ui_anim.modals.updateClean(dt)
+    local c = renderer._ui_anim.modals.clean
     if not c.active then return end
     if not _G.screen_transitions then
         c.active = false
@@ -9401,8 +8129,8 @@ function modals.updateClean(dt)
     end
 end
 
-function modals.drawCleanSweep(w, h, scale)
-    local c = modals.clean
+function renderer._ui_anim.modals.drawCleanSweep(w, h, scale)
+    local c = renderer._ui_anim.modals.clean
     if not c.active or not _G.screen_transitions then return end
     local p = math.max(0, math.min(1, c.timer / c.dur))
     local s = p < 0.5 and (4 * p * p * p) or (1 - ((-2 * p + 2) ^ 3) / 2)
@@ -9440,18 +8168,18 @@ function renderer.updateTransition(dt)
     local sound = require("sound")
     local current_track = sound.getCurrentTrack()
     local path = current_track and current_track.path or nil
-    if path ~= last_track_path then
-        last_track_path = path
+    if path ~= renderer._ui_anim.last_track_path then
+        renderer._ui_anim.last_track_path = path
         if current_track then
-            now_playing_track = current_track
-            now_playing_timer = 4.0
+            renderer._ui_anim.now_playing_track = current_track
+            renderer._ui_anim.now_playing_timer = 4.0
         else
-            now_playing_track = nil
-            now_playing_timer = 0
+            renderer._ui_anim.now_playing_track = nil
+            renderer._ui_anim.now_playing_timer = 0
         end
     end
-    if now_playing_timer > 0 then
-        now_playing_timer = math.max(0, now_playing_timer - dt)
+    if renderer._ui_anim.now_playing_timer > 0 then
+        renderer._ui_anim.now_playing_timer = math.max(0, renderer._ui_anim.now_playing_timer - dt)
     end
     if _G.theme_morph_timer and _G.theme_morph_timer > 0 then
         _G.theme_morph_timer = math.max(0, _G.theme_morph_timer - dt)
@@ -9470,24 +8198,24 @@ function renderer.updateTransition(dt)
         _G.custom_pet_anim_timer = math.max(0, _G.custom_pet_anim_timer - dt)
     end
 
-    if transition_timer > 0 then
-        transition_timer = math.max(0, transition_timer - dt)
+    if renderer._ui_anim.transition_timer > 0 then
+        renderer._ui_anim.transition_timer = math.max(0, renderer._ui_anim.transition_timer - dt)
     end
-    if coin_toast_timer > 0 then
-        coin_toast_timer = math.max(0, coin_toast_timer - dt)
+    if renderer._toast.coin_toast_timer > 0 then
+        renderer._toast.coin_toast_timer = math.max(0, renderer._toast.coin_toast_timer - dt)
     end
     -- Update CRT transition timer
-    if crt_transition_timer > 0 then
-        crt_transition_timer = math.max(0, crt_transition_timer - dt)
-        _G.crt_transition_timer = crt_transition_timer
+    if renderer._ui_anim.crt_transition_timer > 0 then
+        renderer._ui_anim.crt_transition_timer = math.max(0, renderer._ui_anim.crt_transition_timer - dt)
+        _G.crt_transition_timer = renderer._ui_anim.crt_transition_timer
     else
         _G.crt_transition_timer = 0
     end
     -- Update store sort transition timer
-    if store_sort_transition_timer > 0 then
-        store_sort_transition_timer = math.max(0, store_sort_transition_timer - dt)
-        if store_sort_transition_timer == 0 then
-            store_sort_old_canvas = nil
+    if renderer._ui_anim.store_sort_transition_timer > 0 then
+        renderer._ui_anim.store_sort_transition_timer = math.max(0, renderer._ui_anim.store_sort_transition_timer - dt)
+        if renderer._ui_anim.store_sort_transition_timer == 0 then
+            renderer._ui_anim.store_sort_old_canvas = nil
         end
     end
     renderer.checkControlModeChange()
@@ -9496,9 +8224,9 @@ function renderer.updateTransition(dt)
         renderer._footer.resetUi()
     end
     if not _G.screen_transitions then
-        footer_prompt_anim_timer = 0
-        footer_prompt_prev_kb_mode = nil
-        help_trans.timer = 0
+        renderer._ui_anim.footer_prompt_anim_timer = 0
+        renderer._ui_anim.footer_prompt_prev_kb_mode = nil
+        renderer._ui_anim.help_trans.timer = 0
         uft.timer = 0
         uft.old_actions = nil
         if renderer._resetOptionChipAnim then
@@ -9511,95 +8239,95 @@ function renderer.updateTransition(dt)
         if renderer._tickOptionChipAnim then
             renderer._tickOptionChipAnim(dt)
         end
-        if footer_prompt_anim_timer > 0 then
-            footer_prompt_anim_timer = math.max(0, footer_prompt_anim_timer - dt)
-            if footer_prompt_anim_timer == 0 then
-                footer_prompt_prev_kb_mode = nil
+        if renderer._ui_anim.footer_prompt_anim_timer > 0 then
+            renderer._ui_anim.footer_prompt_anim_timer = math.max(0, renderer._ui_anim.footer_prompt_anim_timer - dt)
+            if renderer._ui_anim.footer_prompt_anim_timer == 0 then
+                renderer._ui_anim.footer_prompt_prev_kb_mode = nil
             end
         end
-        if help_trans.timer > 0 then
-            help_trans.timer = math.max(0, help_trans.timer - dt)
+        if renderer._ui_anim.help_trans.timer > 0 then
+            renderer._ui_anim.help_trans.timer = math.max(0, renderer._ui_anim.help_trans.timer - dt)
         end
         if uft.timer > 0 then
             uft.timer = math.max(0, uft.timer - dt)
         end
     end
-    if toast_timer > 0 then
-        toast_timer = math.max(0, toast_timer - dt)
-        if toast_timer == 0 then
-            if #toast_queue > 0 then
-                local next_toast = table.remove(toast_queue, 1)
-                toast_message = next_toast.msg
-                toast_timer = next_toast.duration
-                toast_max_duration = next_toast.duration
-                toast_ach_id = next_toast.ach_id
+    if renderer._toast.toast_timer > 0 then
+        renderer._toast.toast_timer = math.max(0, renderer._toast.toast_timer - dt)
+        if renderer._toast.toast_timer == 0 then
+            if #renderer._toast.toast_queue > 0 then
+                local next_toast = table.remove(renderer._toast.toast_queue, 1)
+                renderer._toast.toast_message = next_toast.msg
+                renderer._toast.toast_timer = next_toast.duration
+                renderer._toast.toast_max_duration = next_toast.duration
+                renderer._toast.toast_ach_id = next_toast.ach_id
                 if next_toast.is_achievement then
-                    spawnToastParticles()
+                    renderer._fn.spawnToastParticles()
                 end
-            elseif pending_logo_morph_text then
-                renderer.triggerHeaderLogoMorph(pending_logo_morph_text)
-                pending_logo_morph_text = nil
-                pending_coin_total = 0
+            elseif renderer._toast.pending_logo_morph_text then
+                renderer.triggerHeaderLogoMorph(renderer._toast.pending_logo_morph_text)
+                renderer._toast.pending_logo_morph_text = nil
+                renderer._toast.pending_coin_total = 0
             end
         end
     end
 
-    if menu_anim_target_y then
+    if renderer._ui_anim.menu_anim_target_y then
         if not _G.screen_transitions then
-            menu_anim_y = menu_anim_target_y
+            renderer._ui_anim.menu_anim_y = renderer._ui_anim.menu_anim_target_y
         else
-            if not menu_anim_y then
-                menu_anim_y = menu_anim_target_y
+            if not renderer._ui_anim.menu_anim_y then
+                renderer._ui_anim.menu_anim_y = renderer._ui_anim.menu_anim_target_y
             end
             local lerp_factor = 1 - math.exp(-25 * dt)
-            menu_anim_y = menu_anim_y + (menu_anim_target_y - menu_anim_y) * lerp_factor
-            if math.abs(menu_anim_y - menu_anim_target_y) < 0.1 then
-                menu_anim_y = menu_anim_target_y
+            renderer._ui_anim.menu_anim_y = renderer._ui_anim.menu_anim_y + (renderer._ui_anim.menu_anim_target_y - renderer._ui_anim.menu_anim_y) * lerp_factor
+            if math.abs(renderer._ui_anim.menu_anim_y - renderer._ui_anim.menu_anim_target_y) < 0.1 then
+                renderer._ui_anim.menu_anim_y = renderer._ui_anim.menu_anim_target_y
             end
         end
     end
 
-    if menu_anim_target_x then
+    if renderer._ui_anim.menu_anim_target_x then
         if not _G.screen_transitions then
-            menu_anim_x = menu_anim_target_x
+            renderer._ui_anim.menu_anim_x = renderer._ui_anim.menu_anim_target_x
         else
-            if not menu_anim_x then
-                menu_anim_x = menu_anim_target_x
+            if not renderer._ui_anim.menu_anim_x then
+                renderer._ui_anim.menu_anim_x = renderer._ui_anim.menu_anim_target_x
             end
             local lerp_factor = 1 - math.exp(-25 * dt)
-            menu_anim_x = menu_anim_x + (menu_anim_target_x - menu_anim_x) * lerp_factor
-            if math.abs(menu_anim_x - menu_anim_target_x) < 0.1 then
-                menu_anim_x = menu_anim_target_x
+            renderer._ui_anim.menu_anim_x = renderer._ui_anim.menu_anim_x + (renderer._ui_anim.menu_anim_target_x - renderer._ui_anim.menu_anim_x) * lerp_factor
+            if math.abs(renderer._ui_anim.menu_anim_x - renderer._ui_anim.menu_anim_target_x) < 0.1 then
+                renderer._ui_anim.menu_anim_x = renderer._ui_anim.menu_anim_target_x
             end
         end
     end
 
-    if menu_anim_target_w then
+    if renderer._ui_anim.menu_anim_target_w then
         if not _G.screen_transitions then
-            menu_anim_w = menu_anim_target_w
+            renderer._ui_anim.menu_anim_w = renderer._ui_anim.menu_anim_target_w
         else
-            if not menu_anim_w then
-                menu_anim_w = menu_anim_target_w
+            if not renderer._ui_anim.menu_anim_w then
+                renderer._ui_anim.menu_anim_w = renderer._ui_anim.menu_anim_target_w
             end
             local lerp_factor = 1 - math.exp(-25 * dt)
-            menu_anim_w = menu_anim_w + (menu_anim_target_w - menu_anim_w) * lerp_factor
-            if math.abs(menu_anim_w - menu_anim_target_w) < 0.1 then
-                menu_anim_w = menu_anim_target_w
+            renderer._ui_anim.menu_anim_w = renderer._ui_anim.menu_anim_w + (renderer._ui_anim.menu_anim_target_w - renderer._ui_anim.menu_anim_w) * lerp_factor
+            if math.abs(renderer._ui_anim.menu_anim_w - renderer._ui_anim.menu_anim_target_w) < 0.1 then
+                renderer._ui_anim.menu_anim_w = renderer._ui_anim.menu_anim_target_w
             end
         end
     end
 
-    if menu_anim_target_h then
+    if renderer._ui_anim.menu_anim_target_h then
         if not _G.screen_transitions then
-            menu_anim_h = menu_anim_target_h
+            renderer._ui_anim.menu_anim_h = renderer._ui_anim.menu_anim_target_h
         else
-            if not menu_anim_h then
-                menu_anim_h = menu_anim_target_h
+            if not renderer._ui_anim.menu_anim_h then
+                renderer._ui_anim.menu_anim_h = renderer._ui_anim.menu_anim_target_h
             end
             local lerp_factor = 1 - math.exp(-25 * dt)
-            menu_anim_h = menu_anim_h + (menu_anim_target_h - menu_anim_h) * lerp_factor
-            if math.abs(menu_anim_h - menu_anim_target_h) < 0.1 then
-                menu_anim_h = menu_anim_target_h
+            renderer._ui_anim.menu_anim_h = renderer._ui_anim.menu_anim_h + (renderer._ui_anim.menu_anim_target_h - renderer._ui_anim.menu_anim_h) * lerp_factor
+            if math.abs(renderer._ui_anim.menu_anim_h - renderer._ui_anim.menu_anim_target_h) < 0.1 then
+                renderer._ui_anim.menu_anim_h = renderer._ui_anim.menu_anim_target_h
             end
         end
     end
@@ -9636,59 +8364,59 @@ function renderer.updateTransition(dt)
 
     -- Arcade panel slide animation
     if not _G.screen_transitions then
-        arcade_panel_y_offset = arcade_panel_target
+        renderer._ui_anim.arcade_panel_y_offset = renderer._ui_anim.arcade_panel_target
     else
         local panel_lerp = 1 - math.exp(-20 * dt)
-        arcade_panel_y_offset = arcade_panel_y_offset + (arcade_panel_target - arcade_panel_y_offset) * panel_lerp
-        if math.abs(arcade_panel_y_offset - arcade_panel_target) < 0.1 then
-            arcade_panel_y_offset = arcade_panel_target
+        renderer._ui_anim.arcade_panel_y_offset = renderer._ui_anim.arcade_panel_y_offset + (renderer._ui_anim.arcade_panel_target - renderer._ui_anim.arcade_panel_y_offset) * panel_lerp
+        if math.abs(renderer._ui_anim.arcade_panel_y_offset - renderer._ui_anim.arcade_panel_target) < 0.1 then
+            renderer._ui_anim.arcade_panel_y_offset = renderer._ui_anim.arcade_panel_target
         end
     end
     -- Bg alpha fades as panel closes or opens
-    local panel_h = math.max(1, getArcadePanelHeight(_G.scale or 1))
-    local raw_t = 1 - math.min(1, arcade_panel_y_offset / panel_h)
-    arcade_menu_bg_alpha = raw_t * 0.75
+    local panel_h = math.max(1, renderer._fn.getArcadePanelHeight(_G.scale or 1))
+    local raw_t = 1 - math.min(1, renderer._ui_anim.arcade_panel_y_offset / panel_h)
+    renderer._ui_anim.arcade_menu_bg_alpha = raw_t * 0.75
 
     -- Horizontal page transition logic
     if _G.appState == "PLAY_SELECT" then
-        panel_page_target = 0
+        renderer._ui_anim.panel_page_target = 0
     elseif _G.appState == "ARCADE_MENU" then
-        panel_page_target = 1
+        renderer._ui_anim.panel_page_target = 1
     end
     if not _G.screen_transitions then
-        panel_page_current = panel_page_target
-        play_select_sel_current = _G.play_select_selection or 1
-        arcade_sel_col_current = ((_G.arcade_selection or 1) - 1) % 2 + 1
-        arcade_sel_row_current = math.floor(((_G.arcade_selection or 1) - 1) / 2) + 1
+        renderer._ui_anim.panel_page_current = renderer._ui_anim.panel_page_target
+        renderer._ui_anim.play_select_sel_current = _G.play_select_selection or 1
+        renderer._ui_anim.arcade_sel_col_current = ((_G.arcade_selection or 1) - 1) % 2 + 1
+        renderer._ui_anim.arcade_sel_row_current = math.floor(((_G.arcade_selection or 1) - 1) / 2) + 1
     else
         local page_lerp = 1 - math.exp(-22 * dt)
-        panel_page_current = panel_page_current + (panel_page_target - panel_page_current) * page_lerp
-        if math.abs(panel_page_current - panel_page_target) < 0.001 then
-            panel_page_current = panel_page_target
+        renderer._ui_anim.panel_page_current = renderer._ui_anim.panel_page_current + (renderer._ui_anim.panel_page_target - renderer._ui_anim.panel_page_current) * page_lerp
+        if math.abs(renderer._ui_anim.panel_page_current - renderer._ui_anim.panel_page_target) < 0.001 then
+            renderer._ui_anim.panel_page_current = renderer._ui_anim.panel_page_target
         end
 
         local sel_lerp = 1 - math.exp(-20 * dt)
-        if not play_select_sel_current then
-            play_select_sel_current = _G.play_select_selection or 1
+        if not renderer._ui_anim.play_select_sel_current then
+            renderer._ui_anim.play_select_sel_current = _G.play_select_selection or 1
         else
-            play_select_sel_current = play_select_sel_current + ((_G.play_select_selection or 1) - play_select_sel_current) * sel_lerp
+            renderer._ui_anim.play_select_sel_current = renderer._ui_anim.play_select_sel_current + ((_G.play_select_selection or 1) - renderer._ui_anim.play_select_sel_current) * sel_lerp
         end
 
         local target_col = ((_G.arcade_selection or 1) - 1) % 2 + 1
         local target_row = math.floor(((_G.arcade_selection or 1) - 1) / 2) + 1
-        if not arcade_sel_col_current then
-            arcade_sel_col_current = target_col
-            arcade_sel_row_current = target_row
+        if not renderer._ui_anim.arcade_sel_col_current then
+            renderer._ui_anim.arcade_sel_col_current = target_col
+            renderer._ui_anim.arcade_sel_row_current = target_row
         else
-            arcade_sel_col_current = arcade_sel_col_current + (target_col - arcade_sel_col_current) * sel_lerp
-            arcade_sel_row_current = arcade_sel_row_current + (target_row - arcade_sel_row_current) * sel_lerp
+            renderer._ui_anim.arcade_sel_col_current = renderer._ui_anim.arcade_sel_col_current + (target_col - renderer._ui_anim.arcade_sel_col_current) * sel_lerp
+            renderer._ui_anim.arcade_sel_row_current = renderer._ui_anim.arcade_sel_row_current + (target_row - renderer._ui_anim.arcade_sel_row_current) * sel_lerp
         end
     end
 
 
     -- Update toast particles
-    for i = #toast_particles, 1, -1 do
-        local p = toast_particles[i]
+    for i = #renderer._toast.toast_particles, 1, -1 do
+        local p = renderer._toast.toast_particles[i]
         p.vx = p.vx * p.drag
         p.vy = p.vy * p.drag
         p.x = p.x + p.vx * dt
@@ -9696,21 +8424,21 @@ function renderer.updateTransition(dt)
         p.vy = p.vy + 200 * dt * _G.scale
         p.life = p.life - dt
         if p.life <= 0 then
-            table.remove(toast_particles, i)
+            table.remove(renderer._toast.toast_particles, i)
         end
     end
 
-    modals.update(modals.jukebox, _G.jukebox_web_modal, function() _G.jukebox_web_modal = false end, dt)
-    modals.update(modals.reset, _G.reset_progress_confirm, function() _G.reset_progress_confirm = false end, dt)
-    modals.update(modals.secret_info, _G.secret_info_modal, function() _G.secret_info_modal = false end, dt)
-    modals.updateClean(dt)
+    renderer._ui_anim.modals.update(renderer._ui_anim.modals.jukebox, _G.jukebox_web_modal, function() _G.jukebox_web_modal = false end, dt)
+    renderer._ui_anim.modals.update(renderer._ui_anim.modals.reset, _G.reset_progress_confirm, function() _G.reset_progress_confirm = false end, dt)
+    renderer._ui_anim.modals.update(renderer._ui_anim.modals.secret_info, _G.secret_info_modal, function() _G.secret_info_modal = false end, dt)
+    renderer._ui_anim.modals.updateClean(dt)
 
     -- Update pause modal transition
-    updatePauseTransition(dt)
+    renderer._fn.updatePauseTransition(dt)
 end
 
 function renderer.isResetCleanActive()
-    return _G.screen_transitions and modals.clean.active == true
+    return _G.screen_transitions and renderer._ui_anim.modals.clean.active == true
 end
 
 function renderer.startResetCleanAnim(apply_fn, draw_fn, toast_msg)
@@ -9727,7 +8455,7 @@ function renderer.startResetCleanAnim(apply_fn, draw_fn, toast_msg)
     local is_console = _G.is_console_active and _G.is_console_active()
     local w = is_console and 640 or love.graphics.getWidth()
     local h = is_console and 480 or love.graphics.getHeight()
-    local c = modals.clean
+    local c = renderer._ui_anim.modals.clean
     if not c.canvas or c.canvas:getWidth() ~= w or c.canvas:getHeight() ~= h then
         c.canvas = love.graphics.newCanvas(w, h)
     end
@@ -9769,152 +8497,152 @@ function renderer.startResetCleanAnim(apply_fn, draw_fn, toast_msg)
 end
 
 function renderer.isJukeboxModalClosing()
-    return modals.jukebox.state == "closing"
+    return renderer._ui_anim.modals.jukebox.state == "closing"
 end
 
 function renderer.resetJukeboxModalAnim()
-    modals.resetAnim(modals.jukebox)
+    renderer._ui_anim.modals.resetAnim(renderer._ui_anim.modals.jukebox)
 end
 
 function renderer.openJukeboxModal()
     _G.jukebox_web_modal = true
-    modals.open(modals.jukebox)
+    renderer._ui_anim.modals.open(renderer._ui_anim.modals.jukebox)
 end
 
 function renderer.closeJukeboxModal(cb)
-    modals.close(modals.jukebox, function() _G.jukebox_web_modal = false end, cb)
+    renderer._ui_anim.modals.close(renderer._ui_anim.modals.jukebox, function() _G.jukebox_web_modal = false end, cb)
 end
 
 function renderer.isResetModalClosing()
-    return modals.reset.state == "closing"
+    return renderer._ui_anim.modals.reset.state == "closing"
 end
 
 function renderer.resetResetModalAnim()
-    modals.resetAnim(modals.reset)
+    renderer._ui_anim.modals.resetAnim(renderer._ui_anim.modals.reset)
 end
 
 function renderer.openResetModal()
     _G.reset_progress_confirm = true
-    modals.open(modals.reset)
+    renderer._ui_anim.modals.open(renderer._ui_anim.modals.reset)
 end
 
 function renderer.closeResetModal(cb)
-    modals.close(modals.reset, function() _G.reset_progress_confirm = false end, cb)
+    renderer._ui_anim.modals.close(renderer._ui_anim.modals.reset, function() _G.reset_progress_confirm = false end, cb)
 end
 
 function renderer.isSecretInfoModalClosing()
-    return modals.secret_info.state == "closing"
+    return renderer._ui_anim.modals.secret_info.state == "closing"
 end
 
 function renderer.resetSecretInfoModalAnim()
-    modals.resetAnim(modals.secret_info)
+    renderer._ui_anim.modals.resetAnim(renderer._ui_anim.modals.secret_info)
 end
 
 function renderer.openSecretInfoModal()
     _G.secret_info_modal = true
-    modals.open(modals.secret_info)
+    renderer._ui_anim.modals.open(renderer._ui_anim.modals.secret_info)
 end
 
 function renderer.closeSecretInfoModal(cb)
-    modals.close(modals.secret_info, function() _G.secret_info_modal = false end, cb)
+    renderer._ui_anim.modals.close(renderer._ui_anim.modals.secret_info, function() _G.secret_info_modal = false end, cb)
 end
 
 function renderer.isPauseClosing()
-    return pause_trans.modal_state == "closing"
+    return renderer._ui_anim.pause_trans.modal_state == "closing"
 end
 
 function renderer.resetPauseAnim()
-    pause_trans.modal_state = "closed"
-    pause_trans.modal_timer = 0
-    pause_trans.modal_anim = 0
-    pause_trans.close_cb = nil
-    pause_trans.track_prev = nil
-    pause_trans.track_timer = 0
-    pause_trans.game_over_timer = 0
+    renderer._ui_anim.pause_trans.modal_state = "closed"
+    renderer._ui_anim.pause_trans.modal_timer = 0
+    renderer._ui_anim.pause_trans.modal_anim = 0
+    renderer._ui_anim.pause_trans.close_cb = nil
+    renderer._ui_anim.pause_trans.track_prev = nil
+    renderer._ui_anim.pause_trans.track_timer = 0
+    renderer._ui_anim.pause_trans.game_over_timer = 0
 end
 
 function renderer.openPause()
     local sound = require("sound")
     local current_track = sound.getCurrentTrack()
-    pause_trans.last_track_path = current_track and current_track.path or nil
-    pause_trans.current_track_saved = current_track
-    pause_trans.track_prev = nil
-    pause_trans.track_timer = 0
-    pause_trans.close_cb = nil
+    renderer._ui_anim.pause_trans.last_track_path = current_track and current_track.path or nil
+    renderer._ui_anim.pause_trans.current_track_saved = current_track
+    renderer._ui_anim.pause_trans.track_prev = nil
+    renderer._ui_anim.pause_trans.track_timer = 0
+    renderer._ui_anim.pause_trans.close_cb = nil
 
     if not _G.screen_transitions then
-        pause_trans.modal_state = "open"
-        pause_trans.modal_timer = pause_trans.dur_open
-        pause_trans.modal_anim = 1
+        renderer._ui_anim.pause_trans.modal_state = "open"
+        renderer._ui_anim.pause_trans.modal_timer = renderer._ui_anim.pause_trans.dur_open
+        renderer._ui_anim.pause_trans.modal_anim = 1
         return
     end
 
-    if pause_trans.modal_state == "closing" then
-        local rem = math.max(0, math.min(1, 1 - pause_trans.modal_anim))
+    if renderer._ui_anim.pause_trans.modal_state == "closing" then
+        local rem = math.max(0, math.min(1, 1 - renderer._ui_anim.pause_trans.modal_anim))
         local tau = 1 - (rem ^ (1/3))
-        pause_trans.modal_timer = tau * pause_trans.dur_open
+        renderer._ui_anim.pause_trans.modal_timer = tau * renderer._ui_anim.pause_trans.dur_open
     else
-        pause_trans.modal_timer = 0
-        pause_trans.modal_anim = 0
+        renderer._ui_anim.pause_trans.modal_timer = 0
+        renderer._ui_anim.pause_trans.modal_anim = 0
     end
-    pause_trans.modal_state = "opening"
+    renderer._ui_anim.pause_trans.modal_state = "opening"
 end
 
 function renderer.closePause(cb)
-    pause_trans.close_cb = cb
+    renderer._ui_anim.pause_trans.close_cb = cb
     if not _G.screen_transitions then
-        pause_trans.modal_state = "closed"
-        pause_trans.modal_timer = 0
-        pause_trans.modal_anim = 0
+        renderer._ui_anim.pause_trans.modal_state = "closed"
+        renderer._ui_anim.pause_trans.modal_timer = 0
+        renderer._ui_anim.pause_trans.modal_anim = 0
         if cb then
-            pause_trans.close_cb = nil
+            renderer._ui_anim.pause_trans.close_cb = nil
             cb()
         end
         return
     end
 
-    if pause_trans.modal_state == "closed" then
+    if renderer._ui_anim.pause_trans.modal_state == "closed" then
         if cb then
-            pause_trans.close_cb = nil
+            renderer._ui_anim.pause_trans.close_cb = nil
             cb()
         end
         return
     end
 
-    if pause_trans.modal_state == "opening" then
-        local tau = 1 - math.sqrt(math.max(0, math.min(1, pause_trans.modal_anim)))
-        pause_trans.modal_timer = tau * pause_trans.dur_close
+    if renderer._ui_anim.pause_trans.modal_state == "opening" then
+        local tau = 1 - math.sqrt(math.max(0, math.min(1, renderer._ui_anim.pause_trans.modal_anim)))
+        renderer._ui_anim.pause_trans.modal_timer = tau * renderer._ui_anim.pause_trans.dur_close
     else
-        pause_trans.modal_timer = 0
+        renderer._ui_anim.pause_trans.modal_timer = 0
     end
-    pause_trans.modal_state = "closing"
+    renderer._ui_anim.pause_trans.modal_state = "closing"
 end
 
 function renderer.triggerNowPlayingNotification()
-    last_track_path = nil
+    renderer._ui_anim.last_track_path = nil
     local sound = require("sound")
     local current_track = sound.getCurrentTrack()
     if current_track then
-        now_playing_track = current_track
-        now_playing_timer = 4.0
+        renderer._ui_anim.now_playing_track = current_track
+        renderer._ui_anim.now_playing_timer = 4.0
     end
 end
 
 function renderer.getNowPlaying()
-    return now_playing_track, now_playing_timer
+    return renderer._ui_anim.now_playing_track, renderer._ui_anim.now_playing_timer
 end
 
 function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, align)
     if _G.game and _G.game.state == Game.STATE_PAUSED then return end
-    if not now_playing_track or now_playing_timer <= 0 then return end
+    if not renderer._ui_anim.now_playing_track or renderer._ui_anim.now_playing_timer <= 0 then return end
 
     local alpha = 0.0
-    if now_playing_timer > 3.8 then
-        alpha = (4.0 - now_playing_timer) / 0.2
-    elseif now_playing_timer > 0.4 then
+    if renderer._ui_anim.now_playing_timer > 3.8 then
+        alpha = (4.0 - renderer._ui_anim.now_playing_timer) / 0.2
+    elseif renderer._ui_anim.now_playing_timer > 0.4 then
         alpha = 1.0
-    elseif now_playing_timer > 0.2 then
-        alpha = (now_playing_timer - 0.2) / 0.2
+    elseif renderer._ui_anim.now_playing_timer > 0.2 then
+        alpha = (renderer._ui_anim.now_playing_timer - 0.2) / 0.2
     else
         return
     end
@@ -9926,7 +8654,7 @@ function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, al
     local f = font_help_label or love.graphics.getFont()
     love.graphics.setFont(f)
 
-    local display_text = now_playing_track.title .. " - " .. now_playing_track.artist
+    local display_text = renderer._ui_anim.now_playing_track.title .. " - " .. renderer._ui_anim.now_playing_track.artist
     local text_w = f:getWidth(display_text)
     local font_h = f:getHeight()
 
@@ -9940,7 +8668,7 @@ function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, al
 
     if total_w > limit_w then
         local max_txt_w = limit_w - viz_w - text_gap
-        display_text = truncateUtf8ToWidth(display_text, f, max_txt_w)
+        display_text = renderer._fn.truncateUtf8ToWidth(display_text, f, max_txt_w)
         text_w = f:getWidth(display_text)
         total_w = text_w + viz_w + text_gap
     end
@@ -9988,8 +8716,8 @@ function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, al
     love.graphics.print(display_text, start_x + viz_w + text_gap, text_y)
 end
 
-local function drawToast()
-    if toast_timer <= 0 or not toast_message then return end
+function renderer._fn.drawToast()
+    if renderer._toast.toast_timer <= 0 or not renderer._toast.toast_message then return end
 
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale or 1.0
@@ -10006,17 +8734,17 @@ local function drawToast()
     local icon_gap = math.floor(9 * scale)
 
     local ach_img = nil
-    if toast_ach_id then
-        ach_img = achievement_icons and achievement_icons[toast_ach_id]
+    if renderer._toast.toast_ach_id then
+        ach_img = renderer._media.achievement_icons and renderer._media.achievement_icons[renderer._toast.toast_ach_id]
         if ach_img == nil then
-            local ok_ach, loaded_img = pcall(love.graphics.newImage, "assets/icon/" .. toast_ach_id .. ".png")
+            local ok_ach, loaded_img = pcall(love.graphics.newImage, "assets/icon/" .. renderer._toast.toast_ach_id .. ".png")
             if ok_ach then
-                achievement_icons = achievement_icons or {}
-                achievement_icons[toast_ach_id] = loaded_img
+                renderer._media.achievement_icons = renderer._media.achievement_icons or {}
+                renderer._media.achievement_icons[renderer._toast.toast_ach_id] = loaded_img
                 ach_img = loaded_img
             else
-                achievement_icons = achievement_icons or {}
-                achievement_icons[toast_ach_id] = false
+                renderer._media.achievement_icons = renderer._media.achievement_icons or {}
+                renderer._media.achievement_icons[renderer._toast.toast_ach_id] = false
             end
         end
         if ach_img == false then ach_img = nil end
@@ -10025,7 +8753,7 @@ local function drawToast()
     local icon_reserve = ach_img and (icon_sz + icon_gap) or 0
     local max_text_w = w - (padX * 2) - icon_reserve - math.floor(20 * scale)
 
-    local text_w, wrapped_lines = font_toast:getWrap(toast_message, max_text_w)
+    local text_w, wrapped_lines = font_toast:getWrap(renderer._toast.toast_message, max_text_w)
     local th = font_h * #wrapped_lines
 
     local boxW = text_w + padX * 2 + icon_reserve
@@ -10033,10 +8761,10 @@ local function drawToast()
 
     -- Fade in out
     local alpha = 1.0
-    if toast_timer < 0.3 then
-        alpha = toast_timer / 0.3
-    elseif toast_timer > toast_max_duration - 0.3 then
-        alpha = (toast_max_duration - toast_timer) / 0.3
+    if renderer._toast.toast_timer < 0.3 then
+        alpha = renderer._toast.toast_timer / 0.3
+    elseif renderer._toast.toast_timer > renderer._toast.toast_max_duration - 0.3 then
+        alpha = (renderer._toast.toast_max_duration - renderer._toast.toast_timer) / 0.3
     end
 
     -- Slide down from banner position
@@ -10058,7 +8786,7 @@ local function drawToast()
         love.graphics.rectangle("line", box_x, y, boxW, boxH, br, br)
     else
         love.graphics.setColor(0.1, 0.1, 0.1, 0.88 * alpha)
-        roundedRect("fill", box_x, y, boxW, boxH, math.floor(9 * scale))
+        renderer._fn.roundedRect("fill", box_x, y, boxW, boxH, math.floor(9 * scale))
     end
 
     local content_x = box_x + padX
@@ -10067,17 +8795,17 @@ local function drawToast()
         local sw = icon_sz / ach_img:getWidth()
         local sh = icon_sz / ach_img:getHeight()
         love.graphics.setColor(1, 1, 1, alpha)
-        love.graphics.setShader(icon_shader)
+        love.graphics.setShader(renderer._media.icon_shader)
         love.graphics.draw(ach_img, content_x, img_y, 0, sw, sh)
         love.graphics.setShader()
         content_x = content_x + icon_sz + icon_gap
     end
 
     love.graphics.setColor(1, 1, 1, alpha)
-    love.graphics.printf(toast_message, content_x, y + (boxH - th) / 2, text_w, "left")
+    love.graphics.printf(renderer._toast.toast_message, content_x, y + (boxH - th) / 2, text_w, "left")
 
     -- Draw particles in front of toast
-    for _, p in ipairs(toast_particles) do
+    for _, p in ipairs(renderer._toast.toast_particles) do
         local alpha_p = math.min(1, p.life * 2) * alpha
         love.graphics.setColor(p.color[1], p.color[2], p.color[3], alpha_p)
         
@@ -10128,15 +8856,15 @@ function renderer.drawTargetingCursor(game)
         if renderer._cursor_anim then
             renderer._cursor_anim.active = false
         end
-        local bx, by = layout.board_x, layout.board_y
-        local cs = layout.cell_size
-        local cg = layout.cell_gap
-        local cr = layout.corner_radius
+        local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+        local cs = renderer._board_layout.cell_size
+        local cg = renderer._board_layout.cell_gap
+        local cr = renderer._board_layout.corner_radius
         local scale = _G.scale
 
         -- Darken the board slightly
         love.graphics.setColor(0, 0, 0, 0.45)
-        roundedRect("fill", bx, by, layout.board_size, layout.board_size, cr * 2)
+        renderer._fn.roundedRect("fill", bx, by, renderer._board_layout.board_size, renderer._board_layout.board_size, cr * 2)
 
         local time = love.timer.getTime()
         local alpha = 0.6 + 0.4 * math.sin(time * 8)
@@ -10146,21 +8874,21 @@ function renderer.drawTargetingCursor(game)
         if game.shield_mode == "row" then
             tx = bx + cg
             ty = by + cg + (idx - 1) * (cs + cg)
-            tw = layout.board_size - cg * 2
+            tw = renderer._board_layout.board_size - cg * 2
             th = cs
         else
             tx = bx + cg + (idx - 1) * (cs + cg)
             ty = by + cg
             tw = cs
-            th = layout.board_size - cg * 2
+            th = renderer._board_layout.board_size - cg * 2
         end
 
         local ax, ay, aw, ah = stepTargetBox("_shield_anim", tx, ty, tw, th)
         love.graphics.setColor(1.0, 0.84, 0.0, 0.35)
-        roundedRect("fill", ax, ay, aw, ah, cr)
+        renderer._fn.roundedRect("fill", ax, ay, aw, ah, cr)
         love.graphics.setColor(1.0, 0.9, 0.2, alpha)
         love.graphics.setLineWidth(4 * scale)
-        roundedRect("line", ax, ay, aw, ah, cr)
+        renderer._fn.roundedRect("line", ax, ay, aw, ah, cr)
         return
     end
 
@@ -10177,24 +8905,24 @@ function renderer.drawTargetingCursor(game)
         return
     end
 
-    local bx, by = layout.board_x, layout.board_y
-    local cs = layout.cell_size
-    local cg = layout.cell_gap
-    local cr = layout.corner_radius
+    local bx, by = renderer._board_layout.board_x, renderer._board_layout.board_y
+    local cs = renderer._board_layout.cell_size
+    local cg = renderer._board_layout.cell_gap
+    local cr = renderer._board_layout.corner_radius
 
     -- Darken the board slightly
     love.graphics.setColor(0, 0, 0, 0.4)
-    roundedRect("fill", bx, by, layout.board_size, layout.board_size, cr * 2)
+    renderer._fn.roundedRect("fill", bx, by, renderer._board_layout.board_size, renderer._board_layout.board_size, cr * 2)
 
     -- Draw swap target 1 if active
     if game.swapTarget then
         local stx = bx + cg + (game.swapTarget.x - 1) * (cs + cg)
         local sty = by + cg + (game.swapTarget.y - 1) * (cs + cg)
         love.graphics.setColor(0.3, 0.7, 1, 0.5)
-        roundedRect("fill", stx, sty, cs, cs, cr)
+        renderer._fn.roundedRect("fill", stx, sty, cs, cs, cr)
         love.graphics.setLineWidth(4 * _G.scale)
         love.graphics.setColor(0.3, 0.7, 1, 1)
-        roundedRect("line", stx, sty, cs, cs, cr)
+        renderer._fn.roundedRect("line", stx, sty, cs, cs, cr)
     end
 
     -- Draw cursor
@@ -10213,7 +8941,7 @@ function renderer.drawTargetingCursor(game)
     end
 
     love.graphics.setLineWidth(6 * _G.scale)
-    roundedRect("line", ax, ay, aw, ah, cr)
+    renderer._fn.roundedRect("line", ax, ay, aw, ah, cr)
 end
 
 -- ============================================================================
@@ -10222,9 +8950,9 @@ end
 
 -- Draw a mini 4x4 board at a given position with static tile data
 -- tiles table: tiles col row = value or nil for empty
-local mini_fonts_cache = {}
+renderer._media.mini_fonts_cache = {}
 
-local function drawMiniBoard(bx, by, board_size, tiles, highlight, alpha_mod)
+function renderer._fn.drawMiniBoard(bx, by, board_size, tiles, highlight, alpha_mod)
     local scale = _G.scale
     local cell_gap = math.floor(board_size * 0.022)
     local cell_size = math.floor((board_size - cell_gap * 5) / 4)
@@ -10244,19 +8972,19 @@ local function drawMiniBoard(bx, by, board_size, tiles, highlight, alpha_mod)
     end
 
     -- Create/cache mini fonts sized for this cell size
-    local cached_fonts = mini_fonts_cache[cell_size]
+    local cached_fonts = renderer._media.mini_fonts_cache[cell_size]
     if not cached_fonts then
         cached_fonts = {
             large = love.graphics.newFont(font_path, math.max(8, math.floor(cell_size * 0.45))),
             small = love.graphics.newFont(font_path, math.max(7, math.floor(cell_size * 0.35))),
             tiny  = love.graphics.newFont(font_path, math.max(6, math.floor(cell_size * 0.28)))
         }
-        mini_fonts_cache[cell_size] = cached_fonts
+        renderer._media.mini_fonts_cache[cell_size] = cached_fonts
     end
 
     -- Board background
     setColorWithAlpha(board_color, am)
-    roundedRect("fill", bx, by, board_size, board_size, cr * 2)
+    renderer._fn.roundedRect("fill", bx, by, board_size, board_size, cr * 2)
 
     -- Draw cells
     for col = 1, 4 do
@@ -10266,17 +8994,17 @@ local function drawMiniBoard(bx, by, board_size, tiles, highlight, alpha_mod)
             local val = tiles and tiles[col] and tiles[col][row] or 0
 
             -- Tile background
-            local color = getTileColor(val)
+            local color = renderer._fn.getTileColor(val)
             if _G.theme == "matrix" and val == 0 then
                 setColorWithAlpha(board_color, am)
             else
                 setColorWithAlpha(color, am)
             end
-            roundedRect("fill", cx, cy, cell_size, cell_size, cr)
+            renderer._fn.roundedRect("fill", cx, cy, cell_size, cell_size, cr)
 
             -- Tile text
             if val > 0 then
-                local textColor = getTileTextColor(val)
+                local textColor = renderer._fn.getTileTextColor(val)
                 setColorWithAlpha(textColor, am)
 
                 local font
@@ -10303,7 +9031,7 @@ local function drawMiniBoard(bx, by, board_size, tiles, highlight, alpha_mod)
                         local alpha = 0.3 + 0.3 * math.sin(time * 4)
                         love.graphics.setColor(h.r or 0.3, h.g or 1, h.b or 0.3, alpha * am)
                         love.graphics.setLineWidth(math.max(2, math.floor(3 * scale)))
-                        roundedRect("line", cx, cy, cell_size, cell_size, cr)
+                        renderer._fn.roundedRect("line", cx, cy, cell_size, cell_size, cr)
                     end
                 end
             end
@@ -10600,7 +9328,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
             br = board_color[1] or 1; bg = board_color[2] or 1; bb = board_color[3] or 1; ba = board_color[4] or 1
         end
         love.graphics.setColor(br, bg, bb, 0.85 * alpha_mod)
-        roundedRect("fill", msg_box_x, msg_y, msg_box_w, msg_box_h, math.floor(10 * scale))
+        renderer._fn.roundedRect("fill", msg_box_x, msg_y, msg_box_w, msg_box_h, math.floor(10 * scale))
 
         -- Message box border
         local hr, hg, hb, ha = 1, 1, 1, 1
@@ -10609,7 +9337,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
         end
         love.graphics.setColor(hr, hg, hb, 0.5 * alpha_mod)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", msg_box_x, msg_y, msg_box_w, msg_box_h, math.floor(10 * scale))
+        renderer._fn.roundedRect("line", msg_box_x, msg_y, msg_box_w, msg_box_h, math.floor(10 * scale))
 
         -- Message text
         local txt_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
@@ -10652,7 +9380,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
         local board_y = board_top + math.floor(extra_y)
         local board_x = math.floor((w - board_size) / 2)
 
-        drawMiniBoard(board_x, board_y, board_size, slide_data.tiles, slide_data.highlight, alpha_mod)
+        renderer._fn.drawMiniBoard(board_x, board_y, board_size, slide_data.tiles, slide_data.highlight, alpha_mod)
 
         love.graphics.pop()
     end
@@ -10672,12 +9400,12 @@ function renderer.drawTutorial(page, skip_transition, static_only)
 
         -- Capture the new page to tutorial_new_canvas ONCE at the start of transition
         if not _G.tutorial_slide_ready then
-            if not tutorial_new_canvas or tutorial_new_canvas:getWidth() ~= w or tutorial_new_canvas:getHeight() ~= h then
-                tutorial_new_canvas = love.graphics.newCanvas(w, h)
-                tutorial_new_canvas:setFilter("linear", "linear")
+            if not renderer._ui_anim.tutorial_new_canvas or renderer._ui_anim.tutorial_new_canvas:getWidth() ~= w or renderer._ui_anim.tutorial_new_canvas:getHeight() ~= h then
+                renderer._ui_anim.tutorial_new_canvas = love.graphics.newCanvas(w, h)
+                renderer._ui_anim.tutorial_new_canvas:setFilter("linear", "linear")
             end
             local prev_canvas = love.graphics.getCanvas()
-            love.graphics.setCanvas({tutorial_new_canvas, stencil = true})
+            love.graphics.setCanvas({renderer._ui_anim.tutorial_new_canvas, stencil = true})
             love.graphics.clear()
             renderer.drawTutorial(page, true, true)
             if prev_canvas then
@@ -10692,10 +9420,10 @@ function renderer.drawTutorial(page, skip_transition, static_only)
             local old_x = -0.3 * w * p
             local new_x = w * (1 - p)
 
-            if tutorial_old_canvas then
+            if renderer._ui_anim.tutorial_old_canvas then
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(tutorial_old_canvas, old_x, 0)
+                love.graphics.draw(renderer._ui_anim.tutorial_old_canvas, old_x, 0)
                 love.graphics.setBlendMode("alpha", "alphamultiply")
 
                 love.graphics.setColor(0, 0, 0, 0.5 * p)
@@ -10708,10 +9436,10 @@ function renderer.drawTutorial(page, skip_transition, static_only)
                 love.graphics.rectangle("fill", new_x - shadow_w + i, 0, 1, h)
             end
 
-            if tutorial_new_canvas then
+            if renderer._ui_anim.tutorial_new_canvas then
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(tutorial_new_canvas, new_x, 0)
+                love.graphics.draw(renderer._ui_anim.tutorial_new_canvas, new_x, 0)
                 love.graphics.setBlendMode("alpha", "alphamultiply")
             end
         else
@@ -10719,10 +9447,10 @@ function renderer.drawTutorial(page, skip_transition, static_only)
             local old_x = w * p
 
             -- Draw new page
-            if tutorial_new_canvas then
+            if renderer._ui_anim.tutorial_new_canvas then
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(tutorial_new_canvas, new_x, 0)
+                love.graphics.draw(renderer._ui_anim.tutorial_new_canvas, new_x, 0)
                 love.graphics.setBlendMode("alpha", "alphamultiply")
             end
 
@@ -10731,7 +9459,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
             love.graphics.rectangle("fill", new_x, 0, w, h)
 
             -- Draw edge shadow
-            if tutorial_old_canvas then
+            if renderer._ui_anim.tutorial_old_canvas then
                 for i = 0, shadow_w - 1 do
                     local alpha = 0.35 * math.pow((shadow_w - i) / shadow_w, 2)
                     love.graphics.setColor(0, 0, 0, alpha)
@@ -10741,7 +9469,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
                 -- Draw old page
                 love.graphics.setColor(1, 1, 1, 1)
                 love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(tutorial_old_canvas, old_x, 0)
+                love.graphics.draw(renderer._ui_anim.tutorial_old_canvas, old_x, 0)
                 love.graphics.setBlendMode("alpha", "alphamultiply")
             end
         end
@@ -10773,7 +9501,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
             local px = dx - pill_w / 2
             local py = dots_y - pill_h / 2
             love.graphics.setColor(active_dot_color[1], active_dot_color[2], active_dot_color[3], 1.0)
-            roundedRect("fill", px, py, pill_w, pill_h, pill_h / 2)
+            renderer._fn.roundedRect("fill", px, py, pill_w, pill_h, pill_h / 2)
         else
             -- Inactive page dot
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.35)
@@ -10786,7 +9514,7 @@ function renderer.drawTutorial(page, skip_transition, static_only)
     local badge_y = h - badge_h - math.floor(7 * scale)
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
 
     -- Build action list: B to exit, Y to switch theme
     local actions = renderer._tutorial.actions
@@ -10821,17 +9549,17 @@ function renderer.drawTutorial(page, skip_transition, static_only)
         right_x = right_x - item_gap
     end
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- ============================================================================
@@ -10857,7 +9585,7 @@ function renderer.getMainMenuOptions()
 end
 
 -- Shared layout and row renderer for Settings, Audio & Haptics, and Secret Menu
-local function calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_options, min_card_w)
+function renderer._fn.calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_options, min_card_w)
     selection = math.max(1, math.min(#options, selection or 1))
     local f_title = font_cheats_title or font_title
     local f_row = font_message or font_score
@@ -10958,15 +9686,15 @@ local function calculateOptionPanelLayout(options, selection, w, h, scale, title
     }
 end
 
-local function drawOptionPanelCardAndPill(layout, scale, anim_x, anim_y, anim_w, anim_h)
+function renderer._fn.drawOptionPanelCardAndPill(layout, scale, anim_x, anim_y, anim_w, anim_h)
     local is_matrix = (_G.theme == "matrix")
     local card_r = math.floor(12 * scale)
 
     love.graphics.setColor(board_color[1], board_color[2], board_color[3], is_matrix and 0.28 or 0.24)
-    roundedRect("fill", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
+    renderer._fn.roundedRect("fill", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.45 or 0.24)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-    roundedRect("line", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
+    renderer._fn.roundedRect("line", layout.card_x, layout.card_y, layout.card_w, layout.card_h, card_r)
 
     local t_sel = love.timer and love.timer.getTime() or 0
     local sel_pulse = 0.5 + 0.5 * math.sin(t_sel * 3.0)
@@ -10976,7 +9704,7 @@ local function drawOptionPanelCardAndPill(layout, scale, anim_x, anim_y, anim_w,
         local glow_pad = math.floor(3 * scale)
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.25 + 0.15 * sel_pulse)
         love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-        roundedRect("line", anim_x - glow_pad, anim_y - glow_pad, anim_w + glow_pad * 2, anim_h + glow_pad * 2, pill_r + glow_pad)
+        renderer._fn.roundedRect("line", anim_x - glow_pad, anim_y - glow_pad, anim_w + glow_pad * 2, anim_h + glow_pad * 2, pill_r + glow_pad)
     else
         local g_outer = math.floor(4 * scale)
         local g_inner = math.floor(2 * scale)
@@ -10987,31 +9715,31 @@ local function drawOptionPanelCardAndPill(layout, scale, anim_x, anim_y, anim_w,
     end
 
     love.graphics.setColor(help_key_color)
-    drawSelectionPill(anim_x, anim_y, anim_w, anim_h, pill_r)
+    renderer._fn.drawSelectionPill(anim_x, anim_y, anim_w, anim_h, pill_r)
 end
 
-local function drawOptionPanelCardSynced(layout, scale)
-    menu_anim_target_x = layout.target_ox
-    menu_anim_target_y = layout.target_oy
-    menu_anim_target_w = layout.target_ow
-    menu_anim_target_h = layout.target_oh
+function renderer._fn.drawOptionPanelCardSynced(layout, scale)
+    renderer._ui_anim.menu_anim_target_x = layout.target_ox
+    renderer._ui_anim.menu_anim_target_y = layout.target_oy
+    renderer._ui_anim.menu_anim_target_w = layout.target_ow
+    renderer._ui_anim.menu_anim_target_h = layout.target_oh
 
     if not _G.screen_transitions then
-        menu_anim_x = layout.target_ox
-        menu_anim_y = layout.target_oy
-        menu_anim_w = layout.target_ow
-        menu_anim_h = layout.target_oh
+        renderer._ui_anim.menu_anim_x = layout.target_ox
+        renderer._ui_anim.menu_anim_y = layout.target_oy
+        renderer._ui_anim.menu_anim_w = layout.target_ow
+        renderer._ui_anim.menu_anim_h = layout.target_oh
     else
-        if not menu_anim_x then menu_anim_x = layout.target_ox end
-        if not menu_anim_y then menu_anim_y = layout.target_oy end
-        if not menu_anim_w then menu_anim_w = layout.target_ow end
-        if not menu_anim_h then menu_anim_h = layout.target_oh end
+        if not renderer._ui_anim.menu_anim_x then renderer._ui_anim.menu_anim_x = layout.target_ox end
+        if not renderer._ui_anim.menu_anim_y then renderer._ui_anim.menu_anim_y = layout.target_oy end
+        if not renderer._ui_anim.menu_anim_w then renderer._ui_anim.menu_anim_w = layout.target_ow end
+        if not renderer._ui_anim.menu_anim_h then renderer._ui_anim.menu_anim_h = layout.target_oh end
     end
 
-    drawOptionPanelCardAndPill(layout, scale, menu_anim_x, menu_anim_y, menu_anim_w, menu_anim_h)
+    renderer._fn.drawOptionPanelCardAndPill(layout, scale, renderer._ui_anim.menu_anim_x, renderer._ui_anim.menu_anim_y, renderer._ui_anim.menu_anim_w, renderer._ui_anim.menu_anim_h)
 end
 
-local option_chip_anim = {
+renderer._ui_anim.option_chip_anim = {
     screen = nil,
     prev_keys = {},
     prev_labels = {},
@@ -11022,19 +9750,19 @@ local option_chip_anim = {
 
 function renderer._resetOptionChipAnim(keep_screen, preserve_forced)
     if not keep_screen then
-        option_chip_anim.screen = nil
-        option_chip_anim.prev_keys = {}
+        renderer._ui_anim.option_chip_anim.screen = nil
+        renderer._ui_anim.option_chip_anim.prev_keys = {}
     end
-    local keep_idx = preserve_forced and option_chip_anim.force_idx or nil
-    if keep_idx and option_chip_anim.timers[keep_idx] then
-        local kt = option_chip_anim.timers[keep_idx]
-        local kl = option_chip_anim.prev_labels[keep_idx]
-        option_chip_anim.prev_labels = { [keep_idx] = kl }
-        option_chip_anim.timers = { [keep_idx] = kt }
+    local keep_idx = preserve_forced and renderer._ui_anim.option_chip_anim.force_idx or nil
+    if keep_idx and renderer._ui_anim.option_chip_anim.timers[keep_idx] then
+        local kt = renderer._ui_anim.option_chip_anim.timers[keep_idx]
+        local kl = renderer._ui_anim.option_chip_anim.prev_labels[keep_idx]
+        renderer._ui_anim.option_chip_anim.prev_labels = { [keep_idx] = kl }
+        renderer._ui_anim.option_chip_anim.timers = { [keep_idx] = kt }
     else
-        option_chip_anim.prev_labels = {}
-        option_chip_anim.timers = {}
-        option_chip_anim.force_idx = nil
+        renderer._ui_anim.option_chip_anim.prev_labels = {}
+        renderer._ui_anim.option_chip_anim.timers = {}
+        renderer._ui_anim.option_chip_anim.force_idx = nil
     end
     if renderer._studio then
         renderer._studio.row_anim = {}
@@ -11042,16 +9770,16 @@ function renderer._resetOptionChipAnim(keep_screen, preserve_forced)
 end
 
 function renderer._tickOptionChipAnim(dt)
-    for k, t in pairs(option_chip_anim.timers) do
+    for k, t in pairs(renderer._ui_anim.option_chip_anim.timers) do
         local rem = t - dt
         if rem <= 0 then
-            option_chip_anim.timers[k] = nil
-            option_chip_anim.prev_labels[k] = nil
-            if option_chip_anim.force_idx == k then
-                option_chip_anim.force_idx = nil
+            renderer._ui_anim.option_chip_anim.timers[k] = nil
+            renderer._ui_anim.option_chip_anim.prev_labels[k] = nil
+            if renderer._ui_anim.option_chip_anim.force_idx == k then
+                renderer._ui_anim.option_chip_anim.force_idx = nil
             end
         else
-            option_chip_anim.timers[k] = rem
+            renderer._ui_anim.option_chip_anim.timers[k] = rem
         end
     end
     if renderer._studio and renderer._studio.row_anim then
@@ -11064,9 +9792,9 @@ function renderer._tickOptionChipAnim(dt)
     end
 end
 
-local function drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+function renderer._fn.drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
     local active = (anim_t ~= nil and anim_t > 0)
-    local prog = active and math.max(0, math.min(1, 1 - anim_t / option_chip_anim.dur)) or 0
+    local prog = active and math.max(0, math.min(1, 1 - anim_t / renderer._ui_anim.option_chip_anim.dur)) or 0
     local bounce = active and math.sin(prog * math.pi) or 0
     local ease = active and (1 - (1 - prog) ^ 3) or 1
 
@@ -11096,7 +9824,7 @@ local function drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, sc
     end
 
     love.graphics.setFont(f_val)
-    local base_ty = getFooterLabelY(chip_y, chip_h, f_val)
+    local base_ty = renderer._fn.getFooterLabelY(chip_y, chip_h, f_val)
     local slide_d = math.floor(4 * scale)
     if active and prev_disp and prev_disp ~= "" and prev_disp ~= disp then
         local prev_w = f_val:getWidth(prev_disp)
@@ -11114,7 +9842,7 @@ local function drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, sc
     love.graphics.pop()
 end
 
-local function drawOptionPanelHeaderAndRows(w, scale, layout)
+function renderer._fn.drawOptionPanelHeaderAndRows(w, scale, layout)
     local is_matrix = (_G.theme == "matrix")
     local options = layout.options
     local selection = layout.selection
@@ -11123,17 +9851,17 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
     local f_val = layout.f_val
 
     local panel_id = layout.title_text .. ":" .. tostring(#options)
-    if option_chip_anim.screen ~= panel_id then
-        option_chip_anim.screen = panel_id
-        option_chip_anim.prev_keys = {}
-        option_chip_anim.prev_labels = {}
-        option_chip_anim.timers = {}
-        option_chip_anim.force_idx = nil
+    if renderer._ui_anim.option_chip_anim.screen ~= panel_id then
+        renderer._ui_anim.option_chip_anim.screen = panel_id
+        renderer._ui_anim.option_chip_anim.prev_keys = {}
+        renderer._ui_anim.option_chip_anim.prev_labels = {}
+        renderer._ui_anim.option_chip_anim.timers = {}
+        renderer._ui_anim.option_chip_anim.force_idx = nil
     end
     if not _G.screen_transitions then
         renderer._resetOptionChipAnim(true, true)
     else
-        option_chip_anim.force_idx = nil
+        renderer._ui_anim.option_chip_anim.force_idx = nil
     end
 
     -- Centered display heading using the shared top bar
@@ -11149,9 +9877,9 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
     local right_x = layout.row_x + layout.row_w - pad_x
     local bg_lum = 0.299 * (bg_color[1] or 0) + 0.587 * (bg_color[2] or 0) + 0.114 * (bg_color[3] or 0)
     local danger_col = is_matrix and ui_text or ((bg_lum > 0.48) and {0.76, 0.18, 0.18} or {0.98, 0.45, 0.45})
-    local card_bg = blendRgb(bg_color, board_color, is_matrix and 0.28 or 0.24)
+    local card_bg = renderer._fn.blendRgb(bg_color, board_color, is_matrix and 0.28 or 0.24)
     local val_pill_a = is_matrix and 0.60 or 0.72
-    local val_pill_bg = blendRgb(card_bg, board_color, val_pill_a)
+    local val_pill_bg = renderer._fn.blendRgb(card_bg, board_color, val_pill_a)
     local val_pill_txt = renderer.getContrastTextColor(val_pill_bg, ui_text, dark_text)
 
     -- Find first trailing action row for subtle divider line
@@ -11176,9 +9904,9 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
         local raw_lbl, raw_val = opt:match("^(.-):%s*(.+)$")
         local label_txt = raw_lbl or opt
         local widget_reserve = math.floor(24 * scale)
-        local prev_k = option_chip_anim.prev_keys[i]
+        local prev_k = renderer._ui_anim.option_chip_anim.prev_keys[i]
         if prev_k == nil then
-            option_chip_anim.prev_keys[i] = opt
+            renderer._ui_anim.option_chip_anim.prev_keys[i] = opt
         elseif prev_k ~= opt then
             local _, pval = prev_k:match("^(.-):%s*(.+)$")
             if pval == "On" or pval == "ON" then
@@ -11186,18 +9914,18 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
             elseif pval == "Off" or pval == "OFF" then
                 pval = "OFF"
             end
-            option_chip_anim.prev_keys[i] = opt
+            renderer._ui_anim.option_chip_anim.prev_keys[i] = opt
             local turning_off_trans = (prev_k == "Transitions: On" and opt == "Transitions: Off")
             if _G.screen_transitions or turning_off_trans then
-                option_chip_anim.prev_labels[i] = pval
-                option_chip_anim.timers[i] = option_chip_anim.dur
+                renderer._ui_anim.option_chip_anim.prev_labels[i] = pval
+                renderer._ui_anim.option_chip_anim.timers[i] = renderer._ui_anim.option_chip_anim.dur
                 if turning_off_trans then
-                    option_chip_anim.force_idx = i
+                    renderer._ui_anim.option_chip_anim.force_idx = i
                 end
             end
         end
-        local anim_t = (_G.screen_transitions or option_chip_anim.force_idx == i) and option_chip_anim.timers[i] or nil
-        local prev_disp = anim_t and option_chip_anim.prev_labels[i] or nil
+        local anim_t = (_G.screen_transitions or renderer._ui_anim.option_chip_anim.force_idx == i) and renderer._ui_anim.option_chip_anim.timers[i] or nil
+        local prev_disp = anim_t and renderer._ui_anim.option_chip_anim.prev_labels[i] or nil
 
         -- Right-side control widget
         if raw_val then
@@ -11229,7 +9957,7 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
                     txt_col = {ui_text[1], ui_text[2], ui_text[3], 0.56}
                 end
                 local glow_col = is_sel and help_key_text or help_key_color
-                drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+                renderer._fn.drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, disp, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
                 widget_reserve = chip_w + math.floor(14 * scale)
             else
                 love.graphics.setFont(f_val)
@@ -11251,7 +9979,7 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
                     txt_col = {val_pill_txt[1], val_pill_txt[2], val_pill_txt[3], 0.92}
                 end
                 local glow_col = is_sel and help_key_text or help_key_color
-                drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, raw_val, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
+                renderer._fn.drawAnimatedOptionChip(chip_x, chip_y, chip_w, chip_h, chip_r, scale, f_val, raw_val, prev_disp, anim_t, fill_col, border_col, txt_col, glow_col)
                 widget_reserve = chip_w + math.floor(14 * scale)
             end
         elseif opt == "Audio & Haptics" then
@@ -11269,7 +9997,7 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
         -- Left-aligned option label clipped cleanly before right widget
         love.graphics.setFont(f_row)
         local max_lbl_w = math.max(40, layout.row_w - pad_x * 2 - widget_reserve)
-        local display = truncateUtf8ToWidth(label_txt, f_row, max_lbl_w)
+        local display = renderer._fn.truncateUtf8ToWidth(label_txt, f_row, max_lbl_w)
 
         if is_sel then
             love.graphics.setColor(help_key_text)
@@ -11280,7 +10008,7 @@ local function drawOptionPanelHeaderAndRows(w, scale, layout)
         else
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.92)
         end
-        love.graphics.print(display, left_x, getFooterLabelY(ry, layout.row_h, f_row))
+        love.graphics.print(display, left_x, renderer._fn.getFooterLabelY(ry, layout.row_h, f_row))
     end
 end
 
@@ -11351,7 +10079,7 @@ function renderer.calculateSettingsLayout(selection, w, h, scale)
     local title_text = is_audio and "AUDIO & HAPTICS" or "SETTINGS"
     local fit_opts = is_audio and audio_max_options or max_options
     local min_w = is_audio and math.floor(300 * scale) or math.floor(420 * scale)
-    return calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_opts, min_w)
+    return renderer._fn.calculateOptionPanelLayout(options, selection, w, h, scale, title_text, fit_opts, min_w)
 end
 
 -- Render settings text, header and badges without pill or background
@@ -11359,7 +10087,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
     layout = layout or renderer.calculateSettingsLayout(selection, w, h, scale)
     selection = layout.selection
 
-    drawOptionPanelHeaderAndRows(w, scale, layout)
+    renderer._fn.drawOptionPanelHeaderAndRows(w, scale, layout)
 
     local item_gap = math.floor(10 * scale)
     local label_gap = math.floor(4 * scale)
@@ -11367,7 +10095,7 @@ function renderer.drawSettingsElements(selection, w, h, scale, layout)
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
     drawKeyBadge("DPAD", dpad_x, layout.badge_y + (layout.badge_h - dpad_size) / 2, dpad_size, dpad_size)
-    local lbl_y = getFooterLabelY(layout.badge_y, layout.badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(layout.badge_y, layout.badge_h, font_help_label)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
     love.graphics.setColor(ui_text)
@@ -11406,12 +10134,12 @@ function renderer.drawSettings(selection, skip_transition)
     local layout = renderer.calculateSettingsLayout(selection, w, h, scale)
     selection = layout.selection
 
-    drawOptionPanelCardSynced(layout, scale)
+    renderer._fn.drawOptionPanelCardSynced(layout, scale)
 
     renderer.drawSettingsElements(selection, w, h, scale, layout)
 
-    if _G.reset_progress_confirm or modals.reset.state ~= "closed" or modals.reset.anim > 0 then
-        local t = _G.screen_transitions and modals.reset.anim or 1
+    if _G.reset_progress_confirm or renderer._ui_anim.modals.reset.state ~= "closed" or renderer._ui_anim.modals.reset.anim > 0 then
+        local t = _G.screen_transitions and renderer._ui_anim.modals.reset.anim or 1
         if t > 0 then
             local mw = math.min(w - math.floor(24 * scale), math.floor(460 * scale))
             local pad_x = math.floor(18 * scale)
@@ -11428,7 +10156,7 @@ function renderer.drawSettings(selection, skip_transition)
             local badge_h = math.floor(28 * scale)
             local mh = header_h + math.floor(10 * scale) + body_h + math.floor(14 * scale) + badge_h + pad_y
 
-            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local card = renderer._ui_anim.modals.beginCard(w, h, scale, mw, mh, t)
             local mx, my = card.mx, card.my
             local card_alpha = card.card_alpha
 
@@ -11449,10 +10177,10 @@ function renderer.drawSettings(selection, skip_transition)
             local box_y = my + header_h + math.floor(10 * scale)
             local box_w = mw - pad_x * 2
             love.graphics.setColor(card.inner_box_bg)
-            roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            renderer._fn.roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
             love.graphics.setColor(card.inner_box_border)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            renderer._fn.roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
 
             love.graphics.setFont(f_body)
             love.graphics.setColor(card.text_body)
@@ -11471,7 +10199,7 @@ function renderer.drawSettings(selection, skip_transition)
             local confirm_lbl_w = f_body:getWidth(confirm_lbl)
             local cancel_w = cancel_key_w + label_gap + cancel_lbl_w
             local confirm_w = confirm_key_w + label_gap + confirm_lbl_w
-            local lbl_y = getFooterLabelY(btn_y, badge_h, f_body)
+            local lbl_y = renderer._fn.getFooterLabelY(btn_y, badge_h, f_body)
 
             local right_x = mx + mw - pad_x
             local confirm_lbl_x = right_x - confirm_lbl_w
@@ -11498,21 +10226,21 @@ function renderer.drawSettings(selection, skip_transition)
     end
 
     if not skip_transition then
-        modals.drawCleanSweep(w, h, scale)
+        renderer._ui_anim.modals.drawCleanSweep(w, h, scale)
     end
 
     -- Theme transition overlay
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 function renderer.drawMainMenu(selection, skip_transition)
@@ -11565,34 +10293,34 @@ function renderer.drawMainMenu(selection, skip_transition)
 
         local canvas_w = math.max(2, math.ceil(tile_size * 2))
         local canvas_h = math.max(2, math.ceil(tile_size * 2))
-        local c_bg = getTileColor(2048)
-        local c_txt = getTileTextColor(2048)
+        local c_bg = renderer._fn.getTileColor(2048)
+        local c_txt = renderer._fn.getTileTextColor(2048)
         local is_matrix = (_G.theme == "matrix")
         local c1, c2, c3, c4 = c_bg[1] or 0, c_bg[2] or 0, c_bg[3] or 0, c_bg[4] or 1
         local t1, t2, t3, t4 = c_txt[1] or 0, c_txt[2] or 0, c_txt[3] or 0, c_txt[4] or 1
         local ml = renderer._cache.menu_logo
-        local dirty = not ml or not menu_logo_canvas
+        local dirty = not ml or not renderer._media.menu_logo_canvas
             or ml.tile_size ~= tile_size or ml.scale ~= scale or ml.is_matrix ~= is_matrix
             or ml.c1 ~= c1 or ml.c2 ~= c2 or ml.c3 ~= c3 or ml.c4 ~= c4
             or ml.t1 ~= t1 or ml.t2 ~= t2 or ml.t3 ~= t3 or ml.t4 ~= t4
 
         if dirty then
-            if not menu_logo_canvas or menu_logo_canvas:getWidth() < canvas_w or menu_logo_canvas:getHeight() < canvas_h then
-                local new_w = menu_logo_canvas and math.max(menu_logo_canvas:getWidth(), canvas_w) or canvas_w
-                local new_h = menu_logo_canvas and math.max(menu_logo_canvas:getHeight(), canvas_h) or canvas_h
-                menu_logo_canvas = love.graphics.newCanvas(new_w, new_h)
-                menu_logo_canvas:setFilter("linear", "linear")
+            if not renderer._media.menu_logo_canvas or renderer._media.menu_logo_canvas:getWidth() < canvas_w or renderer._media.menu_logo_canvas:getHeight() < canvas_h then
+                local new_w = renderer._media.menu_logo_canvas and math.max(renderer._media.menu_logo_canvas:getWidth(), canvas_w) or canvas_w
+                local new_h = renderer._media.menu_logo_canvas and math.max(renderer._media.menu_logo_canvas:getHeight(), canvas_h) or canvas_h
+                renderer._media.menu_logo_canvas = love.graphics.newCanvas(new_w, new_h)
+                renderer._media.menu_logo_canvas:setFilter("linear", "linear")
             end
-            if not menu_logo_quad then
-                menu_logo_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
+            if not renderer._media.menu_logo_quad then
+                renderer._media.menu_logo_quad = love.graphics.newQuad(0, 0, canvas_w, canvas_h, renderer._media.menu_logo_canvas:getDimensions())
             else
-                menu_logo_quad:setViewport(0, 0, canvas_w, canvas_h, menu_logo_canvas:getDimensions())
+                renderer._media.menu_logo_quad:setViewport(0, 0, canvas_w, canvas_h, renderer._media.menu_logo_canvas:getDimensions())
             end
 
             local old_canvas = love.graphics.getCanvas()
             local sx, sy, sw, sh = love.graphics.getScissor()
             love.graphics.setScissor()
-            love.graphics.setCanvas(menu_logo_canvas)
+            love.graphics.setCanvas(renderer._media.menu_logo_canvas)
             love.graphics.clear(0, 0, 0, 0)
             love.graphics.push("all")
             love.graphics.origin()
@@ -11603,7 +10331,7 @@ function renderer.drawMainMenu(selection, skip_transition)
 
             -- Draw tile background
             love.graphics.setColor(c_bg)
-            roundedRect("fill", tile_x, tile_y, tile_size, tile_size, tile_size * 0.12)
+            renderer._fn.roundedRect("fill", tile_x, tile_y, tile_size, tile_size, tile_size * 0.12)
 
             -- Draw "2048" and "PLUS" text matching the new logo
             love.graphics.setColor(c_txt)
@@ -11659,7 +10387,7 @@ function renderer.drawMainMenu(selection, skip_transition)
         if _G.theme == "matrix" then
             love.graphics.setColor(c_bg[1] or 0, c_bg[2] or 1, c_bg[3] or 0, 0.22)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", tile_x - math.floor(5 * scale), tile_y - math.floor(5 * scale), tile_size + math.floor(10 * scale), tile_size + math.floor(10 * scale), tile_size * 0.16)
+            renderer._fn.roundedRect("line", tile_x - math.floor(5 * scale), tile_y - math.floor(5 * scale), tile_size + math.floor(10 * scale), tile_size + math.floor(10 * scale), tile_size * 0.16)
         else
             local g1 = math.floor(10 * scale)
             local g2 = math.floor(5 * scale)
@@ -11671,7 +10399,7 @@ function renderer.drawMainMenu(selection, skip_transition)
 
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("alpha", "premultiplied")
-        love.graphics.draw(menu_logo_canvas, menu_logo_quad, tile_x, tile_y, 0, 0.5, 0.5)
+        love.graphics.draw(renderer._media.menu_logo_canvas, renderer._media.menu_logo_quad, tile_x, tile_y, 0, 0.5, 0.5)
         love.graphics.setBlendMode("alpha", "alphamultiply")
     end
 
@@ -11703,19 +10431,19 @@ function renderer.drawMainMenu(selection, skip_transition)
     local target_ow = math.floor(math.min(row_w, math.max(math.floor(72 * scale), math.ceil(font_message:getWidth(sel_opt)) + text_pad_x * 2)))
     local target_oy, target_oh = renderer._getSelectionPillBounds(menu_start_y + (selection - 1) * gap, fh, scale)
 
-    menu_anim_target_y = target_oy
-    menu_anim_target_x = target_ox
-    menu_anim_target_w = target_ow
+    renderer._ui_anim.menu_anim_target_y = target_oy
+    renderer._ui_anim.menu_anim_target_x = target_ox
+    renderer._ui_anim.menu_anim_target_w = target_ow
 
-    if not menu_anim_y then menu_anim_y = target_oy end
-    if not menu_anim_x then menu_anim_x = target_ox end
-    if not menu_anim_w then menu_anim_w = target_ow end
+    if not renderer._ui_anim.menu_anim_y then renderer._ui_anim.menu_anim_y = target_oy end
+    if not renderer._ui_anim.menu_anim_x then renderer._ui_anim.menu_anim_x = target_ox end
+    if not renderer._ui_anim.menu_anim_w then renderer._ui_anim.menu_anim_w = target_ow end
 
     love.graphics.setColor(board_color[1], board_color[2], board_color[3], is_matrix and 0.28 or 0.24)
-    roundedRect("fill", card_x, card_y, card_w, card_h, math.floor(12 * scale))
+    renderer._fn.roundedRect("fill", card_x, card_y, card_w, card_h, math.floor(12 * scale))
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_matrix and 0.45 or 0.22)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-    roundedRect("line", card_x, card_y, card_w, card_h, math.floor(12 * scale))
+    renderer._fn.roundedRect("line", card_x, card_y, card_w, card_h, math.floor(12 * scale))
 
     local t_sel = love.timer and love.timer.getTime() or 0
     local sel_pulse = 0.5 + 0.5 * math.sin(t_sel * 3.0)
@@ -11726,18 +10454,18 @@ function renderer.drawMainMenu(selection, skip_transition)
         local glow_pad = math.floor(3 * scale)
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.25 + 0.15 * sel_pulse)
         love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-        roundedRect("line", menu_anim_x - glow_pad, menu_anim_y - glow_pad, menu_anim_w + glow_pad * 2, target_oh + glow_pad * 2, pill_r + glow_pad)
+        renderer._fn.roundedRect("line", renderer._ui_anim.menu_anim_x - glow_pad, renderer._ui_anim.menu_anim_y - glow_pad, renderer._ui_anim.menu_anim_w + glow_pad * 2, target_oh + glow_pad * 2, pill_r + glow_pad)
     else
         local g_outer = math.floor(4 * scale)
         local g_inner = math.floor(2 * scale)
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.10 + 0.05 * sel_pulse)
-        love.graphics.rectangle("fill", menu_anim_x - g_outer, menu_anim_y - g_outer, menu_anim_w + g_outer * 2, target_oh + g_outer * 2, pill_r + g_outer)
+        love.graphics.rectangle("fill", renderer._ui_anim.menu_anim_x - g_outer, renderer._ui_anim.menu_anim_y - g_outer, renderer._ui_anim.menu_anim_w + g_outer * 2, target_oh + g_outer * 2, pill_r + g_outer)
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.18 + 0.07 * sel_pulse)
-        love.graphics.rectangle("fill", menu_anim_x - g_inner, menu_anim_y - g_inner, menu_anim_w + g_inner * 2, target_oh + g_inner * 2, pill_r + g_inner)
+        love.graphics.rectangle("fill", renderer._ui_anim.menu_anim_x - g_inner, renderer._ui_anim.menu_anim_y - g_inner, renderer._ui_anim.menu_anim_w + g_inner * 2, target_oh + g_inner * 2, pill_r + g_inner)
     end
 
     love.graphics.setColor(help_key_color)
-    drawSelectionPill(menu_anim_x, menu_anim_y, menu_anim_w, target_oh, pill_r)
+    renderer._fn.drawSelectionPill(renderer._ui_anim.menu_anim_x, renderer._ui_anim.menu_anim_y, renderer._ui_anim.menu_anim_w, target_oh, pill_r)
 
     love.graphics.setFont(font_message)
     for i, opt in ipairs(options) do
@@ -11757,13 +10485,13 @@ function renderer.drawMainMenu(selection, skip_transition)
     local label_gap = math.floor(4 * scale)
 
     -- Suppress background footer tactile press while the Secret Info modal owns input
-    modals.suppress_badge_press = (_G.secret_info_modal or modals.secret_info.state ~= "closed") and true or false
+    renderer._ui_anim.modals.suppress_badge_press = (_G.secret_info_modal or renderer._ui_anim.modals.secret_info.state ~= "closed") and true or false
 
     -- DPAD on the left
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
     drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
     love.graphics.setColor(ui_text)
@@ -11810,11 +10538,11 @@ function renderer.drawMainMenu(selection, skip_transition)
     love.graphics.print(r1_text, r1_x, r1_y + (icon_size - r1_h) / 2)
     
     -- Draw icon if loaded
-    if store_icon then
-        love.graphics.setShader(icon_shader)
-        local sw = icon_size / store_icon:getWidth()
-        local sh = icon_size / store_icon:getHeight()
-        love.graphics.draw(store_icon, r1_x + r1_w, r1_y, 0, sw, sh)
+    if renderer._media.store_icon then
+        love.graphics.setShader(renderer._media.icon_shader)
+        local sw = icon_size / renderer._media.store_icon:getWidth()
+        local sh = icon_size / renderer._media.store_icon:getHeight()
+        love.graphics.draw(renderer._media.store_icon, r1_x + r1_w, r1_y, 0, sw, sh)
         love.graphics.setShader()
     end
 
@@ -11825,9 +10553,9 @@ function renderer.drawMainMenu(selection, skip_transition)
         local l1_h = font_help_label:getHeight()
         local cursor = l1_x
 
-        local j_img = music_icon or (item_icons and item_icons["music"]) or (item_icons and item_icons["jukebox"])
+        local j_img = renderer._media.music_icon or (renderer._media.item_icons and renderer._media.item_icons["music"]) or (renderer._media.item_icons and renderer._media.item_icons["jukebox"])
         if j_img then
-            love.graphics.setShader(icon_shader)
+            love.graphics.setShader(renderer._media.icon_shader)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.8)
             local sw = icon_size / j_img:getWidth()
             local sh = icon_size / j_img:getHeight()
@@ -11851,7 +10579,7 @@ function renderer.drawMainMenu(selection, skip_transition)
         local row_h = math.max(font_h, coin_sz)
         -- Right-align to same edge as the store icon row above
         local right_edge = r1_x + r1_w + icon_size
-        local total_c_w = c_w + (coin_icon and (coin_sz + math.floor(4 * scale)) or 0)
+        local total_c_w = c_w + (renderer._media.coin_icon and (coin_sz + math.floor(4 * scale)) or 0)
         local coin_x = right_edge - total_c_w
         local coin_row_y = r1_y + icon_size + math.floor(7 * scale)
         local text_y = coin_row_y + math.floor((row_h - font_h) / 2) - 1.5 * scale
@@ -11861,38 +10589,38 @@ function renderer.drawMainMenu(selection, skip_transition)
         love.graphics.setFont(font_help_label)
         love.graphics.print(coin_text, coin_x, text_y)
 
-        if coin_icon then
+        if renderer._media.coin_icon then
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85)
-            love.graphics.setShader(icon_shader)
-            local sw = coin_sz / coin_icon:getWidth()
-            local sh = coin_sz / coin_icon:getHeight()
-            love.graphics.draw(coin_icon, coin_x + c_w + math.floor(4 * scale), icon_top, 0, sw, sh)
+            love.graphics.setShader(renderer._media.icon_shader)
+            local sw = coin_sz / renderer._media.coin_icon:getWidth()
+            local sh = coin_sz / renderer._media.coin_icon:getHeight()
+            love.graphics.draw(renderer._media.coin_icon, coin_x + c_w + math.floor(4 * scale), icon_top, 0, sw, sh)
             love.graphics.setShader()
         end
     end
 
 
     if not skip_transition then
-        modals.drawCleanSweep(w, h, scale)
+        renderer._ui_anim.modals.drawCleanSweep(w, h, scale)
     end
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- ============================================================================
 -- Arcade Menu Icons
 -- ============================================================================
-local function drawLock(cx, cy, scale)
+function renderer._fn.drawLock(cx, cy, scale)
     local w = math.floor(22 * scale)
     local h = math.floor(16 * scale)
     local r = math.floor(6 * scale)
@@ -11917,8 +10645,8 @@ local function drawLock(cx, cy, scale)
     love.graphics.pop()
 end
 
-local function drawModeCardIcon(icon_key, cx, cy, sz, scale, select_factor, r_acc, g_acc, b_acc)
-    local img = mode_icons[icon_key]
+function renderer._fn.drawModeCardIcon(icon_key, cx, cy, sz, scale, select_factor, r_acc, g_acc, b_acc)
+    local img = renderer._media.mode_icons[icon_key]
     if not img and icon_key ~= "huge" then return end
 
     select_factor = select_factor or 0.0
@@ -11963,12 +10691,12 @@ local function drawModeCardIcon(icon_key, cx, cy, sz, scale, select_factor, r_ac
 
     -- Icon tinting with icon shader
     love.graphics.push("all")
-    if icon_shader then love.graphics.setShader(icon_shader) end
+    if renderer._media.icon_shader then love.graphics.setShader(renderer._media.icon_shader) end
 
     love.graphics.setColor(r, g, b, alpha)
     love.graphics.draw(img, cx, cy, 0, s, s, ox, oy)
 
-    if icon_shader then love.graphics.setShader() end
+    if renderer._media.icon_shader then love.graphics.setShader() end
     love.graphics.pop()
 end
 
@@ -11982,8 +10710,8 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     renderer.drawMainMenu(current_menu_selection or 1, true)
 
     -- 2. Dim overlay
-    if arcade_menu_bg_alpha > 0 then
-        love.graphics.setColor(0, 0, 0, arcade_menu_bg_alpha)
+    if renderer._ui_anim.arcade_menu_bg_alpha > 0 then
+        love.graphics.setColor(0, 0, 0, renderer._ui_anim.arcade_menu_bg_alpha)
         love.graphics.rectangle("fill", 0, 0, w, h)
     end
 
@@ -12001,7 +10729,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     local panel_w = w - panel_pad_x * 2
 
     -- 4. Animate sliding up from bottom
-    local raw_offset = arcade_panel_y_offset
+    local raw_offset = renderer._ui_anim.arcade_panel_y_offset
     if raw_offset > panel_h then raw_offset = panel_h end
     local panel_y_base = h - panel_h
     local panel_y = panel_y_base + raw_offset
@@ -12012,14 +10740,14 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
 
     -- Glassy panel background
     love.graphics.setColor(0.04, 0.04, 0.08, 0.95)
-    roundedRect("fill", panel_x, panel_y, panel_w, panel_h, math.floor(18 * scale))
+    renderer._fn.roundedRect("fill", panel_x, panel_y, panel_w, panel_h, math.floor(18 * scale))
 
 
 
     -- Glassy border highlight
     love.graphics.setColor(1, 1, 1, 0.08)
     love.graphics.setLineWidth(math.floor(1.5 * scale))
-    roundedRect("line", panel_x, panel_y, panel_w, panel_h, math.floor(18 * scale))
+    renderer._fn.roundedRect("line", panel_x, panel_y, panel_w, panel_h, math.floor(18 * scale))
 
     -- Footer badge dimensions defined globally for both pages
     local badge_h_foot = math.floor(28 * scale)
@@ -12029,7 +10757,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     love.graphics.push("all")
     love.graphics.setScissor(panel_x, panel_y, panel_w, panel_h)
 
-    local page_shift = (panel_w + math.floor(24 * scale)) * panel_page_current
+    local page_shift = (panel_w + math.floor(24 * scale)) * renderer._ui_anim.panel_page_current
 
     -- === DRAW PAGE 0: PLAY SELECTION ===
     love.graphics.push()
@@ -12091,10 +10819,10 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         love.graphics.translate(-(cx_pos + card_w0 / 2), -(cy + card_h0 / 2))
 
         love.graphics.setColor(0.08, 0.08, 0.12, 0.6)
-        roundedRect("fill", cx_pos, cy, card_w0, card_h0, card_cr)
+        renderer._fn.roundedRect("fill", cx_pos, cy, card_w0, card_h0, card_cr)
         love.graphics.setColor(0.2, 0.22, 0.28, 0.35)
         love.graphics.setLineWidth(math.floor(1 * scale))
-        roundedRect("line", cx_pos, cy, card_w0, card_h0, card_cr)
+        renderer._fn.roundedRect("line", cx_pos, cy, card_w0, card_h0, card_cr)
 
         love.graphics.pop()
     end
@@ -12105,7 +10833,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local slide_t = math.max(0, 1 - raw_offset / math.max(1, panel_h * 0.5) - (active_idx - 1) * 0.05)
         local hl_scale = 0.92 + slide_t * 0.08
 
-        local sel_val = play_select_sel_current or play_select_selection or 1
+        local sel_val = renderer._ui_anim.play_select_sel_current or play_select_selection or 1
         local hl_x = panel_x + math.floor(16 * scale) + (sel_val - 1) * (card_w0 + card_gap)
         local hl_y = cards_top
 
@@ -12116,7 +10844,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
 
         -- Active selection background fill
         love.graphics.setColor(0.04, 0.12, 0.16, 0.85)
-        roundedRect("fill", hl_x, hl_y, card_w0, card_h0, card_cr)
+        renderer._fn.roundedRect("fill", hl_x, hl_y, card_w0, card_h0, card_cr)
 
         -- Active border with color morphing
         local r_hl, g_hl, b_hl
@@ -12139,7 +10867,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local pulse = 0.65 + 0.25 * math.sin(t * 5)
         love.graphics.setLineWidth(math.floor(2 * scale))
         love.graphics.setColor(r_hl, g_hl, b_hl, pulse)
-        roundedRect("line", hl_x, hl_y, card_w0, card_h0, card_cr)
+        renderer._fn.roundedRect("line", hl_x, hl_y, card_w0, card_h0, card_cr)
 
         love.graphics.pop()
     end
@@ -12148,7 +10876,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     for i, pm in ipairs(play_modes) do
         local cx_pos = panel_x + math.floor(16 * scale) + (i - 1) * (card_w0 + card_gap)
         local cy = cards_top
-        local sel_val = play_select_sel_current or play_select_selection or 1
+        local sel_val = renderer._ui_anim.play_select_sel_current or play_select_selection or 1
         local select_factor = math.max(0, 1 - math.abs(i - sel_val))
 
         local slide_t = math.max(0, 1 - raw_offset / math.max(1, panel_h * 0.5) - (i - 1) * 0.05)
@@ -12163,7 +10891,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local icon_cx = cx_pos + card_w0 / 2
         local icon_cy = cy + math.floor(44 * scale)
         local icon_sz = math.floor(46 * scale)
-        drawModeCardIcon(pm.icon, icon_cx, icon_cy, icon_sz, scale, select_factor, pm.accentR, pm.accentG, pm.accentB)
+        renderer._fn.drawModeCardIcon(pm.icon, icon_cx, icon_cy, icon_sz, scale, select_factor, pm.accentR, pm.accentG, pm.accentB)
 
         local name_y = cy + math.floor(78 * scale)
         love.graphics.setFont(font_score)
@@ -12205,14 +10933,14 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
             local bg_g = 0.10 + (pm.accentG * 0.18 - 0.10) * select_factor
             local bg_b = 0.16 + (pm.accentB * 0.18 - 0.16) * select_factor
             love.graphics.setColor(bg_r, bg_g, bg_b, 0.6)
-            roundedRect("fill", bx, badge_y, badge_w, badge_h, math.floor(6 * scale))
+            renderer._fn.roundedRect("fill", bx, badge_y, badge_w, badge_h, math.floor(6 * scale))
 
             local ln_r = 0.3 + (pm.accentR - 0.3) * select_factor
             local ln_g = 0.32 + (pm.accentG - 0.32) * select_factor
             local ln_b = 0.40 + (pm.accentB - 0.40) * select_factor
             local ln_a = 0.45 + 0.30 * select_factor
             love.graphics.setColor(ln_r, ln_g, ln_b, ln_a)
-            roundedRect("line", bx, badge_y, badge_w, badge_h, math.floor(6 * scale))
+            renderer._fn.roundedRect("line", bx, badge_y, badge_w, badge_h, math.floor(6 * scale))
 
             local tx_r = 0.72 + (pm.accentR - 0.72) * select_factor
             local tx_g = 0.74 + (pm.accentG - 0.74) * select_factor
@@ -12240,7 +10968,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     -- Left side DPAD badge
     local dpad_x = panel_x + math.floor(12 * scale)
     local dpad_size = math.floor(24 * scale)
-    local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
     drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
@@ -12340,16 +11068,16 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
 
         if mode.available then
             love.graphics.setColor(0.08, 0.08, 0.12, 0.6)
-            roundedRect("fill", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
+            renderer._fn.roundedRect("fill", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
             love.graphics.setColor(0.2, 0.22, 0.28, 0.35)
             love.graphics.setLineWidth(math.floor(1 * scale))
-            roundedRect("line", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
+            renderer._fn.roundedRect("line", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
         else
             love.graphics.setColor(0.05, 0.05, 0.08, 0.5)
-            roundedRect("fill", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
+            renderer._fn.roundedRect("fill", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
             love.graphics.setColor(0.15, 0.16, 0.20, 0.2)
             love.graphics.setLineWidth(math.floor(1 * scale))
-            roundedRect("line", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
+            renderer._fn.roundedRect("line", cx_pos, cy, card_w_arc, card_h_arc, card_cr)
         end
 
         love.graphics.pop()
@@ -12361,8 +11089,8 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local slide_t = math.max(0, 1 - raw_offset / math.max(1, panel_h * 0.5) - (active_idx - 1) * 0.05)
         local hl_scale = 0.92 + slide_t * 0.08
 
-        local col_val = arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
-        local row_val = arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
+        local col_val = renderer._ui_anim.arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
+        local row_val = renderer._ui_anim.arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
 
         local hl_x = panel_x + math.floor(16 * scale) + (col_val - 1) * (card_w_arc + card_gap)
         local hl_y = cards_top + (row_val - 1) * (card_h_arc + card_gap)
@@ -12374,7 +11102,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
 
         -- Selection background fill
         love.graphics.setColor(0.04, 0.12, 0.16, 0.85)
-        roundedRect("fill", hl_x, hl_y, card_w_arc, card_h_arc, card_cr)
+        renderer._fn.roundedRect("fill", hl_x, hl_y, card_w_arc, card_h_arc, card_cr)
 
         -- Bilinear color interpolation for Page 1 active border
         local c11 = {r = 0.95, g = 0.80, b = 0.10} -- Time Attack 1,1
@@ -12400,7 +11128,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local pulse = 0.65 + 0.25 * math.sin(t * 5)
         love.graphics.setLineWidth(math.floor(2 * scale))
         love.graphics.setColor(r_hl, g_hl, b_hl, pulse)
-        roundedRect("line", hl_x, hl_y, card_w_arc, card_h_arc, card_cr)
+        renderer._fn.roundedRect("line", hl_x, hl_y, card_w_arc, card_h_arc, card_cr)
 
         love.graphics.pop()
     end
@@ -12414,8 +11142,8 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local cy = cards_top + (row - 1) * (card_h_arc + card_gap)
 
         local active_idx = arcade_selection or 1
-        local col_val = arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
-        local row_val = arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
+        local col_val = renderer._ui_anim.arcade_sel_col_current or ((active_idx - 1) % 2 + 1)
+        local row_val = renderer._ui_anim.arcade_sel_row_current or (math.floor((active_idx - 1) / 2) + 1)
         local dist_x = math.abs(col - col_val)
         local dist_y = math.abs(row - row_val)
         local select_factor = math.max(0, 1 - dist_x) * math.max(0, 1 - dist_y)
@@ -12438,9 +11166,9 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
         local icon_cy = name_y + math.floor(font_score:getHeight() / 2) + math.floor(8 * scale)
         local icon_sz = math.floor(34 * scale)
         if mode.icon == "lock" then
-            drawLock(icon_cx, icon_cy, scale)
+            renderer._fn.drawLock(icon_cx, icon_cy, scale)
         else
-            drawModeCardIcon(mode.icon, icon_cx, icon_cy, icon_sz, scale, select_factor, mode.accentR, mode.accentG, mode.accentB)
+            renderer._fn.drawModeCardIcon(mode.icon, icon_cx, icon_cy, icon_sz, scale, select_factor, mode.accentR, mode.accentG, mode.accentB)
         end
 
         love.graphics.setFont(font_score)
@@ -12487,14 +11215,14 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
                 local bg_g = 0.10 + (mode.accentG * 0.18 - 0.10) * select_factor
                 local bg_b = 0.16 + (mode.accentB * 0.18 - 0.16) * select_factor
                 love.graphics.setColor(bg_r, bg_g, bg_b, 0.6)
-                roundedRect("fill", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
+                renderer._fn.roundedRect("fill", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
 
                 local ln_r = 0.3 + (mode.accentR - 0.3) * select_factor
                 local ln_g = 0.32 + (mode.accentG - 0.32) * select_factor
                 local ln_b = 0.40 + (mode.accentB - 0.40) * select_factor
                 local ln_a = 0.45 + 0.30 * select_factor
                 love.graphics.setColor(ln_r, ln_g, ln_b, ln_a)
-                roundedRect("line", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
+                renderer._fn.roundedRect("line", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
 
                 local tx_r = 0.72 + (mode.accentR - 0.72) * select_factor
                 local tx_g = 0.74 + (mode.accentG - 0.74) * select_factor
@@ -12502,9 +11230,9 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
                 love.graphics.setColor(tx_r, tx_g, tx_b, 0.95)
             else
                 love.graphics.setColor(0.12, 0.12, 0.18, 0.4)
-                roundedRect("fill", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
+                renderer._fn.roundedRect("fill", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
                 love.graphics.setColor(0.3, 0.32, 0.38, 0.4)
-                roundedRect("line", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
+                renderer._fn.roundedRect("line", bx, by, badge_w, badge_h, math.floor(badge_h / 2))
                 love.graphics.setColor(0.7, 0.72, 0.78, 0.9)
             end
             local text_bx = bx + math.floor((badge_w - btw) / 2)
@@ -12518,7 +11246,7 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     -- Page 1 Footer
     local dpad_x = panel_x + math.floor(12 * scale)
     local dpad_size = math.floor(24 * scale)
-    local lbl_y = getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y_foot, badge_h_foot, font_help_label)
     drawKeyBadge("DPAD", dpad_x, badge_y_foot + (badge_h_foot - dpad_size) / 2, dpad_size, dpad_size)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
@@ -12548,17 +11276,17 @@ function renderer.drawPlaySelectMenu(play_select_selection, arcade_selection, sk
     love.graphics.pop() -- End content viewport scissor/push
 
     -- Transition Overlay if needed
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- ============================================================================
@@ -12591,11 +11319,11 @@ function renderer.drawSecretMenu(selection, skip_transition)
         "Lock Secret Menu",
         "Back",
     }
-    local layout = calculateOptionPanelLayout(options, selection, w, h, scale, "SECRET MENU", max_secret_options, math.floor(360 * scale))
+    local layout = renderer._fn.calculateOptionPanelLayout(options, selection, w, h, scale, "SECRET MENU", max_secret_options, math.floor(360 * scale))
     selection = layout.selection
 
-    drawOptionPanelCardSynced(layout, scale)
-    drawOptionPanelHeaderAndRows(w, scale, layout)
+    renderer._fn.drawOptionPanelCardSynced(layout, scale)
+    renderer._fn.drawOptionPanelHeaderAndRows(w, scale, layout)
 
     -- Footer bar for Secret Menu
     local badge_h = math.floor(28 * scale)
@@ -12604,12 +11332,12 @@ function renderer.drawSecretMenu(selection, skip_transition)
     local label_gap = math.floor(4 * scale)
 
     -- Suppress background footer tactile press while the Secret Info modal owns input
-    modals.suppress_badge_press = (_G.secret_info_modal or modals.secret_info.state ~= "closed") and true or false
+    renderer._ui_anim.modals.suppress_badge_press = (_G.secret_info_modal or renderer._ui_anim.modals.secret_info.state ~= "closed") and true or false
 
     -- DPAD on the left
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
     drawKeyBadge("DPAD", dpad_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
@@ -12640,7 +11368,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
         right_x = right_x - item_gap
     end
 
-    modals.suppress_badge_press = false
+    renderer._ui_anim.modals.suppress_badge_press = false
 
     -- Top right R1 info icon matching Main Menu store icon placement and size
     love.graphics.setFont(font_help_label)
@@ -12655,7 +11383,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
     love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.8)
     love.graphics.print(r1_text, r1_x, r1_y + (icon_size - r1_h) / 2)
     if renderer._info_icon then
-        love.graphics.setShader(icon_shader)
+        love.graphics.setShader(renderer._media.icon_shader)
         local sw = icon_size / renderer._info_icon:getWidth()
         local sh = icon_size / renderer._info_icon:getHeight()
         love.graphics.draw(renderer._info_icon, r1_x + r1_w, r1_y, 0, sw, sh)
@@ -12663,8 +11391,8 @@ function renderer.drawSecretMenu(selection, skip_transition)
     end
     _G.secret_info_btn_bounds = { x = r1_x - math.floor(6 * scale), y = r1_y - math.floor(6 * scale), w = total_w + math.floor(12 * scale), h = icon_size + math.floor(12 * scale) }
 
-    if _G.secret_info_modal or modals.secret_info.state ~= "closed" or modals.secret_info.anim > 0 then
-        local t = _G.screen_transitions and modals.secret_info.anim or 1
+    if _G.secret_info_modal or renderer._ui_anim.modals.secret_info.state ~= "closed" or renderer._ui_anim.modals.secret_info.anim > 0 then
+        local t = _G.screen_transitions and renderer._ui_anim.modals.secret_info.anim or 1
         if t > 0 then
             local mw = math.min(w - math.floor(24 * scale), math.floor(460 * scale))
             local pad_x = math.floor(18 * scale)
@@ -12681,7 +11409,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
             local badge_h_m = math.floor(28 * scale)
             local mh = header_h + math.floor(10 * scale) + body_h + math.floor(14 * scale) + badge_h_m + pad_y
 
-            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local card = renderer._ui_anim.modals.beginCard(w, h, scale, mw, mh, t)
             local mx, my = card.mx, card.my
             local card_alpha = card.card_alpha
 
@@ -12699,10 +11427,10 @@ function renderer.drawSecretMenu(selection, skip_transition)
             local box_y = my + header_h + math.floor(10 * scale)
             local box_w = mw - pad_x * 2
             love.graphics.setColor(card.inner_box_bg)
-            roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            renderer._fn.roundedRect("fill", box_x, box_y, box_w, body_h, math.floor(8 * scale))
             love.graphics.setColor(card.inner_box_border)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
+            renderer._fn.roundedRect("line", box_x, box_y, box_w, body_h, math.floor(8 * scale))
 
             love.graphics.setFont(f_body)
             love.graphics.setColor(card.text_body)
@@ -12714,7 +11442,7 @@ function renderer.drawSecretMenu(selection, skip_transition)
             local close_lbl = "Close"
             love.graphics.setFont(f_body)
             local close_lbl_w = f_body:getWidth(close_lbl)
-            local m_lbl_y = getFooterLabelY(btn_y, badge_h_m, f_body)
+            local m_lbl_y = renderer._fn.getFooterLabelY(btn_y, badge_h_m, f_body)
 
             local rx = mx + mw - pad_x
             local close_lbl_x = rx - close_lbl_w
@@ -12731,20 +11459,20 @@ function renderer.drawSecretMenu(selection, skip_transition)
         _G.secret_info_close_btn_bounds = nil
     end
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
-local function getCheatNoticeText()
+function renderer._fn.getCheatNoticeText()
     local state = _G.appState
     if state == "CHEATS_MENU" then
         return "Lock to undo your crimes"
@@ -12810,8 +11538,8 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
                 if prev_font then love.graphics.setFont(prev_font) end
                 return
             end
-            if f and truncateUtf8ToWidth then
-                label = truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
+            if f and renderer._fn.truncateUtf8ToWidth then
+                label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
             end
             local tw = f and f:getWidth(label) or (#label * 8)
             local pill_w = tw + pad_x * 2
@@ -12832,8 +11560,8 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
                     if prev_font then love.graphics.setFont(prev_font) end
                     return
                 end
-                if f and truncateUtf8ToWidth then
-                    label = truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
+                if f and renderer._fn.truncateUtf8ToWidth then
+                    label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
                 end
             end
             pill_x = margin_x
@@ -12842,7 +11570,7 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
         local is_play_panel = (state == "PLAY_SELECT" or state == "ARCADE_MENU")
         if is_play_panel then
             local panel_h = math.floor(446 * scale)
-            local raw_off = math.max(0, math.min(panel_h, arcade_panel_y_offset or 0))
+            local raw_off = math.max(0, math.min(panel_h, renderer._ui_anim.arcade_panel_y_offset or 0))
             local header_y = (h - panel_h + raw_off) + math.floor(16 * scale)
             local th_title = font_title and font_title:getHeight() or math.floor(28 * scale)
             pill_y = math.floor(header_y + math.max(0, (th_title - pill_h) / 2))
@@ -12893,8 +11621,8 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
                 if prev_font then love.graphics.setFont(prev_font) end
                 return
             end
-            if f and truncateUtf8ToWidth then
-                label = truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
+            if f and renderer._fn.truncateUtf8ToWidth then
+                label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
             end
             pill_x = left_x
         end
@@ -12914,16 +11642,16 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
     else
         love.graphics.setColor(0.08, 0.08, 0.11, 0.78)
     end
-    roundedRect("fill", pill_x, pill_y, pill_w, pill_h, cr)
+    renderer._fn.roundedRect("fill", pill_x, pill_y, pill_w, pill_h, cr)
     love.graphics.setColor(border[1] or 0.8, border[2] or 0.8, border[3] or 0.8, 0.72)
     love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-    roundedRect("line", pill_x, pill_y, pill_w, pill_h, cr)
+    renderer._fn.roundedRect("line", pill_x, pill_y, pill_w, pill_h, cr)
     if is_light then
         love.graphics.setColor(0.14, 0.14, 0.16, 0.96)
     else
         love.graphics.setColor(0.96, 0.96, 0.98, 0.96)
     end
-    local text_y = f and getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
+    local text_y = f and renderer._fn.getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
     love.graphics.print(label, pill_x + pad_x, text_y)
     love.graphics.pop()
 
@@ -12937,82 +11665,13 @@ end
 
 function renderer.drawCheatNotice()
     local reserve = _G.cheat_show_fps and 96 or 0
-    renderer._drawCornerPill(getCheatNoticeText(), false, reserve)
+    renderer._drawCornerPill(renderer._fn.getCheatNoticeText(), false, reserve)
 end
 
 -- ============================================================================
 -- Customization Screen Catalogs and Functions
 -- ============================================================================
 -- Default starter themes followed by alphabetical catalog
-local themes_catalog = {
-    { id = "light",      name = "Light",       unlock_type = "default" },
-    { id = "dark",       name = "Dark",        unlock_type = "default" },
-    { id = "abyss",      name = "Abyss",       unlock_type = "achievement", ach_id = "ach_score_7k",         ach_name = "High Scorer" },
-    { id = "aurora",     name = "Aurora",      unlock_type = "achievement", ach_id = "ach_timeattack_2048",  ach_name = "Aurora" },
-    { id = "candy",      name = "Candy",       unlock_type = "achievement", ach_id = "ach_merge_512",        ach_name = "Half Way There" },
-    { id = "cherry",     name = "Cherry",      unlock_type = "store",       store_id = "theme_cherry" },
-    { id = "cosmic",     name = "Cosmic",      unlock_type = "store",       store_id = "theme_cosmic" },
-    { id = "custom_1",   name = "Custom 1",    unlock_type = "studio",      store_id = "theme_studio" },
-    { id = "custom_2",   name = "Custom 2",    unlock_type = "studio",      store_id = "theme_studio" },
-    { id = "custom_3",   name = "Custom 3",    unlock_type = "studio",      store_id = "theme_studio" },
-    { id = "cyber_grid", name = "Cyber Grid",  unlock_type = "store",       store_id = "theme_cyber_grid" },
-    { id = "cyberpunk",  name = "Cyberpunk",   unlock_type = "achievement", ach_id = "ach_2048_plus",        ach_name = "Plus Mode Master" },
-    { id = "dracula",    name = "Dracula",     unlock_type = "achievement", ach_id = "ach_score_50k",        ach_name = "Vampire Lord" },
-    { id = "eclipse",    name = "Eclipse",     unlock_type = "achievement", ach_id = "ach_first_bomb",       ach_name = "Boom!" },
-    { id = "forest",     name = "Forest",      unlock_type = "achievement", ach_id = "ach_score_1k",         ach_name = "Getting Started" },
-    { id = "glitch",     name = "Glitch",      unlock_type = "achievement", ach_id = "ach_4096",             ach_name = "The One" },
-    { id = "gold",       name = "Gold",        unlock_type = "achievement", ach_id = "ach_score_100k",       ach_name = "Midas Touch" },
-    { id = "gold_luxe",  name = "Gold Luxe",   unlock_type = "store",       store_id = "theme_gold_luxe" },
-    { id = "honk",       name = "Honk",        unlock_type = "achievement", ach_id = "ach_goose_2048",       ach_name = "Honk Honk!" },
-    { id = "hyperdrive", name = "Hyperdrive",  unlock_type = "achievement", ach_id = "ach_score_250k",       ach_name = "Infinity Legend" },
-    { id = "inferno",    name = "Inferno",     unlock_type = "achievement", ach_id = "ach_nomercy_512",      ach_name = "No Escape" },
-    { id = "lofi",       name = "Lo-Fi",       unlock_type = "achievement", ach_id = "ach_melody_maker",     ach_name = "Melody Maker" },
-    { id = "platinum",   name = "Luxe",        unlock_type = "achievement", ach_id = "ach_big_spender",      ach_name = "Big Spender" },
-    { id = "matcha",     name = "Matcha",      unlock_type = "achievement", ach_id = "ach_untouchable_2048", ach_name = "Zen Master" },
-    { id = "matrix",     name = "Matrix",      unlock_type = "achievement", ach_id = "ach_secret_menu",      ach_name = "Secret Discovery" },
-    { id = "midnight",   name = "Midnight",    unlock_type = "achievement", ach_id = "ach_merge_1024",       ach_name = "Almost There" },
-    { id = "nebula",     name = "Nebula",      unlock_type = "achievement", ach_id = "ach_huge_2048",        ach_name = "Spacious Giant" },
-    { id = "neko_night", name = "Neko Night",  unlock_type = "achievement", ach_id = "ach_purrfect_run",     ach_name = "Purrfect Run" },
-    { id = "neon",       name = "Neon",        unlock_type = "achievement", ach_id = "ach_score_10k",        ach_name = "High Roller" },
-    { id = "ocean",      name = "Ocean",       unlock_type = "achievement", ach_id = "ach_first_game",       ach_name = "First Steps" },
-    { id = "oled",       name = "OLED",        unlock_type = "achievement", ach_id = "ach_2048",             ach_name = "2048 Master" },
-    { id = "pastel",     name = "Pastel",      unlock_type = "achievement", ach_id = "ach_coin_hoarder",     ach_name = "Coin Hoarder" },
-    { id = "pawprint",   name = "Pawprint",    unlock_type = "achievement", ach_id = "ach_best_friend",      ach_name = "Best Friend" },
-    { id = "peach",      name = "Peach",       unlock_type = "achievement", ach_id = "ach_untouchable",      ach_name = "Untouchable" },
-    { id = "quantum",    name = "Quantum",     unlock_type = "achievement", ach_id = "ach_merge_8192",       ach_name = "The Chosen One" },
-    { id = "retro",      name = "Retro",       unlock_type = "achievement", ach_id = "ach_demolition",       ach_name = "Demolition Expert" },
-    { id = "retrogold",  name = "Retro Gold",  unlock_type = "achievement", ach_id = "ach_speedrun_2048",    ach_name = "Speed Demon" },
-    { id = "guardian",   name = "Sapphire",    unlock_type = "achievement", ach_id = "ach_first_shield",     ach_name = "Second Chance" },
-    { id = "spectrum",   name = "Spectrum",    unlock_type = "achievement", ach_id = "ach_hardcore_2048",    ach_name = "Hardcore Gamer" },
-    { id = "steel",      name = "Steel",       unlock_type = "achievement", ach_id = "ach_tactician",        ach_name = "Tactician" },
-    { id = "sunset",     name = "Sunset",      unlock_type = "achievement", ach_id = "ach_score_5k",         ach_name = "Rising Star" },
-    { id = "synthwave",  name = "Synthwave",   unlock_type = "store",       store_id = "theme_synthwave" },
-    { id = "vaporwave",  name = "Vaporwave",   unlock_type = "achievement", ach_id = "ach_score_25k",        ach_name = "Aesthetic" },
-    { id = "volcano",    name = "Volcano",     unlock_type = "achievement", ach_id = "ach_score_2k",         ach_name = "Gaining Momentum" },
-}
-
-local board_skins_catalog = {
-    { id = "default",   name = "Dynamic Board" },
-    { id = "wood",      name = "Wood Board" },
-    { id = "bamboo",    name = "Bamboo Board" },
-    { id = "brass",     name = "Brushed Brass Board" },
-    { id = "carbon",    name = "Carbon Fiber Board" },
-    { id = "glass",     name = "Glassmorphism Board" },
-    { id = "marble",    name = "Marble Board" },
-    { id = "obsidian",  name = "Obsidian Board" },
-    { id = "blueprint", name = "Blueprint Board" },
-    { id = "chess",     name = "Chess Board" },
-    { id = "matrix",    name = "Matrix Board" },
-    { id = "neon_grid", name = "Neon Grid Board" },
-}
-
-local pets_catalog = {
-    { id = "cat",   type = "cat",  name = "Luna" },
-    { id = "roxy",  type = "dog",  breed_id = "roxy",  name = "Roxy" },
-    { id = "milo",  type = "dog",  breed_id = "milo",  name = "Milo" },
-    { id = "bruno", type = "dog",  breed_id = "bruno", name = "Bruno" },
-    { id = "coco",  type = "dog",  breed_id = "coco",  name = "Coco" },
-}
 
 function renderer.normalizeThemeId(theme_id)
     if theme_id == "cherry_blossom" then
@@ -13023,7 +11682,7 @@ end
 
 function renderer.getAchievementThemeId(ach_id)
     if not ach_id then return nil end
-    for _, entry in ipairs(themes_catalog) do
+    for _, entry in ipairs(renderer._catalogs.themes_catalog) do
         if entry.unlock_type == "achievement" and entry.ach_id == ach_id then
             return entry.id
         end
@@ -13032,12 +11691,12 @@ function renderer.getAchievementThemeId(ach_id)
 end
 
 function renderer.getThemesCatalog()
-    return themes_catalog
+    return renderer._catalogs.themes_catalog
 end
 
 function renderer.getSelectedThemeEntry()
     local idx = _G.custom_theme_idx or 1
-    return themes_catalog[idx] or themes_catalog[1]
+    return renderer._catalogs.themes_catalog[idx] or renderer._catalogs.themes_catalog[1]
 end
 
 function renderer.isThemeUnlocked(theme_id)
@@ -13067,7 +11726,7 @@ function renderer.isThemeUnlocked(theme_id)
 end
 
 function renderer.cycleCustomTheme(dir)
-    local count = #themes_catalog
+    local count = #renderer._catalogs.themes_catalog
     local prev = _G.custom_theme_idx or 1
     local cur = prev + dir
     if cur > count then cur = 1 elseif cur < 1 then cur = count end
@@ -13080,7 +11739,7 @@ function renderer.cycleCustomTheme(dir)
         end, dir)
     end
 
-    local entry = themes_catalog[cur] or themes_catalog[1]
+    local entry = renderer._catalogs.themes_catalog[cur] or renderer._catalogs.themes_catalog[1]
     _G.theme = entry.id
     if renderer.applyTheme then renderer.applyTheme(true) end
 end
@@ -13088,7 +11747,7 @@ end
 function renderer.syncCustomThemeIndex()
     local cur_t = _G.theme or "light"
     _G.custom_theme_idx = 1
-    for i, t in ipairs(themes_catalog) do
+    for i, t in ipairs(renderer._catalogs.themes_catalog) do
         if t.id == cur_t or (t.id == "cherry" and cur_t == "cherry_blossom") or (t.id == "cherry_blossom" and cur_t == "cherry") then
             _G.custom_theme_idx = i
             break
@@ -13097,31 +11756,31 @@ function renderer.syncCustomThemeIndex()
 end
 
 function renderer.getBoardSkinsCatalog()
-    return board_skins_catalog
+    return renderer._catalogs.board_skins_catalog
 end
 
 function renderer.getPetsCatalog()
-    return pets_catalog
+    return renderer._catalogs.pets_catalog
 end
 
 function renderer.getSelectedBoardSkin()
     local idx = _G.custom_board_idx or 1
-    return board_skins_catalog[idx] or board_skins_catalog[1]
+    return renderer._catalogs.board_skins_catalog[idx] or renderer._catalogs.board_skins_catalog[1]
 end
 
 function renderer.getSelectedPet()
     local idx = _G.custom_pet_idx or 1
-    return pets_catalog[idx] or pets_catalog[1]
+    return renderer._catalogs.pets_catalog[idx] or renderer._catalogs.pets_catalog[1]
 end
 
-local board_preview_canvas_curr = nil
-local board_preview_canvas_prev = nil
-local board_preview_rendered_skin_id = nil
-local board_preview_rendered_theme = nil
-local board_preview_canvas_size = nil
+renderer._ui_anim.board_preview_canvas_curr = nil
+renderer._ui_anim.board_preview_canvas_prev = nil
+renderer._ui_anim.board_preview_rendered_skin_id = nil
+renderer._ui_anim.board_preview_rendered_theme = nil
+renderer._ui_anim.board_preview_canvas_size = nil
 
 
-local function getBoardPreviewMetrics()
+function renderer._fn.getBoardPreviewMetrics()
     local is_console = _G.is_console_active and _G.is_console_active()
     local w = is_console and 640 or love.graphics.getWidth()
     local h = is_console and 480 or love.graphics.getHeight()
@@ -13147,8 +11806,8 @@ local function getBoardPreviewMetrics()
     return exact_bs, p_cs, p_gap
 end
 
-local function getBoardPreviewSize()
-    local exact_bs = getBoardPreviewMetrics()
+function renderer._fn.getBoardPreviewSize()
+    local exact_bs = renderer._fn.getBoardPreviewMetrics()
     return exact_bs
 end
 
@@ -13169,7 +11828,7 @@ renderer._preview = {
     }
 }
 
-local function renderBoardPreviewToCanvas(target_canvas, skin_id, bs)
+function renderer._fn.renderBoardPreviewToCanvas(target_canvas, skin_id, bs)
     local canvas_w, canvas_h = target_canvas:getDimensions()
     local exact_bs = bs or canvas_w
     if exact_bs > canvas_w then exact_bs = canvas_w end
@@ -13209,10 +11868,10 @@ local function renderBoardPreviewToCanvas(target_canvas, skin_id, bs)
         local ty = p_layout.board_y + p_layout.cell_gap + (smp.row - 1) * (p_layout.cell_size + p_layout.cell_gap)
         local color = tile_colors[smp.val] or tile_colors[2]
         love.graphics.setColor(color)
-        roundedRect("fill", tx, ty, p_layout.cell_size, p_layout.cell_size, p_layout.corner_radius)
+        renderer._fn.roundedRect("fill", tx, ty, p_layout.cell_size, p_layout.cell_size, p_layout.corner_radius)
 
         love.graphics.setFont(font_swatch)
-        love.graphics.setColor(getTileTextColor(smp.val))
+        love.graphics.setColor(renderer._fn.getTileTextColor(smp.val))
         local th = font_swatch:getHeight()
         love.graphics.printf(tostring(smp.val), tx, ty + (p_layout.cell_size - th) / 2, p_layout.cell_size, "center")
     end
@@ -13226,32 +11885,32 @@ local function renderBoardPreviewToCanvas(target_canvas, skin_id, bs)
 end
 
 function renderer.prepareBoardTransition(prev_idx, cur_idx, bs, reuse_curr)
-    local target_bs = bs or getBoardPreviewSize()
-    local size_changed = not board_preview_canvas_curr or not board_preview_canvas_prev or board_preview_canvas_curr:getWidth() ~= target_bs
+    local target_bs = bs or renderer._fn.getBoardPreviewSize()
+    local size_changed = not renderer._ui_anim.board_preview_canvas_curr or not renderer._ui_anim.board_preview_canvas_prev or renderer._ui_anim.board_preview_canvas_curr:getWidth() ~= target_bs
     if size_changed then
-        board_preview_canvas_curr = love.graphics.newCanvas(target_bs, target_bs)
-        board_preview_canvas_curr:setFilter("linear", "linear")
-        board_preview_canvas_prev = love.graphics.newCanvas(target_bs, target_bs)
-        board_preview_canvas_prev:setFilter("linear", "linear")
-        board_preview_canvas_size = target_bs
+        renderer._ui_anim.board_preview_canvas_curr = love.graphics.newCanvas(target_bs, target_bs)
+        renderer._ui_anim.board_preview_canvas_curr:setFilter("linear", "linear")
+        renderer._ui_anim.board_preview_canvas_prev = love.graphics.newCanvas(target_bs, target_bs)
+        renderer._ui_anim.board_preview_canvas_prev:setFilter("linear", "linear")
+        renderer._ui_anim.board_preview_canvas_size = target_bs
         reuse_curr = false
     end
 
-    local prev_skin = board_skins_catalog[prev_idx] or board_skins_catalog[1]
-    local cur_skin = board_skins_catalog[cur_idx] or board_skins_catalog[1]
+    local prev_skin = renderer._catalogs.board_skins_catalog[prev_idx] or renderer._catalogs.board_skins_catalog[1]
+    local cur_skin = renderer._catalogs.board_skins_catalog[cur_idx] or renderer._catalogs.board_skins_catalog[1]
 
-    if reuse_curr and board_preview_rendered_skin_id == prev_skin.id and board_preview_rendered_theme == _G.theme and prev_skin.id ~= "matrix" and prev_skin.id ~= "neon_grid" then
-        board_preview_canvas_prev, board_preview_canvas_curr = board_preview_canvas_curr, board_preview_canvas_prev
+    if reuse_curr and renderer._ui_anim.board_preview_rendered_skin_id == prev_skin.id and renderer._ui_anim.board_preview_rendered_theme == _G.theme and prev_skin.id ~= "matrix" and prev_skin.id ~= "neon_grid" then
+        renderer._ui_anim.board_preview_canvas_prev, renderer._ui_anim.board_preview_canvas_curr = renderer._ui_anim.board_preview_canvas_curr, renderer._ui_anim.board_preview_canvas_prev
     else
-        renderBoardPreviewToCanvas(board_preview_canvas_prev, prev_skin.id, target_bs)
+        renderer._fn.renderBoardPreviewToCanvas(renderer._ui_anim.board_preview_canvas_prev, prev_skin.id, target_bs)
     end
-    renderBoardPreviewToCanvas(board_preview_canvas_curr, cur_skin.id, target_bs)
-    board_preview_rendered_skin_id = cur_skin.id
-    board_preview_rendered_theme = _G.theme
+    renderer._fn.renderBoardPreviewToCanvas(renderer._ui_anim.board_preview_canvas_curr, cur_skin.id, target_bs)
+    renderer._ui_anim.board_preview_rendered_skin_id = cur_skin.id
+    renderer._ui_anim.board_preview_rendered_theme = _G.theme
 end
 
 function renderer.cycleBoardSkin(dir)
-    local count = #board_skins_catalog
+    local count = #renderer._catalogs.board_skins_catalog
     local prev = _G.custom_board_idx or 1
     local cur = prev + dir
     if cur > count then cur = 1 elseif cur < 1 then cur = count end
@@ -13261,7 +11920,7 @@ function renderer.cycleBoardSkin(dir)
     if _G.screen_transitions then
         _G.custom_board_anim_timer = 0.24
         _G.custom_board_anim_dir = dir
-        local bs = board_preview_canvas_size or getBoardPreviewSize()
+        local bs = renderer._ui_anim.board_preview_canvas_size or renderer._fn.getBoardPreviewSize()
         renderer.prepareBoardTransition(prev, cur, bs, not was_animating)
     else
         _G.custom_board_anim_timer = 0
@@ -13269,7 +11928,7 @@ function renderer.cycleBoardSkin(dir)
 end
 
 function renderer.cyclePet(dir)
-    local count = #pets_catalog
+    local count = #renderer._catalogs.pets_catalog
     local prev = _G.custom_pet_idx or 1
     local cur = prev + dir
     if cur > count then cur = 1 elseif cur < 1 then cur = count end
@@ -13329,7 +11988,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
     local gap_sub_board = math.floor(10 * scale)
     local gap_board_badge = math.floor(14 * scale)
 
-    local board_size = getBoardPreviewSize()
+    local board_size = renderer._fn.getBoardPreviewSize()
 
     local board_x = math.floor((w - board_size) / 2) + off
 
@@ -13387,16 +12046,16 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
         if badge_bg_col then
             local sh = math.max(1, math.floor(1.5 * scale))
             love.graphics.setColor(0, 0, 0, 0.22 * cur_a)
-            roundedRect("fill", badge_x, badge_y_pos + sh, badge_w, badge_panel_h, badge_cr)
+            renderer._fn.roundedRect("fill", badge_x, badge_y_pos + sh, badge_w, badge_panel_h, badge_cr)
 
             love.graphics.setColor(badge_bg_col)
-            roundedRect("fill", badge_x, badge_y_pos, badge_w, badge_panel_h, badge_cr)
+            renderer._fn.roundedRect("fill", badge_x, badge_y_pos, badge_w, badge_panel_h, badge_cr)
         end
 
         if badge_border_col then
             love.graphics.setColor(badge_border_col)
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-            roundedRect("line", badge_x, badge_y_pos, badge_w, badge_panel_h, badge_cr)
+            renderer._fn.roundedRect("line", badge_x, badge_y_pos, badge_w, badge_panel_h, badge_cr)
         end
 
         love.graphics.setColor(badge_txt_col)
@@ -13409,10 +12068,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
     if tab == 1 then
         -- Theme Tab
         local current_idx = _G.custom_theme_idx or 1
-        local entry = themes_catalog[current_idx] or themes_catalog[1]
+        local entry = renderer._catalogs.themes_catalog[current_idx] or renderer._catalogs.themes_catalog[1]
         local cur_t = entry.id
         local theme_disp = entry.name or renderer.getThemeDisplayName(cur_t, false)
-        local subtitle = "◄  " .. theme_disp .. " (" .. current_idx .. "/" .. #themes_catalog .. ")  ►"
+        local subtitle = "◄  " .. theme_disp .. " (" .. current_idx .. "/" .. #renderer._catalogs.themes_catalog .. ")  ►"
 
         love.graphics.setFont(font_help_label)
         love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * a)
@@ -13425,7 +12084,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
         -- Board background preview
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], (board_color[4] or 1.0) * a)
-        roundedRect("fill", board_x, board_y, board_size, board_size, cr * 2)
+        renderer._fn.roundedRect("fill", board_x, board_y, board_size, board_size, cr * 2)
 
         local swatch_gap = math.max(4, math.floor(board_size * 0.045))
         local swatch_size = math.floor((board_size - swatch_gap * 3) / 2)
@@ -13437,8 +12096,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
         local swatches = {
             { color = bg_color, label = "BG", textColor = ui_text, outlineColor = ui_text, hasOutline = true },
             { color = board_color, label = "BOARD", textColor = board_swatch_txt, outlineColor = board_swatch_txt, hasOutline = true },
-            { color = tile_colors[2], label = "2", textColor = getTileTextColor(2) },
-            { color = tile_colors[2048] or tile_colors[2], label = "2048", textColor = getTileTextColor(2048) }
+            { color = tile_colors[2], label = "2", textColor = renderer._fn.getTileTextColor(2) },
+            { color = tile_colors[2048] or tile_colors[2], label = "2048", textColor = renderer._fn.getTileTextColor(2048) }
         }
 
         local positions = {
@@ -13460,13 +12119,13 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local sy = positions[i].y
 
             love.graphics.setColor(sw.color[1], sw.color[2], sw.color[3], (sw.color[4] or 1.0) * a)
-            roundedRect("fill", sx, sy, swatch_size, swatch_size, swatch_cr)
+            renderer._fn.roundedRect("fill", sx, sy, swatch_size, swatch_size, swatch_cr)
 
             if sw.hasOutline then
                 local oc = sw.outlineColor or ui_text
                 love.graphics.setColor(oc[1], oc[2], oc[3], 0.2 * a)
                 love.graphics.setLineWidth(math.floor(1 * scale))
-                roundedRect("line", sx, sy, swatch_size, swatch_size, swatch_cr)
+                renderer._fn.roundedRect("line", sx, sy, swatch_size, swatch_size, swatch_cr)
             end
 
             love.graphics.setFont(font_swatch)
@@ -13501,10 +12160,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
         local strip_y = theme_badge_y + badge_panel_h + math.floor(5 * scale)
 
         love.graphics.setColor(0, 0, 0, 0.4 * a)
-        roundedRect("fill", board_x, strip_y, board_size, panel_h, math.floor(panel_h * 0.25))
+        renderer._fn.roundedRect("fill", board_x, strip_y, board_size, panel_h, math.floor(panel_h * 0.25))
         love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.15 * a)
         love.graphics.setLineWidth(math.floor(1 * scale))
-        roundedRect("line", board_x, strip_y, board_size, panel_h, math.floor(panel_h * 0.25))
+        renderer._fn.roundedRect("line", board_x, strip_y, board_size, panel_h, math.floor(panel_h * 0.25))
 
         local tile_values = {2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048}
         local bgap = math.max(1, math.floor(2 * scale))
@@ -13518,20 +12177,20 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local color = tile_colors[val] or tile_colors[2]
             love.graphics.setColor(color[1], color[2], color[3], (color[4] or 1.0) * a)
             local bx = strip_start_x + (idx - 1) * (block_w + bgap)
-            roundedRect("fill", bx, strip_y + pad_y, block_w, strip_h, bcr)
+            renderer._fn.roundedRect("fill", bx, strip_y + pad_y, block_w, strip_h, bcr)
         end
 
     elseif tab == 2 then
         -- Boards Tab
         local cur_idx = _G.custom_board_idx or 1
-        local skin = board_skins_catalog[cur_idx] or board_skins_catalog[1]
+        local skin = renderer._catalogs.board_skins_catalog[cur_idx] or renderer._catalogs.board_skins_catalog[1]
         local prev_idx = _G.custom_board_prev_idx or cur_idx
-        local prev_skin = board_skins_catalog[prev_idx] or board_skins_catalog[1]
+        local prev_skin = renderer._catalogs.board_skins_catalog[prev_idx] or renderer._catalogs.board_skins_catalog[1]
 
         local is_animating = not skip_transition and _G.screen_transitions and _G.custom_board_anim_timer and _G.custom_board_anim_timer > 0
 
         if is_animating then
-            if not board_preview_canvas_curr or not board_preview_canvas_prev or board_preview_canvas_curr:getWidth() ~= board_size then
+            if not renderer._ui_anim.board_preview_canvas_curr or not renderer._ui_anim.board_preview_canvas_prev or renderer._ui_anim.board_preview_canvas_curr:getWidth() ~= board_size then
                 renderer.prepareBoardTransition(prev_idx, cur_idx, board_size)
             end
 
@@ -13542,30 +12201,30 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local text_slide = math.floor(25 * scale)
 
             -- Outgoing board subtitle
-            local prev_subtitle = "◄  " .. prev_skin.name .. " (" .. prev_idx .. "/" .. #board_skins_catalog .. ")  ►"
+            local prev_subtitle = "◄  " .. prev_skin.name .. " (" .. prev_idx .. "/" .. #renderer._catalogs.board_skins_catalog .. ")  ►"
             local prev_sw = font_help_label:getWidth(prev_subtitle)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * (1 - bp) * a)
             love.graphics.print(prev_subtitle, (w - prev_sw) / 2 + off - b_dir * text_slide * bp, subtitle_y)
 
             -- Incoming board subtitle
-            local cur_subtitle = "◄  " .. skin.name .. " (" .. cur_idx .. "/" .. #board_skins_catalog .. ")  ►"
+            local cur_subtitle = "◄  " .. skin.name .. " (" .. cur_idx .. "/" .. #renderer._catalogs.board_skins_catalog .. ")  ►"
             local cur_sw = font_help_label:getWidth(cur_subtitle)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * bp * a)
             love.graphics.print(cur_subtitle, (w - cur_sw) / 2 + off + b_dir * text_slide * (1 - bp), subtitle_y)
 
             -- Premultiplied fade scales all RGBA channels together
             love.graphics.setBlendMode("alpha", "premultiplied")
-            if board_preview_canvas_prev then
+            if renderer._ui_anim.board_preview_canvas_prev then
                 local pa = (1 - bp) * a
                 love.graphics.setColor(pa, pa, pa, pa)
-                love.graphics.draw(board_preview_canvas_prev, board_x - b_dir * b_slide * bp, board_y)
+                love.graphics.draw(renderer._ui_anim.board_preview_canvas_prev, board_x - b_dir * b_slide * bp, board_y)
             end
 
-            if board_preview_canvas_curr then
+            if renderer._ui_anim.board_preview_canvas_curr then
                 local ca = bp * a
                 love.graphics.setColor(ca, ca, ca, ca)
-                love.graphics.draw(board_preview_canvas_curr, board_x + b_dir * b_slide * (1 - bp), board_y)
+                love.graphics.draw(renderer._ui_anim.board_preview_canvas_curr, board_x + b_dir * b_slide * (1 - bp), board_y)
             end
             love.graphics.setBlendMode("alpha", "alphamultiply")
 
@@ -13579,7 +12238,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local cur_is_equipped = ((_G.board_skin or "default") == skin.id)
             drawStatusBadge(cur_is_equipped, cur_is_owned, b_dir * text_slide * (1 - bp), bp, "ACTIVE")
         else
-            local cur_subtitle = "◄  " .. skin.name .. " (" .. cur_idx .. "/" .. #board_skins_catalog .. ")  ►"
+            local cur_subtitle = "◄  " .. skin.name .. " (" .. cur_idx .. "/" .. #renderer._catalogs.board_skins_catalog .. ")  ►"
             local cur_sw = font_help_label:getWidth(cur_subtitle)
             local sub_x = (w - cur_sw) / 2 + off
             love.graphics.setFont(font_help_label)
@@ -13589,25 +12248,25 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             _G.customization_prev_btn_bounds = { x = sub_x - math.floor(8 * scale), y = subtitle_y - math.floor(4 * scale), w = math.floor(36 * scale), h = subtitle_h + math.floor(8 * scale) }
             _G.customization_next_btn_bounds = { x = sub_x + cur_sw - math.floor(28 * scale), y = subtitle_y - math.floor(4 * scale), w = math.floor(36 * scale), h = subtitle_h + math.floor(8 * scale) }
 
-            local theme_changed = (board_preview_rendered_theme ~= _G.theme)
-            if not board_preview_canvas_curr or not board_preview_canvas_prev or board_preview_canvas_curr:getWidth() ~= board_size then
-                board_preview_canvas_curr = love.graphics.newCanvas(board_size, board_size)
-                board_preview_canvas_curr:setFilter("linear", "linear")
-                board_preview_canvas_prev = love.graphics.newCanvas(board_size, board_size)
-                board_preview_canvas_prev:setFilter("linear", "linear")
-                board_preview_canvas_size = board_size
-                renderBoardPreviewToCanvas(board_preview_canvas_curr, skin.id, board_size)
-                board_preview_rendered_skin_id = skin.id
-                board_preview_rendered_theme = _G.theme
-            elseif board_preview_rendered_skin_id ~= skin.id or skin.id == "matrix" or skin.id == "neon_grid" or theme_changed then
-                renderBoardPreviewToCanvas(board_preview_canvas_curr, skin.id, board_size)
-                board_preview_rendered_skin_id = skin.id
-                board_preview_rendered_theme = _G.theme
+            local theme_changed = (renderer._ui_anim.board_preview_rendered_theme ~= _G.theme)
+            if not renderer._ui_anim.board_preview_canvas_curr or not renderer._ui_anim.board_preview_canvas_prev or renderer._ui_anim.board_preview_canvas_curr:getWidth() ~= board_size then
+                renderer._ui_anim.board_preview_canvas_curr = love.graphics.newCanvas(board_size, board_size)
+                renderer._ui_anim.board_preview_canvas_curr:setFilter("linear", "linear")
+                renderer._ui_anim.board_preview_canvas_prev = love.graphics.newCanvas(board_size, board_size)
+                renderer._ui_anim.board_preview_canvas_prev:setFilter("linear", "linear")
+                renderer._ui_anim.board_preview_canvas_size = board_size
+                renderer._fn.renderBoardPreviewToCanvas(renderer._ui_anim.board_preview_canvas_curr, skin.id, board_size)
+                renderer._ui_anim.board_preview_rendered_skin_id = skin.id
+                renderer._ui_anim.board_preview_rendered_theme = _G.theme
+            elseif renderer._ui_anim.board_preview_rendered_skin_id ~= skin.id or skin.id == "matrix" or skin.id == "neon_grid" or theme_changed then
+                renderer._fn.renderBoardPreviewToCanvas(renderer._ui_anim.board_preview_canvas_curr, skin.id, board_size)
+                renderer._ui_anim.board_preview_rendered_skin_id = skin.id
+                renderer._ui_anim.board_preview_rendered_theme = _G.theme
             end
 
             love.graphics.setBlendMode("alpha", "premultiplied")
             love.graphics.setColor(a, a, a, a)
-            love.graphics.draw(board_preview_canvas_curr, board_x, board_y)
+            love.graphics.draw(renderer._ui_anim.board_preview_canvas_curr, board_x, board_y)
             love.graphics.setBlendMode("alpha", "alphamultiply")
 
             local is_owned = (skin.id == "default") or (_G.stats and _G.stats.purchased_items and _G.stats.purchased_items["skin_" .. skin.id])
@@ -13618,9 +12277,9 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
     elseif tab == 3 then
         -- Pets Tab
         local cur_idx = _G.custom_pet_idx or 1
-        local pet = pets_catalog[cur_idx] or pets_catalog[1]
+        local pet = renderer._catalogs.pets_catalog[cur_idx] or renderer._catalogs.pets_catalog[1]
         local prev_idx = _G.custom_pet_prev_idx or cur_idx
-        local prev_pet = pets_catalog[prev_idx] or pets_catalog[1]
+        local prev_pet = renderer._catalogs.pets_catalog[prev_idx] or renderer._catalogs.pets_catalog[1]
 
         if not _G.custom_pet_start_time or _G.last_viewed_custom_pet_idx ~= cur_idx or _G.last_custom_tab_viewed ~= 3 or _G.last_custom_app_state ~= _G.appState then
             _G.custom_pet_start_time = love.timer.getTime()
@@ -13633,10 +12292,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
         -- Card background for companion preview
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], (board_color[4] or 1.0) * a)
-        roundedRect("fill", board_x, board_y, board_size, board_size, cr * 2)
+        renderer._fn.roundedRect("fill", board_x, board_y, board_size, board_size, cr * 2)
         love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.12 * a)
         love.graphics.setLineWidth(math.floor(1.5 * scale))
-        roundedRect("line", board_x, board_y, board_size, board_size, cr * 2)
+        renderer._fn.roundedRect("line", board_x, board_y, board_size, board_size, cr * 2)
 
         local box_cx = board_x + board_size / 2
         local box_cy = board_y + board_size / 2
@@ -13656,8 +12315,8 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local anim_time = math.max(0, now - start_t)
 
             if pet_item.type == "cat" then
-                local idle_frames = pet_cat_idle_down_frames
-                if not idle_frames or #idle_frames == 0 then idle_frames = pet_cat_sit_frames end
+                local idle_frames = renderer._pets.pet_cat_idle_down_frames
+                if not idle_frames or #idle_frames == 0 then idle_frames = renderer._pets.pet_cat_sit_frames end
 
                 local img = nil
                 if idle_frames and #idle_frames > 0 then
@@ -13672,7 +12331,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                     love.graphics.draw(img, pcx, pcy, 0, p_scale, p_scale, 17.5, 26.0)
                 end
             elseif pet_item.type == "dog" then
-                local b_frames = pet_dog_breed_frames[pet_item.breed_id]
+                local b_frames = renderer._pets.pet_dog_breed_frames[pet_item.breed_id]
                 local frames = (b_frames and b_frames.sit and #b_frames.sit > 0) and b_frames.sit or (b_frames and b_frames.idle1)
                 if frames and #frames > 0 then
                     local fps = 5
@@ -13704,14 +12363,14 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local text_slide = math.floor(25 * scale)
 
             -- Outgoing pet subtitle
-            local prev_subtitle = "◄  " .. prev_pet.name .. " (" .. prev_idx .. "/" .. #pets_catalog .. ")  ►"
+            local prev_subtitle = "◄  " .. prev_pet.name .. " (" .. prev_idx .. "/" .. #renderer._catalogs.pets_catalog .. ")  ►"
             local prev_sw = font_help_label:getWidth(prev_subtitle)
             love.graphics.setFont(font_help_label)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * (1 - pp) * a)
             love.graphics.print(prev_subtitle, (w - prev_sw) / 2 + off - p_dir * text_slide * pp, subtitle_y)
 
             -- Incoming pet subtitle
-            local cur_subtitle = "◄  " .. pet.name .. " (" .. cur_idx .. "/" .. #pets_catalog .. ")  ►"
+            local cur_subtitle = "◄  " .. pet.name .. " (" .. cur_idx .. "/" .. #renderer._catalogs.pets_catalog .. ")  ►"
             local cur_sw = font_help_label:getWidth(cur_subtitle)
             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.85 * pp * a)
             love.graphics.print(cur_subtitle, (w - cur_sw) / 2 + off + p_dir * text_slide * (1 - pp), subtitle_y)
@@ -13734,7 +12393,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                 or (pet.type == "dog" and _G.active_companion == "dog" and (_G.active_dog_breed or "roxy") == pet.breed_id)
             drawStatusBadge(cur_is_equipped, cur_is_owned, p_dir * text_slide * (1 - pp), pp)
         else
-            local cur_subtitle = "◄  " .. pet.name .. " (" .. cur_idx .. "/" .. #pets_catalog .. ")  ►"
+            local cur_subtitle = "◄  " .. pet.name .. " (" .. cur_idx .. "/" .. #renderer._catalogs.pets_catalog .. ")  ►"
             local cur_sw = font_help_label:getWidth(cur_subtitle)
             local sub_x = (w - cur_sw) / 2 + off
             love.graphics.setFont(font_help_label)
@@ -13770,10 +12429,10 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
             local card_text_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
             love.graphics.setColor(board_color[1], board_color[2], board_color[3], (board_color[4] or 1.0) * cur_a)
-            roundedRect("fill", card_x, card_y, card_w, card_h, card_cr)
+            renderer._fn.roundedRect("fill", card_x, card_y, card_w, card_h, card_cr)
             love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.14 * cur_a)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", card_x, card_y, card_w, card_h, card_cr)
+            renderer._fn.roundedRect("line", card_x, card_y, card_w, card_h, card_cr)
 
             local icon_sz = math.floor(58 * scale)
             local title_h = font_score:getHeight()
@@ -13784,7 +12443,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local start_cy = card_y + math.floor((card_h - total_content_h) / 2)
 
             -- Theme Studio icon
-            local icon_img = item_icons and item_icons["theme"]
+            local icon_img = renderer._media.item_icons and renderer._media.item_icons["theme"]
             if icon_img then
                 local icon_x = math.floor(card_x + (card_w - icon_sz) / 2)
                 local icon_y = start_cy
@@ -13792,9 +12451,9 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                 local sy = icon_sz / icon_img:getHeight()
                 local icon_col = renderer.getContrastTextColor(board_color, help_key_color, dark_text) or ui_text
                 love.graphics.setColor(icon_col[1], icon_col[2], icon_col[3], 0.90 * cur_a)
-                if icon_shader then love.graphics.setShader(icon_shader) end
+                if renderer._media.icon_shader then love.graphics.setShader(renderer._media.icon_shader) end
                 love.graphics.draw(icon_img, icon_x, icon_y, 0, sx, sy)
-                if icon_shader then love.graphics.setShader() end
+                if renderer._media.icon_shader then love.graphics.setShader() end
             end
 
             -- Header inside card
@@ -13820,7 +12479,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local slot = _G.studio_slot or 1
             local cur = _G.studio_cursor or 1
             local s_data = renderer._studio.slots[slot] or renderer._studio.default_slots[1]
-            local c_theme = themes["custom_" .. slot] or themes.dark
+            local c_theme = renderer._catalogs.themes["custom_" .. slot] or renderer._catalogs.themes.dark
 
             -- 2-column Layout
             local col_gap = math.floor(20 * scale)
@@ -13856,14 +12515,14 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local f_sm = font_cache[k_sm]
 
             local function drawStudioBoard(target_slot, off_x_board, alpha_board)
-                local cur_theme = themes["custom_" .. target_slot] or themes.dark
+                local cur_theme = renderer._catalogs.themes["custom_" .. target_slot] or renderer._catalogs.themes.dark
                 local cur_alpha = alpha_board * cur_a
                 local bx = board_px + off_x_board
                 local by = board_py
 
                 -- Mini board background container
                 love.graphics.setColor(cur_theme.board_color[1], cur_theme.board_color[2], cur_theme.board_color[3], cur_alpha)
-                roundedRect("fill", bx, by, actual_board_sz, actual_board_sz, board_cr, true)
+                renderer._fn.roundedRect("fill", bx, by, actual_board_sz, actual_board_sz, board_cr, true)
 
                 for row = 1, 4 do
                     for col = 1, 4 do
@@ -13898,12 +12557,12 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                             end
 
                             love.graphics.setColor(cur_theme.tile_colors[0][1], cur_theme.tile_colors[0][2], cur_theme.tile_colors[0][3], cur_alpha)
-                            roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
+                            renderer._fn.roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
 
                             if val > 0 then
                                 local t_col = cur_theme.tile_colors[val] or (val >= 4096 and cur_theme.super_tile_color) or cur_theme.tile_colors[2]
                                 love.graphics.setColor(t_col[1], t_col[2], t_col[3], cur_alpha)
-                                roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
+                                renderer._fn.roundedRect("fill", cx, cy, cell_sz, cell_sz, math.floor(4 * scale), true)
 
                                 local lum = renderer._studio.getLuminance(t_col[1], t_col[2], t_col[3])
                                 local txt_col = (lum > 0.50) and cur_theme.dark_text or cur_theme.light_text
@@ -13938,7 +12597,7 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
             local row_step = row_h + row_gap
             local deck_py = top_y + math.floor(2 * scale)
 
-            local rows_data = getStudioRowsData(slot, s_data)
+            local rows_data = renderer._fn.getStudioRowsData(slot, s_data)
             if not _G.screen_transitions then
                 renderer._studio.row_anim = {}
             end
@@ -13987,15 +12646,15 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                     local ry = deck_py + (r_idx - 1) * row_step - scroll_y
                     if ry + row_h >= deck_py - row_h and ry <= deck_py + deck_view_h + row_h then
                         love.graphics.setColor(0, 0, 0, 0.14 * cur_a)
-                        roundedRect("fill", right_x, ry, right_w, row_h, r_cr)
+                        renderer._fn.roundedRect("fill", right_x, ry, right_w, row_h, r_cr)
                     end
                 end
 
                 love.graphics.setColor(acc[1], acc[2], acc[3], 0.18 * cur_a)
-                roundedRect("fill", right_x, pill_y, right_w, row_h, r_cr)
+                renderer._fn.roundedRect("fill", right_x, pill_y, right_w, row_h, r_cr)
                 love.graphics.setColor(acc[1], acc[2], acc[3], 0.85 * cur_a)
                 love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-                roundedRect("line", right_x, pill_y, right_w, row_h, r_cr)
+                renderer._fn.roundedRect("line", right_x, pill_y, right_w, row_h, r_cr)
 
                 _G.studio_row_bounds = {}
                 for r_idx, r_item in ipairs(rows_data) do
@@ -14052,13 +12711,13 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
 
                             local hr, hg, hb = renderer._studio.hslToRgb(disp_hue, sat, 0.50)
                             love.graphics.setColor(hr, hg, hb, cur_a)
-                            roundedRect("fill", pill_x, cpill_y, pill_w, pill_h, pill_cr, true)
+                            renderer._fn.roundedRect("fill", pill_x, cpill_y, pill_w, pill_h, pill_cr, true)
 
                             local sw_lum = 0.299 * hr + 0.587 * hg + 0.114 * hb
                             local bc = (sw_lum > 0.6) and {0, 0, 0, 0.25 * cur_a} or {1, 1, 1, 0.35 * cur_a}
                             love.graphics.setColor(bc)
                             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-                            roundedRect("line", pill_x, cpill_y, pill_w, pill_h, pill_cr)
+                            renderer._fn.roundedRect("line", pill_x, cpill_y, pill_w, pill_h, pill_cr)
                         else
                             local cur_str = "◄ " .. (r_item.val or "") .. " ►"
                             local val_w = font_help_label:getWidth(cur_str)
@@ -14101,11 +12760,11 @@ function renderer.drawCustomizationTabContent(tab, off_x, alpha_val, skip_transi
                 local sb_w = math.max(2, math.floor(3 * scale))
                 local sb_x = right_x + right_w + math.floor(6 * scale)
                 love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.15 * cur_a)
-                roundedRect("fill", sb_x, deck_py, sb_w, deck_view_h, sb_w / 2)
+                renderer._fn.roundedRect("fill", sb_x, deck_py, sb_w, deck_view_h, sb_w / 2)
                 local thumb_h = math.max(math.floor(24 * scale), deck_view_h * (deck_view_h / total_deck_h))
                 local thumb_y = deck_py + (deck_view_h - thumb_h) * (scroll_y / max_scroll)
                 love.graphics.setColor(acc[1], acc[2], acc[3], 0.75 * cur_a)
-                roundedRect("fill", sb_x, thumb_y, sb_w, thumb_h, sb_w / 2)
+                renderer._fn.roundedRect("fill", sb_x, thumb_y, sb_w, thumb_h, sb_w / 2)
             end
         end
     end
@@ -14212,10 +12871,10 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
         local to_info = tab_x_positions[tab]
         local lx = (1 - tp) * from_info.x + tp * to_info.x
         local lw = (1 - tp) * from_info.w + tp * to_info.w
-        roundedRect("fill", lx - math.floor(4 * scale), line_y, lw + math.floor(8 * scale), line_h, line_h / 2)
+        renderer._fn.roundedRect("fill", lx - math.floor(4 * scale), line_y, lw + math.floor(8 * scale), line_h, line_h / 2)
     else
         local act_info = tab_x_positions[tab] or tab_x_positions[1]
-        roundedRect("fill", act_info.x - math.floor(4 * scale), line_y, act_info.w + math.floor(8 * scale), line_h, line_h / 2)
+        renderer._fn.roundedRect("fill", act_info.x - math.floor(4 * scale), line_y, act_info.w + math.floor(8 * scale), line_h, line_h / 2)
     end
 
     local tab_bottom = tab_y + font_score:getHeight() + math.floor(8 * scale)
@@ -14263,7 +12922,7 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
         action_a_label = is_theme_eq and "Active" or "Equip"
     end
     if tab == 2 then
-        local skin = board_skins_catalog[_G.custom_board_idx or 1]
+        local skin = renderer._catalogs.board_skins_catalog[_G.custom_board_idx or 1]
         local is_owned = skin and ((skin.id == "default") or (_G.stats and _G.stats.purchased_items and _G.stats.purchased_items["skin_" .. skin.id]))
         local is_equipped = skin and ((_G.board_skin or "default") == skin.id)
         if skin and skin.id == "default" then
@@ -14272,7 +12931,7 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
             action_a_label = is_equipped and "Unequip" or (is_owned and "Equip" or "Store")
         end
     elseif tab == 3 then
-        local pet = pets_catalog[_G.custom_pet_idx or 1]
+        local pet = renderer._catalogs.pets_catalog[_G.custom_pet_idx or 1]
         local is_owned = pet and ((pet.type == "cat" and _G.stats and _G.stats.purchased_items and _G.stats.purchased_items["mascot_cat"])
             or (pet.type == "dog" and _G.stats and _G.stats.purchased_items and _G.stats.purchased_items["mascot_dog"]))
         local is_equipped = pet and ((pet.type == "cat" and _G.active_companion == "cat")
@@ -14324,22 +12983,22 @@ function renderer.drawThemeSelect(skip_transition, explicit_tab)
         skip_transition = skip_transition,
     })
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 
-local function drawBgmNowPlaying()
-    if now_playing_timer <= 0 or not now_playing_track then return end
+function renderer._fn.drawBgmNowPlaying()
+    if renderer._ui_anim.now_playing_timer <= 0 or not renderer._ui_anim.now_playing_track then return end
 
     local w, h = love.graphics.getDimensions()
     local scale = _G.scale
@@ -14353,10 +13012,10 @@ local function drawBgmNowPlaying()
     local slide_progress = 1
     local alpha = 1.0
 
-    if now_playing_timer > 3.6 then
-        slide_progress = (4.0 - now_playing_timer) / 0.4
-    elseif now_playing_timer < 0.4 then
-        slide_progress = now_playing_timer / 0.4
+    if renderer._ui_anim.now_playing_timer > 3.6 then
+        slide_progress = (4.0 - renderer._ui_anim.now_playing_timer) / 0.4
+    elseif renderer._ui_anim.now_playing_timer < 0.4 then
+        slide_progress = renderer._ui_anim.now_playing_timer / 0.4
         alpha = slide_progress
     end
 
@@ -14429,14 +13088,14 @@ local function drawBgmNowPlaying()
     love.graphics.setFont(active_font)
     love.graphics.setColor(val[1], val[2], val[3], 1.0 * alpha)
     local max_txt_w = card_w - (text_x - x) - padding
-    local title_text = truncateUtf8ToWidth(now_playing_track.title, active_font, max_txt_w)
+    local title_text = renderer._fn.truncateUtf8ToWidth(renderer._ui_anim.now_playing_track.title, active_font, max_txt_w)
     love.graphics.print(title_text, text_x, title_y)
 
     -- Artist Name
     local artist_y = title_y + active_font:getHeight() + math.floor(2 * scale)
     love.graphics.setFont(active_font)
     love.graphics.setColor(val[1], val[2], val[3], 0.70 * alpha)
-    local artist_text = truncateUtf8ToWidth(now_playing_track.artist, active_font, max_txt_w)
+    local artist_text = renderer._fn.truncateUtf8ToWidth(renderer._ui_anim.now_playing_track.artist, active_font, max_txt_w)
     love.graphics.print(artist_text, text_x, artist_y)
 
     love.graphics.setColor(1, 1, 1, 1)
@@ -14444,9 +13103,9 @@ end
 
 -- Game start transition
 function renderer.triggerGameStartTransition(mode, is_continue, game_obj)
-    arcade_panel_y_offset = 9999
-    arcade_panel_target = 9999
-    arcade_menu_bg_alpha = 0
+    renderer._ui_anim.arcade_panel_y_offset = 9999
+    renderer._ui_anim.arcade_panel_target = 9999
+    renderer._ui_anim.arcade_menu_bg_alpha = 0
     local g = game_obj or _G.game
     if renderer.clearHeaderLogoMorph then
         renderer.clearHeaderLogoMorph()
@@ -14456,38 +13115,38 @@ function renderer.triggerGameStartTransition(mode, is_continue, game_obj)
     end
     local is_ended = g and (g.isGameOver and g:isGameOver() or g.state == Game.STATE_LOST or (g.mode == "timeattack" and (g.timesUp or (g.timeLeft and g.timeLeft <= 0))) or g.state == Game.STATE_WON)
     if is_ended then
-        game_start_transition.active = false
-        pause_trans.game_over_timer = pause_trans.game_over_dur
-        win_timer = 0.8
+        renderer._ui_anim.game_start_transition.active = false
+        renderer._ui_anim.pause_trans.game_over_timer = renderer._ui_anim.pause_trans.game_over_dur
+        renderer._ui_anim.win_timer = 0.8
         return
     end
     if not _G.screen_transitions then
-        game_start_transition.active = false
+        renderer._ui_anim.game_start_transition.active = false
         return
     end
     local s = (mode == "huge" and 5) or 4
-    game_start_transition.active = true
-    game_start_transition.start_time = love.timer.getTime()
-    game_start_transition.duration = ((s - 1) * 2) * 0.04 + 0.42
-    game_start_transition.mode = mode or "classic"
-    game_start_transition.is_continue = is_continue or false
+    renderer._ui_anim.game_start_transition.active = true
+    renderer._ui_anim.game_start_transition.start_time = love.timer.getTime()
+    renderer._ui_anim.game_start_transition.duration = ((s - 1) * 2) * 0.04 + 0.42
+    renderer._ui_anim.game_start_transition.mode = mode or "classic"
+    renderer._ui_anim.game_start_transition.is_continue = is_continue or false
 end
 
 function renderer.isGameStartTransitionActive()
     if not _G.screen_transitions then return false end
-    if not game_start_transition or not game_start_transition.active then return false end
-    local elapsed = love.timer.getTime() - game_start_transition.start_time
-    local dur = game_start_transition.duration or 0.66
+    if not renderer._ui_anim.game_start_transition or not renderer._ui_anim.game_start_transition.active then return false end
+    local elapsed = love.timer.getTime() - renderer._ui_anim.game_start_transition.start_time
+    local dur = renderer._ui_anim.game_start_transition.duration or 0.66
     if elapsed >= dur then
-        game_start_transition.active = false
+        renderer._ui_anim.game_start_transition.active = false
         return false
     end
     return true
 end
 
 function renderer.dismissGameStartTransition()
-    if game_start_transition then
-        game_start_transition.active = false
+    if renderer._ui_anim.game_start_transition then
+        renderer._ui_anim.game_start_transition.active = false
     end
 end
 
@@ -14506,20 +13165,20 @@ function renderer.draw(game, skip_transition)
     renderer.drawScores(game)
 
     local is_ended = game and (game.isGameOver and game:isGameOver() or game.state == Game.STATE_LOST or (game.mode == "timeattack" and (game.timesUp or (game.timeLeft and game.timeLeft <= 0))) or game.state == Game.STATE_WON)
-    if is_ended and game_start_transition then
-        game_start_transition.active = false
+    if is_ended and renderer._ui_anim.game_start_transition then
+        renderer._ui_anim.game_start_transition.active = false
     end
 
-    if _G.screen_transitions and game_start_transition and game_start_transition.active then
+    if _G.screen_transitions and renderer._ui_anim.game_start_transition and renderer._ui_anim.game_start_transition.active then
         local dur = (((game and game.size or 4) - 1) * 2) * 0.04 + 0.42
-        game_start_transition.duration = dur
-        local elapsed = love.timer.getTime() - game_start_transition.start_time
+        renderer._ui_anim.game_start_transition.duration = dur
+        local elapsed = love.timer.getTime() - renderer._ui_anim.game_start_transition.start_time
         if elapsed >= dur then
-            game_start_transition.active = false
+            renderer._ui_anim.game_start_transition.active = false
         end
     else
-        if game_start_transition then
-            game_start_transition.active = false
+        if renderer._ui_anim.game_start_transition then
+            renderer._ui_anim.game_start_transition.active = false
         end
     end
 
@@ -14532,7 +13191,7 @@ function renderer.draw(game, skip_transition)
 
     -- Draw active pet companion ON TOP OF ALL TILES, SCORE, AND BEST BOXES
     if renderer.drawPetCompanion then
-        renderer.drawPetCompanion(layout.board_x + (layout.board_size or 300) * 0.5, layout.board_y, _G.scale or 1, game)
+        renderer.drawPetCompanion(renderer._board_layout.board_x + (renderer._board_layout.board_size or 300) * 0.5, renderer._board_layout.board_y, _G.scale or 1, game)
     end
 
     local is_fs = _G.android_fullscreen and (_G.android_console or package.loaded["android.android_console"] or package.loaded["android_console"])
@@ -14540,13 +13199,13 @@ function renderer.draw(game, skip_transition)
         renderer.drawThemeTransitionOverlay()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- ============================================================================
 -- Achievements Screen
 -- ============================================================================
-achievementsList = {
+renderer._media.achievementsList = {
     -- First Steps
     { id = "ach_first_game",       name = "First Steps",       desc = "Play your first game",                                           reward = "Ocean Theme",      coins = 20  },
 
@@ -14600,14 +13259,14 @@ achievementsList = {
 }
 
 function renderer.getAchievementsList()
-    return achievementsList
+    return renderer._media.achievementsList
 end
 
 function renderer.getAchievementsCount()
-    return #achievementsList
+    return #renderer._media.achievementsList
 end
 
-local function getAchievementsMetrics()
+function renderer._fn.getAchievementsMetrics()
     local is_console = _G.is_console_active and _G.is_console_active() and not _G.android_fullscreen
     local h = is_console and 480 or love.graphics.getHeight()
     local scale = is_console and 1.0 or (_G.scale or 1.0)
@@ -14628,15 +13287,15 @@ function renderer.getAchievementsMaxScroll()
     if _G.achievements_max_scroll then
         return _G.achievements_max_scroll
     end
-    local avail_h, item_h = getAchievementsMetrics()
-    local total_items = #achievementsList
+    local avail_h, item_h = renderer._fn.getAchievementsMetrics()
+    local total_items = #renderer._media.achievementsList
     local total_height = total_items * item_h
     return math.max(0, math.ceil((total_height - avail_h) / item_h))
 end
 
 function renderer.syncAchievementsScroll(sel, cur_target)
-    local avail_h, item_h, card_h = getAchievementsMetrics()
-    local total_items = #achievementsList
+    local avail_h, item_h, card_h = renderer._fn.getAchievementsMetrics()
+    local total_items = #renderer._media.achievementsList
     local max_scroll = math.max(0, math.ceil((total_items * item_h - avail_h) / item_h))
     _G.achievements_max_scroll = max_scroll
     local idx = math.max(1, math.min(total_items, sel or 1))
@@ -14699,7 +13358,7 @@ function renderer._text.truncateToWidth(text, font, max_w)
     if not text or not font or not max_w or max_w <= 0 then
         return text
     end
-    return truncateUtf8ToWidth(text, font, max_w)
+    return renderer._fn.truncateUtf8ToWidth(text, font, max_w)
 end
 
 -- Scroll overflowing single-line text horizontally within clipped bounds
@@ -14759,7 +13418,7 @@ function renderer._text.drawMarquee(text, text_x, text_y, max_w, font, scale)
     end
 end
 
-local function lerpCardSelection(cur_val, target_val, snap)
+function renderer._fn.lerpCardSelection(cur_val, target_val, snap)
     if cur_val == nil or snap or not _G.screen_transitions then
         return target_val
     end
@@ -14790,7 +13449,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
     end
 
     local item_h = math.floor(85 * scale)
-    local total_items = #achievementsList
+    local total_items = #renderer._media.achievementsList
     _G.achievements_max_scroll = math.max(0, math.ceil((total_items * item_h - avail_h) / item_h))
     if _G.achievements_scroll_target and _G.achievements_scroll_target > _G.achievements_max_scroll then
         _G.achievements_scroll_target = _G.achievements_max_scroll
@@ -14835,13 +13494,13 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
         local sc_h = math.max(0, h - list_y - footer_h + sc_pad)
         love.graphics.setScissor(0, vis_top, math.max(0, w), sc_h)
 
-        local sel = math.max(1, math.min(#achievementsList, _G.achievements_selection or 1))
+        local sel = math.max(1, math.min(#renderer._media.achievementsList, _G.achievements_selection or 1))
         local active_theme = renderer.normalizeThemeId(_G.theme)
         local target_sel_y = (sel - 1) * item_h
-        _G.achievements_anim_sel_y = lerpCardSelection(_G.achievements_anim_sel_y, target_sel_y, skip_anim)
+        _G.achievements_anim_sel_y = renderer._fn.lerpCardSelection(_G.achievements_anim_sel_y, target_sel_y, skip_anim)
 
         local current_y = list_y - (active_scroll * item_h)
-        for i, ach in ipairs(achievementsList) do
+        for i, ach in ipairs(renderer._media.achievementsList) do
             if current_y + card_h >= vis_top and current_y <= vis_bottom then
                 local isUnlocked = (_G.achievements and _G.achievements[ach.id]) or false
 
@@ -14851,7 +13510,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                 else
                     love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.80)
                 end
-                roundedRect("fill", padding, current_y, card_w, card_h, math.floor(12 * scale))
+                renderer._fn.roundedRect("fill", padding, current_y, card_w, card_h, math.floor(12 * scale))
 
                 -- Card border
                 if isUnlocked then
@@ -14861,21 +13520,21 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.22)
                     love.graphics.setLineWidth(math.floor(1.2 * scale))
                 end
-                roundedRect("line", padding, current_y, card_w, card_h, math.floor(12 * scale))
+                renderer._fn.roundedRect("line", padding, current_y, card_w, card_h, math.floor(12 * scale))
 
                 -- Icon container
                 local icon_s = math.floor(48 * scale)
                 local icon_x = padding + math.floor(12 * scale)
                 local icon_y = current_y + (card_h - icon_s) / 2
-                achievement_icons = achievement_icons or {}
-                local custom_ach_img = achievement_icons[ach.id]
+                renderer._media.achievement_icons = renderer._media.achievement_icons or {}
+                local custom_ach_img = renderer._media.achievement_icons[ach.id]
                 if custom_ach_img == nil then
                     local ok_ach, loaded_img = pcall(love.graphics.newImage, "assets/icon/" .. ach.id .. ".png")
                     if ok_ach then
-                        achievement_icons[ach.id] = loaded_img
+                        renderer._media.achievement_icons[ach.id] = loaded_img
                         custom_ach_img = loaded_img
                     else
-                        achievement_icons[ach.id] = false
+                        renderer._media.achievement_icons[ach.id] = false
                     end
                 end
 
@@ -14884,7 +13543,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     local sw = icon_s / custom_ach_img:getWidth()
                     local sh = icon_s / custom_ach_img:getHeight()
                     love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], alpha)
-                    love.graphics.setShader(icon_shader)
+                    love.graphics.setShader(renderer._media.icon_shader)
                     love.graphics.draw(custom_ach_img, icon_x, icon_y, 0, sw, sh)
                     love.graphics.setShader()
                 elseif _G.theme == "matrix" then
@@ -14894,7 +13553,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     -- Outer wireframe box for icon
                     love.graphics.setColor(ui_text)
                     love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-                    roundedRect("line", icon_x, icon_y, icon_s, icon_s)
+                    renderer._fn.roundedRect("line", icon_x, icon_y, icon_s, icon_s)
 
                     if isUnlocked then
                         -- Matrix checkmark
@@ -14913,7 +13572,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                         local lock_y = cy - lock_h / 2 + math.floor(4 * scale)
 
                         -- Wireframe lock body
-                        roundedRect("line", lock_x, lock_y, lock_w, lock_h)
+                        renderer._fn.roundedRect("line", lock_x, lock_y, lock_w, lock_h)
 
                         -- Lock shackle
                         local shackle_r = math.floor(7 * scale)
@@ -14963,7 +13622,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                         local lock_y = cy - lock_h / 2 + math.floor(4 * scale)
 
                         -- Lock body
-                        roundedRect("fill", lock_x, lock_y, lock_w, lock_h, math.floor(3 * scale))
+                        renderer._fn.roundedRect("fill", lock_x, lock_y, lock_w, lock_h, math.floor(3 * scale))
 
                         -- Lock keyhole
                         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.85)
@@ -14999,7 +13658,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                 local c_str = (ach.coins and ach.coins > 0) and tostring(ach.coins) or nil
                 local has_coins = (c_str ~= nil)
                 local c_str_w = c_str and font_help_label:getWidth(c_str) or 0
-                local c_content_w = c_str_w + (coin_icon and (c_icon_sz + math.floor(4 * scale)) or 0)
+                local c_content_w = c_str_w + (renderer._media.coin_icon and (c_icon_sz + math.floor(4 * scale)) or 0)
 
                 local right_margin = w - padding - math.floor(14 * scale)
                 local rew_pill_w = rw + math.floor(16 * scale)
@@ -15053,7 +13712,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
                     end
-                    roundedRect("fill", rew_box_x, rew_box_y, rew_pill_w, tag_h, math.floor(5 * scale))
+                    renderer._fn.roundedRect("fill", rew_box_x, rew_box_y, rew_pill_w, tag_h, math.floor(5 * scale))
 
                     if is_reward_equipped then
                         love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.85)
@@ -15062,7 +13721,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20)
                     end
-                    roundedRect("line", rew_box_x, rew_box_y, rew_pill_w, tag_h, math.floor(5 * scale))
+                    renderer._fn.roundedRect("line", rew_box_x, rew_box_y, rew_pill_w, tag_h, math.floor(5 * scale))
 
                     if isUnlocked then
                         love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0)
@@ -15080,14 +13739,14 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
                     end
-                    roundedRect("fill", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
+                    renderer._fn.roundedRect("fill", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
 
                     if isUnlocked then
                         love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.50)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20)
                     end
-                    roundedRect("line", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
+                    renderer._fn.roundedRect("line", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
 
                     if isUnlocked then
                         love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0)
@@ -15100,30 +13759,30 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     local coin_icon_y = coin_box_y + math.floor((tag_h - c_icon_sz) / 2) + 0.5 * scale
                     love.graphics.print(c_str, c_content_x, coin_text_y)
 
-                    if coin_icon then
+                    if renderer._media.coin_icon then
                         if isUnlocked then
                             love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0)
                         else
                             love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.55)
                         end
-                        love.graphics.setShader(icon_shader)
-                        local sw = c_icon_sz / coin_icon:getWidth()
-                        local sh = c_icon_sz / coin_icon:getHeight()
-                        love.graphics.draw(coin_icon, c_content_x + c_str_w + math.floor(4 * scale), coin_icon_y, 0, sw, sh)
+                        love.graphics.setShader(renderer._media.icon_shader)
+                        local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
+                        local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
+                        love.graphics.draw(renderer._media.coin_icon, c_content_x + c_str_w + math.floor(4 * scale), coin_icon_y, 0, sw, sh)
                         love.graphics.setShader()
                     end
                 end
             end
             current_y = current_y + item_h
         end
-        if #achievementsList > 0 then
+        if #renderer._media.achievementsList > 0 then
             local sel_draw_y = list_y + _G.achievements_anim_sel_y - (active_scroll * item_h)
             if sel_draw_y + card_h >= vis_top and sel_draw_y <= vis_bottom then
                 love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.10)
-                roundedRect("fill", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
+                renderer._fn.roundedRect("fill", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
                 love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 1.0)
                 love.graphics.setLineWidth(math.floor(2.5 * scale))
-                roundedRect("line", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
+                renderer._fn.roundedRect("line", padding, sel_draw_y, card_w, card_h, math.floor(12 * scale))
             end
         end
         love.graphics.setScissor()
@@ -15140,10 +13799,10 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
             local thumb_y = scroll_track_y + thumb_progress * (scroll_track_h - thumb_h)
 
             love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.15)
-            roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
+            renderer._fn.roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
 
             love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.5)
-            roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
+            renderer._fn.roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
         end
     elseif active_tab == 2 then
         -- Tab 2 Statistics with categorized sections
@@ -15211,12 +13870,12 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
             if y + card_h < vis_top or y > vis_bottom then return end
             -- Card background
             love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.88)
-            roundedRect("fill", x, y, card_w, card_h, math.floor(10 * scale))
+            renderer._fn.roundedRect("fill", x, y, card_w, card_h, math.floor(10 * scale))
 
             -- Card border
             love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.28)
             love.graphics.setLineWidth(math.floor(1.5 * scale))
-            roundedRect("line", x, y, card_w, card_h, math.floor(10 * scale))
+            renderer._fn.roundedRect("line", x, y, card_w, card_h, math.floor(10 * scale))
 
             -- Upper label
             love.graphics.setFont(font_help_key_small)
@@ -15308,10 +13967,10 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
             local thumb_y = scroll_track_y + thumb_progress * (scroll_track_h - thumb_h)
 
             love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.15)
-            roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
+            renderer._fn.roundedRect("fill", scroll_track_x, scroll_track_y, math.floor(3 * scale), scroll_track_h, math.floor(1.5 * scale))
 
             love.graphics.setColor(bg_text_col[1], bg_text_col[2], bg_text_col[3], 0.5)
-            roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
+            renderer._fn.roundedRect("fill", scroll_track_x, thumb_y, math.floor(3 * scale), thumb_h, math.floor(1.5 * scale))
         end
     end
 
@@ -15384,10 +14043,10 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         local to_info = tab_x_positions[active_tab]
         local lx = (1 - tp) * from_info.x + tp * to_info.x
         local lw = (1 - tp) * from_info.w + tp * to_info.w
-        roundedRect("fill", lx - math.floor(4 * scale), line_y, lw + math.floor(8 * scale), line_h, line_h / 2)
+        renderer._fn.roundedRect("fill", lx - math.floor(4 * scale), line_y, lw + math.floor(8 * scale), line_h, line_h / 2)
     else
         local act_info = tab_x_positions[active_tab] or tab_x_positions[1]
-        roundedRect("fill", act_info.x - math.floor(4 * scale), line_y, act_info.w + math.floor(8 * scale), line_h, line_h / 2)
+        renderer._fn.roundedRect("fill", act_info.x - math.floor(4 * scale), line_y, act_info.w + math.floor(8 * scale), line_h, line_h / 2)
     end
 
     -- Record tab hitboxes
@@ -15419,13 +14078,13 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     if is_tab_transitioning and _G.achievements_tab_prev and _G.achievements_tab_prev ~= active_tab then
         if not _G.achievements_tab_ready then
             local prev_canvas = love.graphics.getCanvas()
-            if not achievements_old_canvas or achievements_old_canvas:getWidth() ~= w or achievements_old_canvas:getHeight() ~= h then
-                achievements_old_canvas = love.graphics.newCanvas(w, h)
-                achievements_old_canvas:setFilter("linear", "linear")
+            if not renderer._ui_anim.achievements_old_canvas or renderer._ui_anim.achievements_old_canvas:getWidth() ~= w or renderer._ui_anim.achievements_old_canvas:getHeight() ~= h then
+                renderer._ui_anim.achievements_old_canvas = love.graphics.newCanvas(w, h)
+                renderer._ui_anim.achievements_old_canvas:setFilter("linear", "linear")
             end
-            if not achievements_new_canvas or achievements_new_canvas:getWidth() ~= w or achievements_new_canvas:getHeight() ~= h then
-                achievements_new_canvas = love.graphics.newCanvas(w, h)
-                achievements_new_canvas:setFilter("linear", "linear")
+            if not renderer._ui_anim.achievements_new_canvas or renderer._ui_anim.achievements_new_canvas:getWidth() ~= w or renderer._ui_anim.achievements_new_canvas:getHeight() ~= h then
+                renderer._ui_anim.achievements_new_canvas = love.graphics.newCanvas(w, h)
+                renderer._ui_anim.achievements_new_canvas:setFilter("linear", "linear")
             end
 
             local from_tab = _G.achievements_tab_prev
@@ -15433,11 +14092,11 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
             local from_s = (from_tab == 2) and (_G.stats_scroll or 0) or (_G.achievements_scroll or 0)
             local to_s = (to_tab == 2) and (_G.stats_scroll or 0) or (_G.achievements_scroll or 0)
 
-            love.graphics.setCanvas({achievements_old_canvas, stencil = true})
+            love.graphics.setCanvas({renderer._ui_anim.achievements_old_canvas, stencil = true})
             love.graphics.clear(0, 0, 0, 0)
             renderer.drawAchievementsTabContent(from_tab, from_s, true)
 
-            love.graphics.setCanvas({achievements_new_canvas, stencil = true})
+            love.graphics.setCanvas({renderer._ui_anim.achievements_new_canvas, stencil = true})
             love.graphics.clear(0, 0, 0, 0)
             renderer.drawAchievementsTabContent(to_tab, to_s, true)
 
@@ -15460,17 +14119,17 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
 
         love.graphics.setScissor(0, list_y - math.floor(5 * scale), math.max(0, w), math.max(0, avail_h + math.floor(10 * scale)))
 
-        if achievements_old_canvas then
+        if renderer._ui_anim.achievements_old_canvas then
             love.graphics.setColor(1, 1, 1, 1)
             love.graphics.setBlendMode("alpha", "premultiplied")
-            love.graphics.draw(achievements_old_canvas, old_x, 0)
+            love.graphics.draw(renderer._ui_anim.achievements_old_canvas, old_x, 0)
             love.graphics.setBlendMode("alpha", "alphamultiply")
         end
 
-        if achievements_new_canvas then
+        if renderer._ui_anim.achievements_new_canvas then
             love.graphics.setColor(1, 1, 1, 1)
             love.graphics.setBlendMode("alpha", "premultiplied")
-            love.graphics.draw(achievements_new_canvas, new_x, 0)
+            love.graphics.draw(renderer._ui_anim.achievements_new_canvas, new_x, 0)
             love.graphics.setBlendMode("alpha", "alphamultiply")
         end
 
@@ -15491,7 +14150,7 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
         {key = "B", label = "Back"},
     }
     if active_tab == 1 then
-        local sel_ach = achievementsList[_G.achievements_selection or 1]
+        local sel_ach = renderer._media.achievementsList[_G.achievements_selection or 1]
         local sel_unlocked = sel_ach and _G.achievements and _G.achievements[sel_ach.id]
         if sel_ach and not sel_unlocked then
             table.insert(actions, {key = "A", label = "Locked"})
@@ -15521,26 +14180,26 @@ function renderer.drawAchievements(scroll, skip_transition, static_only, overrid
     })
 
     -- Theme transition overlay
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
     if not static_only then
-        drawToast()
+        renderer._fn.drawToast()
     end
 end
 
 -- ============================================================================
 -- About Screen
 -- ============================================================================
-local qr_image
-local heart_icon_img
+renderer._media.qr_image = nil
+renderer._media.heart_icon_img = nil
 function renderer.drawAbout(skip_transition)
     renderer.clearBackground()
 
@@ -15585,9 +14244,9 @@ function renderer.drawAbout(skip_transition)
     love.graphics.setFont(font_help_label)
     love.graphics.setColor(ui_text)
 
-    if not heart_icon_img then
+    if not renderer._media.heart_icon_img then
         local success, img = pcall(love.graphics.newImage, "assets/icon/heart.png")
-        if success then heart_icon_img = img end
+        if success then renderer._media.heart_icon_img = img end
     end
 
     -- Section 1: Developer
@@ -15606,13 +14265,13 @@ function renderer.drawAbout(skip_transition)
     love.graphics.setColor(ui_text)
     love.graphics.print(p1, start_x, cur_y)
 
-    if heart_icon_img then
-        local iw, ih = heart_icon_img:getDimensions()
+    if renderer._media.heart_icon_img then
+        local iw, ih = renderer._media.heart_icon_img:getDimensions()
         local icon_s = icon_sz / math.max(iw, ih)
         local icon_x = start_x + w1 + gap / 2
         local icon_y = cur_y + (fh - icon_sz) / 2
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(heart_icon_img, icon_x, icon_y, 0, icon_s, icon_s)
+        love.graphics.draw(renderer._media.heart_icon_img, icon_x, icon_y, 0, icon_s, icon_s)
     end
 
     love.graphics.setColor(ui_text)
@@ -15667,13 +14326,13 @@ function renderer.drawAbout(skip_transition)
     cur_y = cur_y + #lines4 * font_help_label:getHeight() + math.floor(20 * scale)
 
     -- Section 6: Ko-fi QR Image
-    if not qr_image then
+    if not renderer._media.qr_image then
         local success, img = pcall(love.graphics.newImage, "assets/ui/kofi_qr.png")
-        if success then qr_image = img end
+        if success then renderer._media.qr_image = img end
     end
 
-    if qr_image then
-        local iw, ih = qr_image:getDimensions()
+    if renderer._media.qr_image then
+        local iw, ih = renderer._media.qr_image:getDimensions()
         local qr_size = math.floor(130 * scale)
         local qr_scale = qr_size / math.max(iw, ih)
         local scaled_w = iw * qr_scale
@@ -15687,7 +14346,7 @@ function renderer.drawAbout(skip_transition)
 
         -- Draw QR
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.draw(qr_image, qr_x, cur_y, 0, qr_scale, qr_scale)
+        love.graphics.draw(renderer._media.qr_image, qr_x, cur_y, 0, qr_scale, qr_scale)
         cur_y = cur_y + scaled_h + math.floor(6 * scale)
 
         -- Caption
@@ -15731,7 +14390,7 @@ function renderer.drawAbout(skip_transition)
     -- Left side: DPAD Scroll
     local dpad_x = math.floor(20 * scale)
     local dpad_size = math.floor(24 * scale)
-    local lbl_y = getFooterLabelY(footer_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(footer_y, badge_h, font_help_label)
     drawKeyBadge("DPAD", dpad_x, footer_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
     dpad_x = dpad_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
@@ -15761,26 +14420,26 @@ function renderer.drawAbout(skip_transition)
         right_x = right_x - item_gap
     end
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 function renderer.isArcadeMenuClosed()
-    local panel_h = getArcadePanelHeight(_G.scale or 1)
+    local panel_h = renderer._fn.getArcadePanelHeight(_G.scale or 1)
 
-    return (arcade_panel_target == panel_h) and (arcade_panel_y_offset >= panel_h - 1)
+    return (renderer._ui_anim.arcade_panel_target == panel_h) and (renderer._ui_anim.arcade_panel_y_offset >= panel_h - 1)
 end
 
-local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_override)
+function renderer._fn.drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_override)
     local scale = _G.scale
     local base_col = renderer.getContrastTextColor(board_color, ui_text, dark_text)
     local a_mul = alpha_override or 1.0
@@ -15792,16 +14451,16 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
     if key == "secret_key" then key = "key" end
     if item_id == "theme_studio" or key == "studio" then key = "theme" end
 
-    local img = item_icons and (item_icons[key] or item_icons[item_id])
+    local img = renderer._media.item_icons and (renderer._media.item_icons[key] or renderer._media.item_icons[item_id])
     if not img and key == "cat" then
-        img = pet_cat_idle_frames and pet_cat_idle_frames[1]
+        img = renderer._pets.pet_cat_idle_frames and renderer._pets.pet_cat_idle_frames[1]
     end
     if img then
         local size = math.floor(radius * 1.85)
         local sw = size / img:getWidth()
         local sh = size / img:getHeight()
         love.graphics.setColor(base_col[1], base_col[2], base_col[3], alpha)
-        love.graphics.setShader(icon_shader)
+        love.graphics.setShader(renderer._media.icon_shader)
         love.graphics.draw(img, cx - size / 2, cy - size / 2, 0, sw, sh)
         love.graphics.setShader()
         return
@@ -15852,7 +14511,7 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         love.graphics.circle("fill", b_cx, b_cy, b_r)
         
         -- Bomb top cap
-        roundedRect("fill", b_cx - 3 * scale, b_cy - b_r - 2.5 * scale, 6 * scale, 3 * scale, 1 * scale)
+        renderer._fn.roundedRect("fill", b_cx - 3 * scale, b_cy - b_r - 2.5 * scale, 6 * scale, 3 * scale, 1 * scale)
 
         -- Curved Fuse line
         love.graphics.setLineWidth(math.max(1.5, math.floor(2 * scale)))
@@ -15899,7 +14558,7 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         local label = item_id:gsub("start_", "")
         local box_s = radius * 1.3
         love.graphics.setColor(base_col[1], base_col[2], base_col[3], alpha * 0.25)
-        roundedRect("fill", cx - box_s / 2, cy - box_s / 2, box_s, box_s, math.floor(4 * scale))
+        renderer._fn.roundedRect("fill", cx - box_s / 2, cy - box_s / 2, box_s, box_s, math.floor(4 * scale))
         love.graphics.setColor(base_col[1], base_col[2], base_col[3], alpha)
         love.graphics.setFont(font_help_label)
         love.graphics.printf(label, cx - radius, cy - font_help_label:getHeight() / 2, radius * 2, "center")
@@ -15950,7 +14609,7 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         -- Wooden Grid Icon
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.5, cy - sr * 0.7, cx - sr * 0.2, cy + sr * 0.7)
         love.graphics.line(cx + sr * 0.3, cy - sr * 0.7, cx + sr * 0.6, cy + sr * 0.7)
     elseif item_id == "skin_glass" then
@@ -15958,16 +14617,16 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(1, 1, 1, 0.4 * a_mul)
-        roundedRect("fill", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.3)
+        renderer._fn.roundedRect("fill", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.3)
         love.graphics.setColor(1, 1, 1, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.3)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.3)
         love.graphics.line(cx - sr * 0.6, cy - sr * 0.2, cx + sr * 0.2, cy - sr * 0.6)
     elseif item_id == "skin_matrix" then
         -- Matrix Code Lines Icon
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(0.1, 0.9, 0.3, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.4, cy - sr * 0.5, cx - sr * 0.4, cy + sr * 0.5)
         love.graphics.line(cx, cy - sr * 0.2, cx, cy + sr * 0.6)
         love.graphics.line(cx + sr * 0.4, cy - sr * 0.6, cx + sr * 0.4, cy + sr * 0.3)
@@ -15975,41 +14634,41 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         -- Marble Grid Icon
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.5, cy - sr * 0.3, cx + sr * 0.5, cy + sr * 0.4)
     elseif item_id == "skin_bamboo" then
         -- Bamboo Grid Icon
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(0.24, 0.35, 0.18, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.3, cy - sr, cx - sr * 0.3, cy + sr)
         love.graphics.line(cx + sr * 0.3, cy - sr, cx + sr * 0.3, cy + sr)
     elseif item_id == "skin_obsidian" then
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(0.55, 0.58, 0.70, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.6, cy - sr * 0.2, cx, cy + sr * 0.2, cx + sr * 0.6, cy - sr * 0.4)
     elseif item_id == "skin_blueprint" then
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.6, math.floor(1.8 * scale)))
         love.graphics.setColor(0.45, 0.84, 1.0, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr, cy, cx + sr, cy)
         love.graphics.line(cx, cy - sr, cx, cy + sr)
     elseif item_id == "skin_carbon" then
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(0.55, 0.58, 0.65, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.line(cx - sr * 0.6, cy + sr * 0.6, cx + sr * 0.6, cy - sr * 0.6)
         love.graphics.line(cx - sr * 0.6, cy, cx, cy - sr * 0.6)
     elseif item_id == "skin_neon_grid" then
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(1.0, 0.22, 0.72, 0.9 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.setColor(0.12, 0.90, 1.0, 0.9 * a_mul)
         love.graphics.line(cx - sr * 0.7, cy, cx + sr * 0.7, cy)
         love.graphics.line(cx, cy - sr * 0.7, cx, cy + sr * 0.7)
@@ -16017,7 +14676,7 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         local sr = radius * 0.45
         love.graphics.setLineWidth(math.max(1.8, math.floor(2 * scale)))
         love.graphics.setColor(0.88, 0.72, 0.34, 0.95 * a_mul)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
         love.graphics.circle("fill", cx - sr * 0.5, cy - sr * 0.5, 2 * scale)
         love.graphics.circle("fill", cx + sr * 0.5, cy + sr * 0.5, 2 * scale)
     elseif item_id == "skin_chess" then
@@ -16029,18 +14688,18 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
         love.graphics.setColor(0.44, 0.29, 0.17, 0.95 * a_mul)
         love.graphics.rectangle("fill", cx, cy - sr, sr, sr)
         love.graphics.rectangle("fill", cx - sr, cy, sr, sr)
-        roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
+        renderer._fn.roundedRect("line", cx - sr, cy - sr, sr * 2, sr * 2, sr * 0.2)
     elseif item_id == "coin_rush" then
         -- Golden Ticket Icon
         local tw = radius * 0.85
         local th = radius * 0.55
         love.graphics.setColor(0.95, 0.82, 0.15, 0.95 * a_mul)
-        roundedRect("fill", cx - tw/2, cy - th/2, tw, th, 3 * scale)
+        renderer._fn.roundedRect("fill", cx - tw/2, cy - th/2, tw, th, 3 * scale)
         love.graphics.setColor(0.20, 0.15, 0.05, 0.95 * a_mul)
         love.graphics.setFont(font_help_label or love.graphics.getFont())
         love.graphics.print("2x", cx - 7 * scale, cy - 6 * scale)
     elseif item_id == "mascot_cat" then
-        local img = pet_cat_idle_frames[1] or pet_cat_happy_frames[1]
+        local img = renderer._pets.pet_cat_idle_frames[1] or renderer._pets.pet_cat_happy_frames[1]
         if img then
             local target_h = math.floor(radius * 1.5)
             local s = target_h / img:getHeight()
@@ -16050,10 +14709,10 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
             love.graphics.circle("line", cx, cy, radius * 0.4)
         end
     elseif item_id == "mascot_dog" then
-        local img = item_icons["dog"]
+        local img = renderer._media.item_icons["dog"]
         if not img then
             local breed = _G.active_dog_breed or "roxy"
-            local b_frames = pet_dog_breed_frames[breed] or pet_dog_breed_frames["roxy"]
+            local b_frames = renderer._pets.pet_dog_breed_frames[breed] or renderer._pets.pet_dog_breed_frames["roxy"]
             img = (b_frames and b_frames.idle1 and b_frames.idle1[1]) or (b_frames and b_frames.idle2 and b_frames.idle2[1]) or (b_frames and b_frames.jump and b_frames.jump[1])
         end
         if img then
@@ -16069,7 +14728,7 @@ local function drawStoreItemIcon(item_id, cx, cy, radius, is_selected, alpha_ove
     end
 end
 
-local button_prompt_images = {
+renderer._media.button_prompt_images = {
     loaded = false,
     gamepad = {},
     keyboard = {},
@@ -16077,9 +14736,9 @@ local button_prompt_images = {
     secret_anim_start = 0,
 }
 
-local function loadButtonPrompts()
-    if button_prompt_images.loaded then return end
-    button_prompt_images.loaded = true
+function renderer._fn.loadButtonPrompts()
+    if renderer._media.button_prompt_images.loaded then return end
+    renderer._media.button_prompt_images.loaded = true
 
     local gamepad_map = {
         NEUTRAL = "CONTROLPAD.png",
@@ -16097,7 +14756,7 @@ local function loadButtonPrompts()
         local ok, img = pcall(love.graphics.newImage, path)
         if ok and img then
             img:setFilter("nearest", "nearest")
-            button_prompt_images.gamepad[key] = img
+            renderer._media.button_prompt_images.gamepad[key] = img
         end
     end
 
@@ -16116,16 +14775,16 @@ local function loadButtonPrompts()
         local ok, img = pcall(love.graphics.newImage, path)
         if ok and img then
             img:setFilter("nearest", "nearest")
-            button_prompt_images.keyboard[key] = img
+            renderer._media.button_prompt_images.keyboard[key] = img
         end
     end
 end
 
-local function drawAnimatedButtonSequence(start_x, start_y, btn_seq, active_step, scale, alpha_override, max_w)
-    loadButtonPrompts()
+function renderer._fn.drawAnimatedButtonSequence(start_x, start_y, btn_seq, active_step, scale, alpha_override, max_w)
+    renderer._fn.loadButtonPrompts()
 
     local use_kb = (renderer.isKeyboardMode and renderer.isKeyboardMode()) == true
-    local sprites = use_kb and button_prompt_images.keyboard or button_prompt_images.gamepad
+    local sprites = use_kb and renderer._media.button_prompt_images.keyboard or renderer._media.button_prompt_images.gamepad
 
     local btn_size = math.floor(26 * scale)
     local gap = math.floor(4 * scale)
@@ -16425,18 +15084,18 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local font_h = font_help_label:getHeight()
         local c_icon_sz = math.floor(16 * scale)
         local pill_h = math.floor(24 * scale)
-        local pill_w = cw + (coin_icon and (c_icon_sz + 18 * scale) or math.floor(18 * scale))
+        local pill_w = cw + (renderer._media.coin_icon and (c_icon_sz + 18 * scale) or math.floor(18 * scale))
         local pill_x = w - padding - pill_w
         local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
 
-        local header_pill_bg = blendRgb(bg_color, board_color, 0.9)
+        local header_pill_bg = renderer._fn.blendRgb(bg_color, board_color, 0.9)
         local header_pill_txt = renderer.getContrastTextColor(header_pill_bg, ui_text, dark_text)
 
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.9)
-        roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
         love.graphics.setColor(help_key_color)
         love.graphics.setLineWidth(math.floor(1.5 * scale))
-        roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
 
         local text_y = pill_y + math.floor((pill_h - font_h) / 2) - 1.5 * scale
         local icon_y = pill_y + math.floor((pill_h - c_icon_sz) / 2)
@@ -16444,12 +15103,12 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         love.graphics.setColor(header_pill_txt)
         love.graphics.print(coin_str, pill_x + math.floor(8 * scale), text_y)
 
-        if coin_icon then
+        if renderer._media.coin_icon then
             love.graphics.setColor(header_pill_txt[1], header_pill_txt[2], header_pill_txt[3], 0.9)
-            love.graphics.setShader(icon_shader)
-            local sw = c_icon_sz / coin_icon:getWidth()
-            local sh = c_icon_sz / coin_icon:getHeight()
-            love.graphics.draw(coin_icon, pill_x + math.floor(8 * scale) + cw + 4 * scale, icon_y, 0, sw, sh)
+            love.graphics.setShader(renderer._media.icon_shader)
+            local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
+            local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
+            love.graphics.draw(renderer._media.coin_icon, pill_x + math.floor(8 * scale) + cw + 4 * scale, icon_y, 0, sw, sh)
             love.graphics.setShader()
         end
 
@@ -16458,7 +15117,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local mode_txt = renderer._store.mode_labels[sort_mode] or "Default"
         local sort_tw = font_help_label:getWidth(mode_txt)
         local sort_icon_sz = math.floor(16 * scale)
-        local sort_pill_w = sort_tw + (sort_icon and (sort_icon_sz + 18 * scale) or math.floor(18 * scale))
+        local sort_pill_w = sort_tw + (renderer._media.sort_icon and (sort_icon_sz + 18 * scale) or math.floor(18 * scale))
         local sort_pill_x = padding
         local sort_pill_y = pill_y
 
@@ -16470,8 +15129,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         _G.store_sort_btn_bounds.w = sort_pill_w
         _G.store_sort_btn_bounds.h = pill_h
 
-        local is_sort_anim = not skip_transition and _G.screen_transitions and (store_sort_transition_timer > 0)
-        local sort_prog = is_sort_anim and math.max(0, math.min(1, 1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION))) or 0
+        local is_sort_anim = not skip_transition and _G.screen_transitions and (renderer._ui_anim.store_sort_transition_timer > 0)
+        local sort_prog = is_sort_anim and math.max(0, math.min(1, 1 - (renderer._ui_anim.store_sort_transition_timer / renderer._ui_anim.STORE_SORT_TRANSITION_DURATION))) or 0
 
         if is_sort_anim then
             local sort_bounce = math.sin(sort_prog * math.pi)
@@ -16485,21 +15144,21 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         end
 
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.9)
-        roundedRect("fill", sort_pill_x, sort_pill_y, sort_pill_w, pill_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("fill", sort_pill_x, sort_pill_y, sort_pill_w, pill_h, math.floor(6 * scale))
         love.graphics.setColor(help_key_color)
         love.graphics.setLineWidth(math.floor(1.5 * scale))
-        roundedRect("line", sort_pill_x, sort_pill_y, sort_pill_w, pill_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("line", sort_pill_x, sort_pill_y, sort_pill_w, pill_h, math.floor(6 * scale))
 
         local sort_text_y = sort_pill_y + math.floor((pill_h - font_h) / 2) - math.floor(1 * scale)
         local sort_icon_y = sort_pill_y + math.floor((pill_h - sort_icon_sz) / 2)
 
         local text_x_offset = math.floor(8 * scale)
-        if sort_icon then
+        if renderer._media.sort_icon then
             love.graphics.setColor(header_pill_txt[1], header_pill_txt[2], header_pill_txt[3], 0.9)
-            love.graphics.setShader(icon_shader)
-            local sw = sort_icon_sz / sort_icon:getWidth()
-            local sh = sort_icon_sz / sort_icon:getHeight()
-            love.graphics.draw(sort_icon, sort_pill_x + math.floor(8 * scale), sort_icon_y, 0, sw, sh)
+            love.graphics.setShader(renderer._media.icon_shader)
+            local sw = sort_icon_sz / renderer._media.sort_icon:getWidth()
+            local sh = sort_icon_sz / renderer._media.sort_icon:getHeight()
+            love.graphics.draw(renderer._media.sort_icon, sort_pill_x + math.floor(8 * scale), sort_icon_y, 0, sw, sh)
             love.graphics.setShader()
             text_x_offset = math.floor(8 * scale) + sort_icon_sz + math.floor(4 * scale)
         end
@@ -16511,7 +15170,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
             local glow_alpha = math.max(0, (1 - sort_prog) * 0.6)
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], glow_alpha)
             love.graphics.setLineWidth(math.floor(2.2 * scale))
-            roundedRect("line", sort_pill_x - 1, sort_pill_y - 1, sort_pill_w + 2, pill_h + 2, math.floor(7 * scale))
+            renderer._fn.roundedRect("line", sort_pill_x - 1, sort_pill_y - 1, sort_pill_w + 2, pill_h + 2, math.floor(7 * scale))
             love.graphics.pop()
         end
     end
@@ -16558,12 +15217,12 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     local sel_secret_active = (sel_itm and sel_itm.id == "secret_key" and is_sel_pur) and true or false
     if not content_only then
         if sel_secret_active then
-            if not button_prompt_images.secret_was_selected then
-                button_prompt_images.secret_anim_start = love.timer.getTime()
+            if not renderer._media.button_prompt_images.secret_was_selected then
+                renderer._media.button_prompt_images.secret_anim_start = love.timer.getTime()
             end
-            button_prompt_images.secret_was_selected = true
+            renderer._media.button_prompt_images.secret_was_selected = true
         else
-            button_prompt_images.secret_was_selected = false
+            renderer._media.button_prompt_images.secret_was_selected = false
         end
     end
     local sel_card_h = (sel_itm and (sel_itm.id == "mascot_dog" or sel_itm.id == "secret_key") and is_sel_pur) and math.floor(92 * scale) or math.floor(58 * scale)
@@ -16571,7 +15230,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     target_scroll = math.max(0, math.min(max_scroll, target_scroll))
 
     local snap_store_anim = skip_transition or (_G.store_snap_scroll == true)
-        or (not content_only and _G.screen_transitions and store_sort_transition_timer > 0)
+        or (not content_only and _G.screen_transitions and renderer._ui_anim.store_sort_transition_timer > 0)
     if _G.store_scroll == nil or _G.store_snap_scroll then
         _G.store_scroll = target_scroll
         _G.store_snap_scroll = nil
@@ -16590,23 +15249,23 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     local scroll = _G.store_scroll
 
     local target_sel_y = card_y_offsets[selection] or 0
-    _G.store_anim_sel_y = lerpCardSelection(_G.store_anim_sel_y, target_sel_y, snap_store_anim)
-    _G.store_anim_sel_h = lerpCardSelection(_G.store_anim_sel_h, sel_card_h, snap_store_anim)
+    _G.store_anim_sel_y = renderer._fn.lerpCardSelection(_G.store_anim_sel_y, target_sel_y, snap_store_anim)
+    _G.store_anim_sel_h = renderer._fn.lerpCardSelection(_G.store_anim_sel_h, sel_card_h, snap_store_anim)
 
     -- Scissor clip: expanded slightly vertically to allow full card border strokes to draw cleanly
     love.graphics.setScissor(0, list_y - math.floor(4 * scale), math.max(0, w), math.max(0, avail_h + math.floor(8 * scale)))
 
-    if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 and store_sort_old_canvas then
-        if store_sort_old_canvas:getWidth() ~= w or store_sort_old_canvas:getHeight() ~= h then
-            store_sort_transition_timer = 0
+    if not content_only and not skip_transition and _G.screen_transitions and renderer._ui_anim.store_sort_transition_timer > 0 and renderer._ui_anim.store_sort_old_canvas then
+        if renderer._ui_anim.store_sort_old_canvas:getWidth() ~= w or renderer._ui_anim.store_sort_old_canvas:getHeight() ~= h then
+            renderer._ui_anim.store_sort_transition_timer = 0
         else
-            local sort_prog = math.max(0, math.min(1, 1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION)))
+            local sort_prog = math.max(0, math.min(1, 1 - (renderer._ui_anim.store_sort_transition_timer / renderer._ui_anim.STORE_SORT_TRANSITION_DURATION)))
             local old_alpha = math.max(0, 1 - sort_prog * 2.2)
             if old_alpha > 0.005 then
                 local old_drift_y = -14 * scale * sort_prog
                 love.graphics.setColor(old_alpha, old_alpha, old_alpha, old_alpha)
                 love.graphics.setBlendMode("alpha", "premultiplied")
-                love.graphics.draw(store_sort_old_canvas, 0, old_drift_y)
+                love.graphics.draw(renderer._ui_anim.store_sort_old_canvas, 0, old_drift_y)
                 love.graphics.setBlendMode("alpha", "alphamultiply")
             end
         end
@@ -16615,8 +15274,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     if #items == 0 then
         love.graphics.setFont(font_help_label)
         local empty_alpha = 0.5
-        if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 then
-            local sort_prog = math.max(0, math.min(1, 1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION)))
+        if not content_only and not skip_transition and _G.screen_transitions and renderer._ui_anim.store_sort_transition_timer > 0 then
+            local sort_prog = math.max(0, math.min(1, 1 - (renderer._ui_anim.store_sort_transition_timer / renderer._ui_anim.STORE_SORT_TRANSITION_DURATION)))
             local inv = 1 - sort_prog
             local ease = 1 - inv * inv * inv
             empty_alpha = 0.5 * ease
@@ -16630,8 +15289,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     for i, item in ipairs(items) do
         local card_offset_y = 0
         local card_alpha = 1.0
-        if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 then
-            local t_elapsed = (1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION)) * STORE_SORT_TRANSITION_DURATION
+        if not content_only and not skip_transition and _G.screen_transitions and renderer._ui_anim.store_sort_transition_timer > 0 then
+            local t_elapsed = (1 - (renderer._ui_anim.store_sort_transition_timer / renderer._ui_anim.STORE_SORT_TRANSITION_DURATION)) * renderer._ui_anim.STORE_SORT_TRANSITION_DURATION
             local card_delay = (i - 1) * 0.024
             local card_dur = 0.18
             local card_t = math.max(0, math.min(1, (t_elapsed - card_delay) / card_dur))
@@ -16656,18 +15315,18 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
 
                 -- Card background
                 love.graphics.setColor(board_color[1], board_color[2], board_color[3], (is_sel and 0.96 or 0.85) * card_alpha)
-                roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
+                renderer._fn.roundedRect("fill", padding, y, card_w, card_h, math.floor(10 * scale))
 
                 -- Card border
                 love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.22 * card_alpha)
                 love.graphics.setLineWidth(math.floor(1.2 * scale))
-                roundedRect("line", padding, y, card_w, card_h, math.floor(10 * scale))
+                renderer._fn.roundedRect("line", padding, y, card_w, card_h, math.floor(10 * scale))
 
                 -- Vector Icon Badge
                 local icon_radius = math.floor(20 * scale)
                 local icon_cx = padding + math.floor(16 * scale) + icon_radius
                 local icon_cy = is_expanded and (y + math.floor(28 * scale)) or (y + card_h / 2)
-                drawStoreItemIcon(item.id, icon_cx, icon_cy, icon_radius, is_sel, card_alpha)
+                renderer._fn.drawStoreItemIcon(item.id, icon_cx, icon_cy, icon_radius, is_sel, card_alpha)
 
                 -- Item Name & Desc
                 local text_x = icon_cx + icon_radius + math.floor(14 * scale)
@@ -16714,7 +15373,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     tag_txt = tostring(item.cost)
                     c_icon_sz = math.floor(15 * scale)
                     pill_tw = font_help_label:getWidth(tag_txt)
-                    content_w = pill_tw + (coin_icon and (c_icon_sz + 4 * scale) or 0)
+                    content_w = pill_tw + (renderer._media.coin_icon and (c_icon_sz + 4 * scale) or 0)
                     pill_w = math.max(std_pill_w, content_w + math.floor(16 * scale))
                 end
                 local box_x = w - padding - pill_w - math.floor(15 * scale)
@@ -16771,24 +15430,24 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                         -- Draw Pill Background
                         if is_active then
                             love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.95 * card_alpha)
-                            roundedRect("fill", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
+                            renderer._fn.roundedRect("fill", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
                             if hl_wcag_lum > 0.50 then
                                 love.graphics.setColor(0.06, 0.06, 0.06, 0.40 * card_alpha)
                             else
                                 love.graphics.setColor(1, 1, 1, 0.90 * card_alpha)
                             end
                             love.graphics.setLineWidth(math.floor(1.5 * scale))
-                            roundedRect("line", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
+                            renderer._fn.roundedRect("line", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
                         else
                             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.16 * card_alpha)
-                            roundedRect("fill", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
+                            renderer._fn.roundedRect("fill", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
                             love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.35 * card_alpha)
                             love.graphics.setLineWidth(math.floor(1 * scale))
-                            roundedRect("line", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
+                            renderer._fn.roundedRect("line", px, pill_y, pill_w, pill_h, math.floor(8 * scale))
                         end
 
                         -- Mini dog sprite
-                        local b_frames = pet_dog_breed_frames[breed.id]
+                        local b_frames = renderer._pets.pet_dog_breed_frames[breed.id]
                         local mini_img = b_frames and ((b_frames.idle1 and b_frames.idle1[1]) or (b_frames.idle2 and b_frames.idle2[1]))
                         local sprite_cx = px + pad_left + icon_w / 2
                         local center_y = pill_y + math.floor(pill_h / 2)
@@ -16810,7 +15469,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
 
                         -- Center dog name optically using font ascent
                         local name_x = px + pad_left + icon_w + icon_text_gap
-                        local name_y = getFooterLabelY(pill_y, pill_h, font_help_label) - math.max(1, math.floor(1 * scale))
+                        local name_y = renderer._fn.getFooterLabelY(pill_y, pill_h, font_help_label) - math.max(1, math.floor(1 * scale))
 
                         if is_active then
                             if _G.theme ~= "matrix" and hl_wcag_lum > 0.19 then
@@ -16837,8 +15496,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     local start_px = text_x
                     local btn_seq = { "UP", "UP", "DOWN", "DOWN", "LEFT", "RIGHT", "LEFT", "RIGHT", "B", "A", "START" }
                     local total_seq = #btn_seq
-                    local active_step = math.floor(math.max(0, love.timer.getTime() - button_prompt_images.secret_anim_start) * 1.4) % total_seq + 1
-                    drawAnimatedButtonSequence(start_px, prompt_y, btn_seq, active_step, scale, card_alpha, max_text_w)
+                    local active_step = math.floor(math.max(0, love.timer.getTime() - renderer._media.button_prompt_images.secret_anim_start) * 1.4) % total_seq + 1
+                    renderer._fn.drawAnimatedButtonSequence(start_px, prompt_y, btn_seq, active_step, scale, card_alpha, max_text_w)
                 end
 
                 -- Price and purchase tag
@@ -16852,7 +15511,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     else
                         love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 0.25 * card_alpha)
                     end
-                    roundedRect("fill", box_x, box_y, pill_w, tag_h, math.floor(6 * scale))
+                    renderer._fn.roundedRect("fill", box_x, box_y, pill_w, tag_h, math.floor(6 * scale))
 
                     love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0 * card_alpha)
                     love.graphics.print(tag_txt, pill_text_x, pill_text_y)
@@ -16867,7 +15526,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     else
                         love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20 * card_alpha)
                     end
-                    roundedRect("fill", box_x, box_y, pill_w, tag_h, math.floor(6 * scale))
+                    renderer._fn.roundedRect("fill", box_x, box_y, pill_w, tag_h, math.floor(6 * scale))
 
                     if can_afford then
                         love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0 * card_alpha)
@@ -16876,16 +15535,16 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                     end
                     love.graphics.print(tag_txt, content_x, text_y)
 
-                    if coin_icon then
+                    if renderer._media.coin_icon then
                         if can_afford then
                             love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0 * card_alpha)
                         else
                             love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.85 * card_alpha)
                         end
-                        love.graphics.setShader(icon_shader)
-                        local sw = c_icon_sz / coin_icon:getWidth()
-                        local sh = c_icon_sz / coin_icon:getHeight()
-                        love.graphics.draw(coin_icon, content_x + pill_tw + 4 * scale, icon_y, 0, sw, sh)
+                        love.graphics.setShader(renderer._media.icon_shader)
+                        local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
+                        local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
+                        love.graphics.draw(renderer._media.coin_icon, content_x + pill_tw + 4 * scale, icon_y, 0, sw, sh)
                         love.graphics.setShader()
                     end
                 end
@@ -16896,8 +15555,8 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     if #items > 0 then
         local sel_offset_y = 0
         local sel_alpha = 1.0
-        if not content_only and not skip_transition and _G.screen_transitions and store_sort_transition_timer > 0 then
-            local t_elapsed = (1 - (store_sort_transition_timer / STORE_SORT_TRANSITION_DURATION)) * STORE_SORT_TRANSITION_DURATION
+        if not content_only and not skip_transition and _G.screen_transitions and renderer._ui_anim.store_sort_transition_timer > 0 then
+            local t_elapsed = (1 - (renderer._ui_anim.store_sort_transition_timer / renderer._ui_anim.STORE_SORT_TRANSITION_DURATION)) * renderer._ui_anim.STORE_SORT_TRANSITION_DURATION
             local card_delay = (selection - 1) * 0.024
             local card_t = math.max(0, math.min(1, (t_elapsed - card_delay) / 0.18))
             local inv = 1 - card_t
@@ -16912,10 +15571,10 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
                 local hl_col = renderer.getHighlightColor(board_color, help_key_color)
                 local card_w = w - padding * 2
                 love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.12 * sel_alpha)
-                roundedRect("fill", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
+                renderer._fn.roundedRect("fill", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
                 love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 1.0 * sel_alpha)
                 love.graphics.setLineWidth(math.floor(2.5 * scale))
-                roundedRect("line", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
+                renderer._fn.roundedRect("line", padding, sel_draw_y, card_w, sel_draw_h, math.floor(10 * scale))
             end
         end
     end
@@ -16933,7 +15592,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local sb_h = math.max(16 * scale, (avail_h / total_content_h) * avail_h)
         local sb_y = list_y + (scroll / max_scroll) * (avail_h - sb_h)
         love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.35)
-        roundedRect("fill", sb_x, sb_y, sb_w, sb_h, math.floor(2 * scale))
+        renderer._fn.roundedRect("fill", sb_x, sb_y, sb_w, sb_h, math.floor(2 * scale))
     end
 
     -- Footer bar matching rest of game
@@ -16943,7 +15602,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     -- Left side: DPAD Navigate
     local left_x = padding
     local dpad_size = math.floor(24 * scale)
-    local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+    local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
     drawKeyBadge("DPAD", left_x, badge_y + (badge_h - dpad_size) / 2, dpad_size, dpad_size)
     left_x = left_x + dpad_size + math.floor(6 * scale)
     love.graphics.setFont(font_help_label)
@@ -16974,17 +15633,17 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
     end
 
     -- Theme transition overlay
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- Hit-test Store filter pill with generous padding in current screen space
@@ -17024,11 +15683,11 @@ function renderer.drawJukebox(selection, skip_transition)
     local is_actively_playing = sound_mod.isBgmPlaying and sound_mod.isBgmPlaying() or false
     local is_playing          = current_track ~= nil
 
-    local row_bg = blendRgb(bg_color, board_color, 0.55)
+    local row_bg = renderer._fn.blendRgb(bg_color, board_color, 0.55)
     local row_bg_r, row_bg_g, row_bg_b = row_bg[1], row_bg[2], row_bg[3]
     local row_bg_lum = 0.299 * row_bg_r + 0.587 * row_bg_g + 0.114 * row_bg_b
     local row_text_col = renderer.getContrastTextColor(row_bg, ui_text, dark_text)
-    local sel_row_bg = blendRgb(row_bg, help_key_color, 0.22)
+    local sel_row_bg = renderer._fn.blendRgb(row_bg, help_key_color, 0.22)
     local sel_row_text_col = renderer.getContrastTextColor(sel_row_bg, ui_text, dark_text)
 
     -- Dynamic card layout
@@ -17049,11 +15708,11 @@ function renderer.drawJukebox(selection, skip_transition)
     local count_font = font_bgm or font_help_label
     love.graphics.setFont(count_font)
     local text_w = count_font:getWidth(count_str)
-    local p_icon = playlist_icon or music_icon
+    local p_icon = renderer._media.playlist_icon or renderer._media.music_icon
     if not p_icon then
         local ok_pl, pl_img = pcall(love.graphics.newImage, "assets/icon/playlist.png")
         if ok_pl then
-            playlist_icon = pl_img
+            renderer._media.playlist_icon = pl_img
             p_icon = pl_img
         end
     end
@@ -17071,20 +15730,20 @@ function renderer.drawJukebox(selection, skip_transition)
     local header_text_col = renderer.getContrastTextColor(header_col, ui_text, dark_text)
 
     love.graphics.setColor(header_col[1], header_col[2], header_col[3], 0.92)
-    roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
+    renderer._fn.roundedRect("fill", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.78)
     love.graphics.setLineWidth(math.max(1, math.floor(1.2 * scale)))
-    roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
+    renderer._fn.roundedRect("line", pill_x, pill_y, pill_w, pill_h, math.floor(6 * scale))
 
     if has_icon then
         local icon_x = pill_x + pill_pad_h
         local icon_y = pill_y + math.floor((pill_h - icon_sz) / 2)
-        if icon_shader then love.graphics.setShader(icon_shader) end
+        if renderer._media.icon_shader then love.graphics.setShader(renderer._media.icon_shader) end
         love.graphics.setColor(header_text_col[1], header_text_col[2], header_text_col[3], 0.90)
         local sw = icon_sz / p_icon:getWidth()
         local sh = icon_sz / p_icon:getHeight()
         love.graphics.draw(p_icon, icon_x, icon_y, 0, sw, sh)
-        if icon_shader then love.graphics.setShader() end
+        if renderer._media.icon_shader then love.graphics.setShader() end
     end
 
     local count_text_x = has_icon and (pill_x + pill_pad_h + icon_sz + icon_gap) or (pill_x + pill_pad_h)
@@ -17144,7 +15803,7 @@ function renderer.drawJukebox(selection, skip_transition)
         love.graphics.rectangle("fill", card_x + math.floor(2 * scale), card_y + math.floor(2 * scale), card_w, card_h, card_r)
     end
     love.graphics.setColor(header_col[1], header_col[2], header_col[3], 0.94 + 0.06 * (1 - progress))
-    roundedRect("fill", card_x, card_y, card_w, card_h, card_r)
+    renderer._fn.roundedRect("fill", card_x, card_y, card_w, card_h, card_r)
 
     if not is_matrix_theme then
         local sheen_in = math.floor(14 * scale)
@@ -17155,10 +15814,10 @@ function renderer.drawJukebox(selection, skip_transition)
     -- Crisp glowing accent border
     love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], is_playing and (0.55 + 0.35 * beat_pulse) or 0.30)
     love.graphics.setLineWidth(math.floor(1.5 * scale))
-    roundedRect("line", card_x, card_y, card_w, card_h, card_r)
+    renderer._fn.roundedRect("line", card_x, card_y, card_w, card_h, card_r)
 
     local card_text_col = header_text_col
-    local tray_bg = blendRgb(header_col, board_color, 0.40)
+    local tray_bg = renderer._fn.blendRgb(header_col, board_color, 0.40)
     local tray_text_col = renderer.getContrastTextColor(tray_bg, card_text_col, dark_text)
 
     -- Vinyl disc
@@ -17170,11 +15829,11 @@ function renderer.drawJukebox(selection, skip_transition)
     love.graphics.translate(disc_cx, disc_cy)
     love.graphics.rotate(_G.jukebox_disc_angle or 0)
     
-    if vinyl_record_img then
+    if renderer._media.vinyl_record_img then
         love.graphics.setColor(1, 1, 1, 1)
-        local iw, ih = vinyl_record_img:getDimensions()
+        local iw, ih = renderer._media.vinyl_record_img:getDimensions()
         local v_scale = (disc_r * 2) / iw
-        love.graphics.draw(vinyl_record_img, 0, 0, 0, v_scale, v_scale, iw/2, ih/2)
+        love.graphics.draw(renderer._media.vinyl_record_img, 0, 0, 0, v_scale, v_scale, iw/2, ih/2)
     else
         -- Fallback to drawing circles if image is missing
         love.graphics.setColor(0.12, 0.12, 0.14, 0.95)
@@ -17262,9 +15921,9 @@ function renderer.drawJukebox(selection, skip_transition)
     local tray_w   = total_eq_w + tray_pad * 2
     local tray_h   = max_bar_h + tray_pad * 2
     love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.40)
-    roundedRect("fill", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
+    renderer._fn.roundedRect("fill", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
     love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.18)
-    roundedRect("line", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
+    renderer._fn.roundedRect("line", tray_x, tray_y, tray_w, tray_h, math.floor(6 * scale))
 
     -- ── Guaranteed Contrast Color Calculation for Visualizer ─────────────
     local bg_lum = 0.299 * tray_bg[1] + 0.587 * tray_bg[2] + 0.114 * tray_bg[3]
@@ -17329,19 +15988,19 @@ function renderer.drawJukebox(selection, skip_transition)
         for _, bx in ipairs({left_bx, right_bx}) do
             -- Column guide track
             love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.12)
-            roundedRect("fill", bx, eq_bot - max_bar_h, bw, max_bar_h, math.floor(1.5 * scale))
+            renderer._fn.roundedRect("fill", bx, eq_bot - max_bar_h, bw, max_bar_h, math.floor(1.5 * scale))
 
             -- 2. Active Spectrum Bar
             local bar_h = math.floor(eff * max_bar_h)
             if bar_h > 0 then
                 -- Bar body fill
                 love.graphics.setColor(vr, vg, vb, 0.90)
-                roundedRect("fill", bx, eq_bot - bar_h, bw, bar_h, math.floor(1.5 * scale))
+                renderer._fn.roundedRect("fill", bx, eq_bot - bar_h, bw, bar_h, math.floor(1.5 * scale))
                 
                 -- Glowing top cap of active bar
                 local cap_h = math.min(bar_h, math.max(2, math.floor(2 * scale)))
                 love.graphics.setColor(tray_text_col[1], tray_text_col[2], tray_text_col[3], 0.95)
-                roundedRect("fill", bx, eq_bot - bar_h, bw, cap_h, math.floor(1 * scale))
+                renderer._fn.roundedRect("fill", bx, eq_bot - bar_h, bw, cap_h, math.floor(1 * scale))
             end
 
             -- 3. Floating Gravity Peak Cap
@@ -17361,12 +16020,12 @@ function renderer.drawJukebox(selection, skip_transition)
     local pbar_y  = card_y + y_pbar
 
     love.graphics.setColor(card_text_col[1], card_text_col[2], card_text_col[3], 0.14)
-    roundedRect("fill", pbar_x, pbar_y, pbar_w, pbar_h, math.floor(2 * scale))
+    renderer._fn.roundedRect("fill", pbar_x, pbar_y, pbar_w, pbar_h, math.floor(2 * scale))
     if is_playing and dur > 0 then
         local fill_pct = math.min(1.0, math.max(0.0, pos / dur))
         if fill_pct > 0 then
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.85)
-            roundedRect("fill", pbar_x, pbar_y, math.max(pbar_h, pbar_w * fill_pct), pbar_h, math.floor(2 * scale))
+            renderer._fn.roundedRect("fill", pbar_x, pbar_y, math.max(pbar_h, pbar_w * fill_pct), pbar_h, math.floor(2 * scale))
             love.graphics.setColor(help_key_color)
             love.graphics.circle("fill", pbar_x + pbar_w * fill_pct, pbar_y + pbar_h / 2, math.floor(4 * scale))
         end
@@ -17457,29 +16116,29 @@ function renderer.drawJukebox(selection, skip_transition)
 
         -- Base card background for every row so density is consistent across all themes
         love.graphics.setColor(board_color[1], board_color[2], board_color[3], 0.55)
-        roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
 
         if is_curr and not is_actively_playing then
             -- Paused track row accent tint and outline
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.15)
-            roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
+            renderer._fn.roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.45)
             love.graphics.setLineWidth(math.floor(1.5 * scale))
-            roundedRect("line", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
+            renderer._fn.roundedRect("line", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
         elseif is_curr and is_actively_playing then
             -- Active playing track row accent tint
             love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.15)
-            roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
+            renderer._fn.roundedRect("fill", card_x, ry, card_w, row_inner_h, math.floor(6 * scale))
         end
     end
 
     if #playlist > 0 then
         -- Draw selection pill
         love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.22)
-        roundedRect("fill", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("fill", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
         love.graphics.setColor(help_key_color)
         love.graphics.setLineWidth(math.floor(1.5 * scale))
-        roundedRect("line", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
+        renderer._fn.roundedRect("line", menu_anim_x, menu_anim_y, menu_anim_w, row_inner_h, math.floor(6 * scale))
     end
 
     -- 3. Draw track text & equalizer icons for visible playlist items
@@ -17679,12 +16338,12 @@ function renderer.drawJukebox(selection, skip_transition)
 
             local max_label_w = right_limit - text_x - (track.is_custom and (custom_w + math.floor(8 * scale)) or 0)
             local label = track.title .. " — " .. track.artist
-            local display_label = (max_label_w > 0) and truncateUtf8ToWidth(label, font_help_label, max_label_w) or label
+            local display_label = (max_label_w > 0) and renderer._fn.truncateUtf8ToWidth(label, font_help_label, max_label_w) or label
 
             love.graphics.setFont(font_help_label)
 
             -- Compute actual visible background behind text for this track row
-            local active_row_bg = is_sel and sel_row_bg or (is_curr and blendRgb(row_bg, help_key_color, 0.15) or row_bg)
+            local active_row_bg = is_sel and sel_row_bg or (is_curr and renderer._fn.blendRgb(row_bg, help_key_color, 0.15) or row_bg)
             local cur_bg_lum = 0.299 * active_row_bg[1] + 0.587 * active_row_bg[2] + 0.114 * active_row_bg[3]
             local active_row_text = is_sel and sel_row_text_col or row_text_col
 
@@ -17749,11 +16408,11 @@ function renderer.drawJukebox(selection, skip_transition)
 
                 love.graphics.setFont(b_font)
                 love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.25)
-                roundedRect("fill", custom_x, custom_y, custom_w, custom_h, math.floor(4 * scale))
+                renderer._fn.roundedRect("fill", custom_x, custom_y, custom_w, custom_h, math.floor(4 * scale))
                 love.graphics.setColor(help_key_color[1], help_key_color[2], help_key_color[3], 0.85)
                 love.graphics.setLineWidth(math.floor(1 * scale))
-                roundedRect("line", custom_x, custom_y, custom_w, custom_h, math.floor(4 * scale))
-                local badge_bg = blendRgb(active_row_bg, help_key_color, 0.25)
+                renderer._fn.roundedRect("line", custom_x, custom_y, custom_w, custom_h, math.floor(4 * scale))
+                local badge_bg = renderer._fn.blendRgb(active_row_bg, help_key_color, 0.25)
                 local badge_txt_col = renderer.getContrastTextColor(badge_bg, active_row_text, dark_text)
                 love.graphics.setColor(badge_txt_col[1], badge_txt_col[2], badge_txt_col[3], 0.95)
                 local txt_y = custom_y + math.floor((custom_h - b_font:getHeight()) / 2)
@@ -17782,7 +16441,7 @@ function renderer.drawJukebox(selection, skip_transition)
         local sb_h = math.max(math.floor(16 * scale), (avail_h / total_content_h) * avail_h)
         local sb_y = playlist_y + (scroll_offset * row_h / max_scroll_px) * (avail_h - sb_h)
         love.graphics.setColor(ui_text[1], ui_text[2], ui_text[3], 0.3)
-        roundedRect("fill", sb_x, sb_y, sb_w, sb_h, math.floor(2 * scale))
+        renderer._fn.roundedRect("fill", sb_x, sb_y, sb_w, sb_h, math.floor(2 * scale))
     end
 
     -- Footer Controls
@@ -17809,12 +16468,12 @@ function renderer.drawJukebox(selection, skip_transition)
     })
 
     -- Wireless manager modal
-    if _G.jukebox_web_modal or modals.jukebox.state ~= "closed" or modals.jukebox.anim > 0 then
-        local t = _G.screen_transitions and modals.jukebox.anim or 1
+    if _G.jukebox_web_modal or renderer._ui_anim.modals.jukebox.state ~= "closed" or renderer._ui_anim.modals.jukebox.anim > 0 then
+        local t = _G.screen_transitions and renderer._ui_anim.modals.jukebox.anim or 1
         if t > 0 then
             local mw = math.min(w - math.floor(24 * scale), math.floor(552 * scale))
             local mh = math.min(h - math.floor(20 * scale), math.floor(250 * scale))
-            local card = modals.beginCard(w, h, scale, mw, mh, t)
+            local card = renderer._ui_anim.modals.beginCard(w, h, scale, mw, mh, t)
             local mx, my = card.mx, card.my
             local card_alpha = card.card_alpha
             local text_title = card.text_title
@@ -17826,15 +16485,15 @@ function renderer.drawJukebox(selection, skip_transition)
             local url_text_col = card.url_text_col
 
         -- Header
-        local mgr_img = music_manager_icon
+        local mgr_img = renderer._media.music_manager_icon
         if not mgr_img then
             local ok, img = pcall(love.graphics.newImage, "assets/icon/music_manager.png")
             if not ok then ok, img = pcall(love.graphics.newImage, "assets/music_manager.png") end
             if ok and img then
-                music_manager_icon = img
+                renderer._media.music_manager_icon = img
                 mgr_img = img
             else
-                mgr_img = music_icon
+                mgr_img = renderer._media.music_icon
             end
         end
 
@@ -17851,12 +16510,12 @@ function renderer.drawJukebox(selection, skip_transition)
             local miw, mih = mgr_img:getDimensions()
             local s = icon_h / mih
             icon_w = math.floor(miw * s)
-            if icon_shader then
-                love.graphics.setShader(icon_shader)
+            if renderer._media.icon_shader then
+                love.graphics.setShader(renderer._media.icon_shader)
             end
             love.graphics.setColor(text_title)
             love.graphics.draw(mgr_img, icon_x, icon_y, 0, s, s)
-            if icon_shader then
+            if renderer._media.icon_shader then
                 love.graphics.setShader()
             end
         end
@@ -17898,10 +16557,10 @@ function renderer.drawJukebox(selection, skip_transition)
         if has_wifi then
             -- QR code card background
             love.graphics.setColor(1, 1, 1, card_alpha)
-            roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale), true)
+            renderer._fn.roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale), true)
             love.graphics.setColor(0, 0, 0, 0.12 * card_alpha)
             love.graphics.setLineWidth(math.max(1, math.floor(1 * scale)))
-            roundedRect("line", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
+            renderer._fn.roundedRect("line", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
 
             if qr_img then
                 local qw, qh = qr_img:getDimensions()
@@ -17915,16 +16574,16 @@ function renderer.drawJukebox(selection, skip_transition)
         else
             -- Offline warning card with dino icon
             love.graphics.setColor(inner_box_bg)
-            roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
+            renderer._fn.roundedRect("fill", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
             love.graphics.setColor(inner_box_border)
             love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-            roundedRect("line", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
+            renderer._fn.roundedRect("line", qr_x, qr_y, qr_box_size, qr_box_size, math.floor(8 * scale))
 
-            local dino_img = dino_icon
+            local dino_img = renderer._media.dino_icon
             if not dino_img then
                 local ok, img = pcall(love.graphics.newImage, "assets/icon/dino.png")
                 if ok and img then
-                    dino_icon = img
+                    renderer._media.dino_icon = img
                     dino_img = img
                 end
             end
@@ -17936,12 +16595,12 @@ function renderer.drawJukebox(selection, skip_transition)
                 local cx = qr_x + math.floor(qr_box_size / 2)
                 local cy = qr_y + math.floor(46 * scale)
 
-                if icon_shader then
-                    love.graphics.setShader(icon_shader)
+                if renderer._media.icon_shader then
+                    love.graphics.setShader(renderer._media.icon_shader)
                 end
                 love.graphics.setColor(text_title[1], text_title[2], text_title[3], 0.90 * card_alpha)
                 love.graphics.draw(dino_img, cx, cy, 0, s, s, dw / 2, dh / 2)
-                if icon_shader then
+                if renderer._media.icon_shader then
                     love.graphics.setShader()
                 end
 
@@ -17967,7 +16626,7 @@ function renderer.drawJukebox(selection, skip_transition)
                 end
                 local start_x = qr_x + math.floor((qr_box_size - total_w) / 2)
                 local badge_y = qr_y + math.floor(96 * scale) + math.floor((base_badge_h - badge_h) / 2)
-                local text_y = getFooterLabelY(badge_y, badge_h, prompt_font)
+                local text_y = renderer._fn.getFooterLabelY(badge_y, badge_h, prompt_font)
 
                 love.graphics.setColor(text_body)
                 love.graphics.print(pref, start_x, text_y)
@@ -17993,10 +16652,10 @@ function renderer.drawJukebox(selection, skip_transition)
 
         -- Address box panel
         love.graphics.setColor(inner_box_bg)
-        roundedRect("fill", right_x, qr_y, right_w, url_box_h, math.floor(8 * scale))
+        renderer._fn.roundedRect("fill", right_x, qr_y, right_w, url_box_h, math.floor(8 * scale))
         love.graphics.setColor(inner_box_border)
         love.graphics.setLineWidth(math.max(1, math.floor(1.5 * scale)))
-        roundedRect("line", right_x, qr_y, right_w, url_box_h, math.floor(8 * scale))
+        renderer._fn.roundedRect("line", right_x, qr_y, right_w, url_box_h, math.floor(8 * scale))
 
         love.graphics.setFont(font_bgm or font_help_label)
         love.graphics.setColor(text_muted)
@@ -18068,14 +16727,14 @@ function renderer.drawJukebox(selection, skip_transition)
         local fw = fmt_font:getWidth("Supported formats:") + math.floor(6 * scale)
         local cur_bx = right_x + fw
         local format_badges = {
-            {ext = "MP3", bg = getTileColor(2048), fg = getTileTextColor(2048)},
-            {ext = "OGG", bg = getTileColor(1024), fg = getTileTextColor(1024)},
-            {ext = "WAV", bg = getTileColor(512), fg = getTileTextColor(512)},
+            {ext = "MP3", bg = renderer._fn.getTileColor(2048), fg = renderer._fn.getTileTextColor(2048)},
+            {ext = "OGG", bg = renderer._fn.getTileColor(1024), fg = renderer._fn.getTileTextColor(1024)},
+            {ext = "WAV", bg = renderer._fn.getTileColor(512), fg = renderer._fn.getTileTextColor(512)},
         }
         for _, b in ipairs(format_badges) do
             local bw = fmt_font:getWidth(b.ext) + math.floor(10 * scale)
             love.graphics.setColor(b.bg[1], b.bg[2], b.bg[3], (b.bg[4] or 1.0) * card_alpha)
-            roundedRect("fill", cur_bx, fmt_y, bw, badge_h_mini, math.floor(4 * scale))
+            renderer._fn.roundedRect("fill", cur_bx, fmt_y, bw, badge_h_mini, math.floor(4 * scale))
             love.graphics.setColor(b.fg[1], b.fg[2], b.fg[3], (b.fg[4] or 1.0) * card_alpha)
             love.graphics.printf(b.ext, cur_bx, text_y_aligned, bw, "center")
             cur_bx = cur_bx + bw + math.floor(5 * scale)
@@ -18091,7 +16750,7 @@ function renderer.drawJukebox(selection, skip_transition)
         local btn_label_w = font_help_label:getWidth(btn_label)
         local close_right_x = mx + mw - math.floor(18 * scale)
         local lbl_x = close_right_x - btn_label_w
-        local lbl_y = getFooterLabelY(badge_y, badge_h, font_help_label)
+        local lbl_y = renderer._fn.getFooterLabelY(badge_y, badge_h, font_help_label)
         love.graphics.setColor(text_title)
         love.graphics.print(btn_label, lbl_x, lbl_y)
 
@@ -18103,22 +16762,22 @@ function renderer.drawJukebox(selection, skip_transition)
     end
 end
 
-    if not skip_transition and transition_timer > 0 and transition_canvas then
-        love.graphics.stencil(drawStencilCircle, "replace", 1)
-        love.graphics.setStencilTest(transition_direction < 0 and "greater" or "equal", 0)
+    if not skip_transition and renderer._ui_anim.transition_timer > 0 and renderer._ui_anim.transition_canvas then
+        love.graphics.stencil(renderer._fn.drawStencilCircle, "replace", 1)
+        love.graphics.setStencilTest(renderer._ui_anim.transition_direction < 0 and "greater" or "equal", 0)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.setBlendMode("replace", "premultiplied")
-        love.graphics.draw(transition_canvas, 0, 0)
+        love.graphics.draw(renderer._ui_anim.transition_canvas, 0, 0)
         love.graphics.setBlendMode("alpha", "alphamultiply")
         love.graphics.setStencilTest()
     end
 
     _G.jukebox_just_opened = false
-    drawToast()
+    renderer._fn.drawToast()
 end
 
 -- Grounded Real-Physics Cat Companion Engine
-local cat_phys = {
+renderer._pets.cat_phys = {
     x = nil,
     y = nil,
     vx = 0,
@@ -18131,7 +16790,7 @@ local cat_phys = {
     state = "idle"
 }
 
-local function drawVectorHeart(x, y, size, r, g, b, alpha)
+function renderer._fn.drawVectorHeart(x, y, size, r, g, b, alpha)
     love.graphics.setColor(r, g, b, alpha)
     local radius = size * 0.45
     love.graphics.circle("fill", x - radius * 0.45, y - radius * 0.25, radius * 0.5)
@@ -18143,7 +16802,7 @@ local function drawVectorHeart(x, y, size, r, g, b, alpha)
     )
 end
 
-local function drawVectorSparkle(x, y, size, r, g, b, alpha)
+function renderer._fn.drawVectorSparkle(x, y, size, r, g, b, alpha)
     love.graphics.setColor(r, g, b, alpha)
     local s = size * 0.5
     local inner = s * 0.25
@@ -18227,46 +16886,46 @@ end
 
 function renderer.drawCatCompanion(cx, cy, scale, game)
     if not _G.active_companion or _G.active_companion ~= "cat" then return end
-    if not pet_cat_idle_down_frames or #pet_cat_idle_down_frames == 0 then return end
+    if not renderer._pets.pet_cat_idle_down_frames or #renderer._pets.pet_cat_idle_down_frames == 0 then return end
 
     local dt = math.min(love.timer.getDelta(), 0.05)
     local is_won = (game and game.state == Game.STATE_WON)
     local is_excited = is_won or (_G.pet_excited_timer and _G.pet_excited_timer > 0)
 
     -- Ground ledge position
-    local bs = layout.board_size or 300
-    local ground_y = layout.board_y
-    local min_x = layout.board_x + math.floor(24 * scale)
-    local max_x = layout.board_x + bs - math.floor(24 * scale)
+    local bs = renderer._board_layout.board_size or 300
+    local ground_y = renderer._board_layout.board_y
+    local min_x = renderer._board_layout.board_x + math.floor(24 * scale)
+    local max_x = renderer._board_layout.board_x + bs - math.floor(24 * scale)
 
-    renderer._syncPetToLedge(cat_phys, min_x, max_x, ground_y, scale)
+    renderer._syncPetToLedge(renderer._pets.cat_phys, min_x, max_x, ground_y, scale)
 
-    if cat_phys.state ~= "happy" then
-        cat_phys.y = ground_y
-        cat_phys.vy = 0
-        cat_phys.is_grounded = true
-    elseif not cat_phys.y or math.abs(cat_phys.y - ground_y) > 160 * scale then
-        cat_phys.y = ground_y
-        cat_phys.vy = 0
-        cat_phys.is_grounded = true
-        cat_phys.state = "idle"
+    if renderer._pets.cat_phys.state ~= "happy" then
+        renderer._pets.cat_phys.y = ground_y
+        renderer._pets.cat_phys.vy = 0
+        renderer._pets.cat_phys.is_grounded = true
+    elseif not renderer._pets.cat_phys.y or math.abs(renderer._pets.cat_phys.y - ground_y) > 160 * scale then
+        renderer._pets.cat_phys.y = ground_y
+        renderer._pets.cat_phys.vy = 0
+        renderer._pets.cat_phys.is_grounded = true
+        renderer._pets.cat_phys.state = "idle"
     end
 
     -- Update cooldown timers
     if _G.pet_excited_timer and _G.pet_excited_timer > 0 then
         _G.pet_excited_timer = _G.pet_excited_timer - dt
     end
-    cat_phys.jump_cooldown = (cat_phys.jump_cooldown or 0) - dt
-    cat_phys.sit_cooldown = (cat_phys.sit_cooldown or 0) - dt
-    cat_phys.particles = cat_phys.particles or {}
-    cat_phys.spawn_timer = (cat_phys.spawn_timer or 0) - dt
+    renderer._pets.cat_phys.jump_cooldown = (renderer._pets.cat_phys.jump_cooldown or 0) - dt
+    renderer._pets.cat_phys.sit_cooldown = (renderer._pets.cat_phys.sit_cooldown or 0) - dt
+    renderer._pets.cat_phys.particles = renderer._pets.cat_phys.particles or {}
+    renderer._pets.cat_phys.spawn_timer = (renderer._pets.cat_phys.spawn_timer or 0) - dt
 
     -- Spawn dynamic floating heart particles when excited or celebrating
-    if is_excited and cat_phys.spawn_timer <= 0 then
-        cat_phys.spawn_timer = 0.16
-        table.insert(cat_phys.particles, {
-            x = cat_phys.x + (love.math.random() - 0.5) * 28 * scale,
-            y = cat_phys.y - 25 * scale,
+    if is_excited and renderer._pets.cat_phys.spawn_timer <= 0 then
+        renderer._pets.cat_phys.spawn_timer = 0.16
+        table.insert(renderer._pets.cat_phys.particles, {
+            x = renderer._pets.cat_phys.x + (love.math.random() - 0.5) * 28 * scale,
+            y = renderer._pets.cat_phys.y - 25 * scale,
             vx = (love.math.random() - 0.5) * 16 * scale,
             vy = - (35 + love.math.random() * 30) * scale,
             size = (12 + love.math.random() * 8) * scale,
@@ -18277,187 +16936,187 @@ function renderer.drawCatCompanion(cx, cy, scale, game)
     end
 
     -- Victory celebration jump trigger
-    if (is_won or (is_excited and cat_phys.jump_cooldown <= 0)) and cat_phys.is_grounded and cat_phys.vy == 0 then
-        cat_phys.vy = -190 * scale
-        cat_phys.is_grounded = false
-        cat_phys.squish_sy = 1.15
-        cat_phys.state = "happy"
-        cat_phys.anim_time = 0
+    if (is_won or (is_excited and renderer._pets.cat_phys.jump_cooldown <= 0)) and renderer._pets.cat_phys.is_grounded and renderer._pets.cat_phys.vy == 0 then
+        renderer._pets.cat_phys.vy = -190 * scale
+        renderer._pets.cat_phys.is_grounded = false
+        renderer._pets.cat_phys.squish_sy = 1.15
+        renderer._pets.cat_phys.state = "happy"
+        renderer._pets.cat_phys.anim_time = 0
         if not is_won then
-            cat_phys.jump_cooldown = 45.0 -- Rare event cooldown
+            renderer._pets.cat_phys.jump_cooldown = 45.0 -- Rare event cooldown
         end
     end
 
     -- Reset velocity for stationary states
-    if cat_phys.state == "sleep" or cat_phys.state == "idle" or cat_phys.state == "sit" then
-        cat_phys.vx = 0
+    if renderer._pets.cat_phys.state == "sleep" or renderer._pets.cat_phys.state == "idle" or renderer._pets.cat_phys.state == "sit" then
+        renderer._pets.cat_phys.vx = 0
     end
 
     -- Apply gravity & movement
-    if not cat_phys.is_grounded then
-        cat_phys.vy = cat_phys.vy + 550 * scale * dt
+    if not renderer._pets.cat_phys.is_grounded then
+        renderer._pets.cat_phys.vy = renderer._pets.cat_phys.vy + 550 * scale * dt
     end
 
-    cat_phys.x = cat_phys.x + cat_phys.vx * dt
-    cat_phys.y = cat_phys.y + cat_phys.vy * dt
+    renderer._pets.cat_phys.x = renderer._pets.cat_phys.x + renderer._pets.cat_phys.vx * dt
+    renderer._pets.cat_phys.y = renderer._pets.cat_phys.y + renderer._pets.cat_phys.vy * dt
 
     -- Ledge boundary bounce
-    if cat_phys.x < min_x then
-        cat_phys.x = min_x
-        cat_phys.vx = math.abs(cat_phys.vx)
-        cat_phys.facing = 1
-    elseif cat_phys.x > max_x then
-        cat_phys.x = max_x
-        cat_phys.vx = -math.abs(cat_phys.vx)
-        cat_phys.facing = -1
+    if renderer._pets.cat_phys.x < min_x then
+        renderer._pets.cat_phys.x = min_x
+        renderer._pets.cat_phys.vx = math.abs(renderer._pets.cat_phys.vx)
+        renderer._pets.cat_phys.facing = 1
+    elseif renderer._pets.cat_phys.x > max_x then
+        renderer._pets.cat_phys.x = max_x
+        renderer._pets.cat_phys.vx = -math.abs(renderer._pets.cat_phys.vx)
+        renderer._pets.cat_phys.facing = -1
     end
-    renderer._storePetRelX(cat_phys, min_x, max_x)
+    renderer._storePetRelX(renderer._pets.cat_phys, min_x, max_x)
 
     -- Ground collision
-    if cat_phys.y >= ground_y then
-        if not cat_phys.is_grounded then
-            cat_phys.squish_sy = 0.85 -- Landing bounce squish
-            if cat_phys.state == "happy" then
+    if renderer._pets.cat_phys.y >= ground_y then
+        if not renderer._pets.cat_phys.is_grounded then
+            renderer._pets.cat_phys.squish_sy = 0.85 -- Landing bounce squish
+            if renderer._pets.cat_phys.state == "happy" then
                 if is_won then
                     -- Victory bounce
-                    cat_phys.vy = -190 * scale
-                    cat_phys.is_grounded = false
-                    cat_phys.squish_sy = 1.15
-                    cat_phys.anim_time = 0
+                    renderer._pets.cat_phys.vy = -190 * scale
+                    renderer._pets.cat_phys.is_grounded = false
+                    renderer._pets.cat_phys.squish_sy = 1.15
+                    renderer._pets.cat_phys.anim_time = 0
                 else
-                    cat_phys.state = "idle"
-                    cat_phys.anim_time = 0
+                    renderer._pets.cat_phys.state = "idle"
+                    renderer._pets.cat_phys.anim_time = 0
                 end
             end
         end
-        cat_phys.y = ground_y
-        cat_phys.vy = 0
-        cat_phys.is_grounded = true
+        renderer._pets.cat_phys.y = ground_y
+        renderer._pets.cat_phys.vy = 0
+        renderer._pets.cat_phys.is_grounded = true
     end
 
     -- Smooth recovery for squish bounce
-    cat_phys.squish_sy = cat_phys.squish_sy + (1 - cat_phys.squish_sy) * math.min(1, 12 * dt)
+    renderer._pets.cat_phys.squish_sy = renderer._pets.cat_phys.squish_sy + (1 - renderer._pets.cat_phys.squish_sy) * math.min(1, 12 * dt)
 
     -- Random strolling / idle / sit / stretch / sleep behavior
-    cat_phys.action_timer = cat_phys.action_timer - dt
-    if cat_phys.action_timer <= 0 and cat_phys.is_grounded and cat_phys.state ~= "happy" then
+    renderer._pets.cat_phys.action_timer = renderer._pets.cat_phys.action_timer - dt
+    if renderer._pets.cat_phys.action_timer <= 0 and renderer._pets.cat_phys.is_grounded and renderer._pets.cat_phys.state ~= "happy" then
         local roll = love.math.random()
-        cat_phys.anim_time = 0
+        renderer._pets.cat_phys.anim_time = 0
         
-        if cat_phys.state == "sleep" then
+        if renderer._pets.cat_phys.state == "sleep" then
             -- After waking up from sleep -> 60% idle, 25% walk, 15% stretch
             if roll < 0.60 then
-                cat_phys.vx = 0
-                cat_phys.state = "idle"
-                cat_phys.idle_type = love.math.random(1, 4)
-                cat_phys.action_timer = 6.0 + love.math.random() * 6.0
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "idle"
+                renderer._pets.cat_phys.idle_type = love.math.random(1, 4)
+                renderer._pets.cat_phys.action_timer = 6.0 + love.math.random() * 6.0
             elseif roll < 0.85 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                cat_phys.vx = dir * 18 * scale
-                cat_phys.facing = dir
-                cat_phys.state = "walk"
-                cat_phys.walk_type = love.math.random(1, 2)
-                cat_phys.action_timer = 2.0 + love.math.random() * 1.0
+                renderer._pets.cat_phys.vx = dir * 18 * scale
+                renderer._pets.cat_phys.facing = dir
+                renderer._pets.cat_phys.state = "walk"
+                renderer._pets.cat_phys.walk_type = love.math.random(1, 2)
+                renderer._pets.cat_phys.action_timer = 2.0 + love.math.random() * 1.0
             else
-                cat_phys.vx = 0
-                cat_phys.state = "stretch"
-                cat_phys.action_timer = 1.35
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "stretch"
+                renderer._pets.cat_phys.action_timer = 1.35
             end
         else
             -- 35% walk, 10% sit, 10% stretch, 35% idle, 10% sleep
             if roll < 0.35 then
                 -- Stroll timer
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                cat_phys.vx = dir * 18 * scale
-                cat_phys.facing = dir
-                cat_phys.state = "walk"
-                cat_phys.walk_type = love.math.random(1, 2)
-                cat_phys.action_timer = 3.0 + love.math.random() * 2.0
+                renderer._pets.cat_phys.vx = dir * 18 * scale
+                renderer._pets.cat_phys.facing = dir
+                renderer._pets.cat_phys.state = "walk"
+                renderer._pets.cat_phys.walk_type = love.math.random(1, 2)
+                renderer._pets.cat_phys.action_timer = 3.0 + love.math.random() * 2.0
             elseif roll < 0.45 then
                 -- 1 Paw Lick at a time
-                cat_phys.vx = 0
-                cat_phys.state = "sit"
-                cat_phys.action_timer = 1.2
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "sit"
+                renderer._pets.cat_phys.action_timer = 1.2
             elseif roll < 0.55 then
                 -- 1 Stretch at a time
-                cat_phys.vx = 0
-                cat_phys.state = "stretch"
-                cat_phys.action_timer = 1.35
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "stretch"
+                renderer._pets.cat_phys.action_timer = 1.35
             elseif roll < 0.90 then
                 -- Tail wag idle timer
-                cat_phys.vx = 0
-                cat_phys.state = "idle"
-                cat_phys.idle_type = love.math.random(1, 4)
-                cat_phys.action_timer = 6.0 + love.math.random() * 6.0
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "idle"
+                renderer._pets.cat_phys.idle_type = love.math.random(1, 4)
+                renderer._pets.cat_phys.action_timer = 6.0 + love.math.random() * 6.0
             else
                 -- Nap timer
-                cat_phys.vx = 0
-                cat_phys.state = "sleep"
-                cat_phys.action_timer = 25.0 + love.math.random() * 10.0
+                renderer._pets.cat_phys.vx = 0
+                renderer._pets.cat_phys.state = "sleep"
+                renderer._pets.cat_phys.action_timer = 25.0 + love.math.random() * 10.0
             end
         end
     end
 
     -- Strictly enforce zero velocity when in stationary states
-    if cat_phys.state == "sleep" or cat_phys.state == "idle" or cat_phys.state == "sit" or cat_phys.state == "stretch" then
-        cat_phys.vx = 0
+    if renderer._pets.cat_phys.state == "sleep" or renderer._pets.cat_phys.state == "idle" or renderer._pets.cat_phys.state == "sit" or renderer._pets.cat_phys.state == "stretch" then
+        renderer._pets.cat_phys.vx = 0
     end
 
     -- Choose frame animation set & looping mode
-    local frames = pet_cat_idle_down_frames
+    local frames = renderer._pets.pet_cat_idle_down_frames
     local fps = 5
     local is_single_play = false
 
-    if cat_phys.state == "happy" or not cat_phys.is_grounded then
-        frames = (#pet_cat_happy_frames > 0) and pet_cat_happy_frames or pet_cat_idle_down_frames
+    if renderer._pets.cat_phys.state == "happy" or not renderer._pets.cat_phys.is_grounded then
+        frames = (#renderer._pets.pet_cat_happy_frames > 0) and renderer._pets.pet_cat_happy_frames or renderer._pets.pet_cat_idle_down_frames
         fps = 10
         is_single_play = true
-    elseif cat_phys.state == "walk" and math.abs(cat_phys.vx) > 1 then
-        if cat_phys.walk_type == 2 and #pet_cat_walk_up_frames > 0 then
-            frames = pet_cat_walk_up_frames
+    elseif renderer._pets.cat_phys.state == "walk" and math.abs(renderer._pets.cat_phys.vx) > 1 then
+        if renderer._pets.cat_phys.walk_type == 2 and #renderer._pets.pet_cat_walk_up_frames > 0 then
+            frames = renderer._pets.pet_cat_walk_up_frames
         else
-            frames = (#pet_cat_walk_down_frames > 0) and pet_cat_walk_down_frames or pet_cat_idle_down_frames
+            frames = (#renderer._pets.pet_cat_walk_down_frames > 0) and renderer._pets.pet_cat_walk_down_frames or renderer._pets.pet_cat_idle_down_frames
         end
         fps = 8
-    elseif cat_phys.state == "sit" then
-        frames = (#pet_cat_sit_frames > 0) and pet_cat_sit_frames or pet_cat_idle_down_frames
+    elseif renderer._pets.cat_phys.state == "sit" then
+        frames = (#renderer._pets.pet_cat_sit_frames > 0) and renderer._pets.pet_cat_sit_frames or renderer._pets.pet_cat_idle_down_frames
         fps = 6
         is_single_play = true
-    elseif cat_phys.state == "stretch" then
-        frames = (#pet_cat_stretch_frames > 0) and pet_cat_stretch_frames or pet_cat_idle_down_frames
+    elseif renderer._pets.cat_phys.state == "stretch" then
+        frames = (#renderer._pets.pet_cat_stretch_frames > 0) and renderer._pets.pet_cat_stretch_frames or renderer._pets.pet_cat_idle_down_frames
         fps = 6
         is_single_play = true
-    elseif cat_phys.state == "sleep" then
-        frames = (#pet_cat_sleep_frames > 0) and pet_cat_sleep_frames or pet_cat_idle_down_frames
+    elseif renderer._pets.cat_phys.state == "sleep" then
+        frames = (#renderer._pets.pet_cat_sleep_frames > 0) and renderer._pets.pet_cat_sleep_frames or renderer._pets.pet_cat_idle_down_frames
         fps = 4
     else
         -- Directional idle state
-        if cat_phys.idle_type == 2 and #pet_cat_idle_left_frames > 0 then
-            frames = pet_cat_idle_left_frames
-        elseif cat_phys.idle_type == 3 and #pet_cat_idle_right_frames > 0 then
-            frames = pet_cat_idle_right_frames
-        elseif cat_phys.idle_type == 4 and #pet_cat_idle_up_frames > 0 then
-            frames = pet_cat_idle_up_frames
+        if renderer._pets.cat_phys.idle_type == 2 and #renderer._pets.pet_cat_idle_left_frames > 0 then
+            frames = renderer._pets.pet_cat_idle_left_frames
+        elseif renderer._pets.cat_phys.idle_type == 3 and #renderer._pets.pet_cat_idle_right_frames > 0 then
+            frames = renderer._pets.pet_cat_idle_right_frames
+        elseif renderer._pets.cat_phys.idle_type == 4 and #renderer._pets.pet_cat_idle_up_frames > 0 then
+            frames = renderer._pets.pet_cat_idle_up_frames
         else
-            frames = pet_cat_idle_down_frames
+            frames = renderer._pets.pet_cat_idle_down_frames
         end
         fps = 5
     end
 
-    cat_phys.anim_time = cat_phys.anim_time + dt
+    renderer._pets.cat_phys.anim_time = renderer._pets.cat_phys.anim_time + dt
     local frame_idx = 1
 
     if is_single_play then
         -- Single-play animation actions
-        local raw_idx = math.floor(cat_phys.anim_time * fps) + 1
+        local raw_idx = math.floor(renderer._pets.cat_phys.anim_time * fps) + 1
         frame_idx = math.min(#frames, raw_idx)
-        if raw_idx > #frames and (cat_phys.state == "sit" or cat_phys.state == "stretch") then
-            cat_phys.state = "idle"
-            cat_phys.anim_time = 0
+        if raw_idx > #frames and (renderer._pets.cat_phys.state == "sit" or renderer._pets.cat_phys.state == "stretch") then
+            renderer._pets.cat_phys.state = "idle"
+            renderer._pets.cat_phys.anim_time = 0
         end
     else
         -- Continuous looping actions
-        frame_idx = (math.floor(cat_phys.anim_time * fps) % #frames) + 1
+        frame_idx = (math.floor(renderer._pets.cat_phys.anim_time * fps) % #frames) + 1
     end
     local img = frames[frame_idx]
 
@@ -18470,27 +17129,27 @@ function renderer.drawCatCompanion(cx, cy, scale, game)
         -- Foot anchor offset
         love.graphics.draw(
             img, 
-            cat_phys.x, 
-            cat_phys.y, 
+            renderer._pets.cat_phys.x, 
+            renderer._pets.cat_phys.y, 
             0, 
-            s * cat_phys.facing, 
-            s * cat_phys.squish_sy, 
+            s * renderer._pets.cat_phys.facing, 
+            s * renderer._pets.cat_phys.squish_sy, 
             img:getWidth() / 2, 
             img:getHeight()
         )
     end
 
     -- Update and draw dynamic floating heart & sparkle particles
-    for i = #cat_phys.particles, 1, -1 do
-        local p = cat_phys.particles[i]
+    for i = #renderer._pets.cat_phys.particles, 1, -1 do
+        local p = renderer._pets.cat_phys.particles[i]
         p.life = p.life - dt
         if p.life <= 0 then
-            table.remove(cat_phys.particles, i)
+            table.remove(renderer._pets.cat_phys.particles, i)
         else
             p.x = p.x + p.vx * dt + math.sin((1.1 - p.life) * 8 + i) * 12 * scale * dt
             p.y = p.y + p.vy * dt
             local alpha = math.min(1, (p.life / p.max_life) * 1.5)
-            drawVectorHeart(p.x, p.y, p.size, 1.0, 0.30, 0.50, alpha)
+            renderer._fn.drawVectorHeart(p.x, p.y, p.size, 1.0, 0.30, 0.50, alpha)
         end
     end
 end
@@ -18498,7 +17157,7 @@ end
 -- Grounded Real-Physics Dog Companion Engine
 -- Pet behaviors
 -- Pet movement states
-local dog_frame_anchors = {
+renderer._pets.dog_frame_anchors = {
     roxy = {
         run = { 32, 31, 31, 32, 33, 32.5, 33, 32 },
         walk = { 32, 31.5, 31.5, 32.5, 32.5 },
@@ -18541,7 +17200,7 @@ local dog_frame_anchors = {
     }
 }
 
-local dog_phys = {
+renderer._pets.dog_phys = {
     x = nil,
     y = nil,
     vx = 0,
@@ -18558,7 +17217,7 @@ local dog_phys = {
 function renderer.drawDogCompanion(cx, cy, scale, game)
     if not _G.active_companion or _G.active_companion ~= "dog" then return end
     local active_breed = _G.active_dog_breed or "roxy"
-    local breed_frames = pet_dog_breed_frames[active_breed] or pet_dog_breed_frames["roxy"]
+    local breed_frames = renderer._pets.pet_dog_breed_frames[active_breed] or renderer._pets.pet_dog_breed_frames["roxy"]
     if not breed_frames or not breed_frames.idle1 or #breed_frames.idle1 == 0 then return end
 
     local dt = math.min(love.timer.getDelta(), 0.05)
@@ -18566,38 +17225,38 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
     local is_excited = is_won or (_G.pet_excited_timer and _G.pet_excited_timer > 0)
 
     -- Ground ledge position
-    local bs = layout.board_size or 300
-    local ground_y = layout.board_y
-    local min_x = layout.board_x + math.floor(24 * scale)
-    local max_x = layout.board_x + bs - math.floor(24 * scale)
+    local bs = renderer._board_layout.board_size or 300
+    local ground_y = renderer._board_layout.board_y
+    local min_x = renderer._board_layout.board_x + math.floor(24 * scale)
+    local max_x = renderer._board_layout.board_x + bs - math.floor(24 * scale)
 
-    renderer._syncPetToLedge(dog_phys, min_x, max_x, ground_y, scale)
+    renderer._syncPetToLedge(renderer._pets.dog_phys, min_x, max_x, ground_y, scale)
 
-    if dog_phys.state ~= "jump" then
-        dog_phys.y = ground_y
-        dog_phys.vy = 0
-        dog_phys.is_grounded = true
-    elseif not dog_phys.y or math.abs(dog_phys.y - ground_y) > 160 * scale then
-        dog_phys.y = ground_y
-        dog_phys.vy = 0
-        dog_phys.is_grounded = true
-        dog_phys.state = "idle"
+    if renderer._pets.dog_phys.state ~= "jump" then
+        renderer._pets.dog_phys.y = ground_y
+        renderer._pets.dog_phys.vy = 0
+        renderer._pets.dog_phys.is_grounded = true
+    elseif not renderer._pets.dog_phys.y or math.abs(renderer._pets.dog_phys.y - ground_y) > 160 * scale then
+        renderer._pets.dog_phys.y = ground_y
+        renderer._pets.dog_phys.vy = 0
+        renderer._pets.dog_phys.is_grounded = true
+        renderer._pets.dog_phys.state = "idle"
     end
 
     -- Tick excited timer
     if _G.pet_excited_timer and _G.pet_excited_timer > 0 then
         _G.pet_excited_timer = _G.pet_excited_timer - dt
     end
-    dog_phys.jump_cooldown = (dog_phys.jump_cooldown or 0) - dt
-    dog_phys.particles     = dog_phys.particles or {}
-    dog_phys.spawn_timer   = (dog_phys.spawn_timer or 0) - dt
+    renderer._pets.dog_phys.jump_cooldown = (renderer._pets.dog_phys.jump_cooldown or 0) - dt
+    renderer._pets.dog_phys.particles     = renderer._pets.dog_phys.particles or {}
+    renderer._pets.dog_phys.spawn_timer   = (renderer._pets.dog_phys.spawn_timer or 0) - dt
 
     -- Spawn paw-print / warm amber heart particles when excited
-    if is_excited and dog_phys.spawn_timer <= 0 then
-        dog_phys.spawn_timer = 0.18
-        table.insert(dog_phys.particles, {
-            x = dog_phys.x + (love.math.random() - 0.5) * 24 * scale,
-            y = dog_phys.y - 20 * scale,
+    if is_excited and renderer._pets.dog_phys.spawn_timer <= 0 then
+        renderer._pets.dog_phys.spawn_timer = 0.18
+        table.insert(renderer._pets.dog_phys.particles, {
+            x = renderer._pets.dog_phys.x + (love.math.random() - 0.5) * 24 * scale,
+            y = renderer._pets.dog_phys.y - 20 * scale,
             vx = (love.math.random() - 0.5) * 14 * scale,
             vy = -(28 + love.math.random() * 26) * scale,
             size = (10 + love.math.random() * 7) * scale,
@@ -18607,194 +17266,194 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
     end
 
     -- Excitement → Jump celebration
-    if (is_won or (is_excited and dog_phys.jump_cooldown <= 0))
-        and dog_phys.is_grounded and dog_phys.vy == 0 then
-        dog_phys.vy = -210 * scale
-        dog_phys.is_grounded = false
-        dog_phys.squish_sy = 1.2
-        dog_phys.state = "jump"
-        dog_phys.anim_time = 0
-        dog_phys.vx = 0
+    if (is_won or (is_excited and renderer._pets.dog_phys.jump_cooldown <= 0))
+        and renderer._pets.dog_phys.is_grounded and renderer._pets.dog_phys.vy == 0 then
+        renderer._pets.dog_phys.vy = -210 * scale
+        renderer._pets.dog_phys.is_grounded = false
+        renderer._pets.dog_phys.squish_sy = 1.2
+        renderer._pets.dog_phys.state = "jump"
+        renderer._pets.dog_phys.anim_time = 0
+        renderer._pets.dog_phys.vx = 0
         if not is_won then
-            dog_phys.jump_cooldown = 30.0
+            renderer._pets.dog_phys.jump_cooldown = 30.0
         end
     end
 
     -- Zero velocity for stationary states BEFORE position update
-    if dog_phys.state == "idle" or dog_phys.state == "sit"
-       or dog_phys.state == "sniff" then
-        dog_phys.vx = 0
+    if renderer._pets.dog_phys.state == "idle" or renderer._pets.dog_phys.state == "sit"
+       or renderer._pets.dog_phys.state == "sniff" then
+        renderer._pets.dog_phys.vx = 0
     end
 
     -- Gravity
-    if not dog_phys.is_grounded then
-        dog_phys.vy = dog_phys.vy + 550 * scale * dt
+    if not renderer._pets.dog_phys.is_grounded then
+        renderer._pets.dog_phys.vy = renderer._pets.dog_phys.vy + 550 * scale * dt
     end
 
     -- Move
-    dog_phys.x = dog_phys.x + dog_phys.vx * dt
-    dog_phys.y = dog_phys.y + dog_phys.vy * dt
+    renderer._pets.dog_phys.x = renderer._pets.dog_phys.x + renderer._pets.dog_phys.vx * dt
+    renderer._pets.dog_phys.y = renderer._pets.dog_phys.y + renderer._pets.dog_phys.vy * dt
 
     -- Boundary bounce — dog reverses direction, stays interested in the board
-    if dog_phys.x < min_x then
-        dog_phys.x = min_x
-        dog_phys.vx = math.abs(dog_phys.vx)
-        dog_phys.facing = 1
-    elseif dog_phys.x > max_x then
-        dog_phys.x = max_x
-        dog_phys.vx = -math.abs(dog_phys.vx)
-        dog_phys.facing = -1
+    if renderer._pets.dog_phys.x < min_x then
+        renderer._pets.dog_phys.x = min_x
+        renderer._pets.dog_phys.vx = math.abs(renderer._pets.dog_phys.vx)
+        renderer._pets.dog_phys.facing = 1
+    elseif renderer._pets.dog_phys.x > max_x then
+        renderer._pets.dog_phys.x = max_x
+        renderer._pets.dog_phys.vx = -math.abs(renderer._pets.dog_phys.vx)
+        renderer._pets.dog_phys.facing = -1
     end
-    renderer._storePetRelX(dog_phys, min_x, max_x)
+    renderer._storePetRelX(renderer._pets.dog_phys, min_x, max_x)
 
     -- Ground landing
-    if dog_phys.y >= ground_y then
-        if not dog_phys.is_grounded then
-            dog_phys.squish_sy = 0.82   -- landing squish
-            if dog_phys.state == "jump" then
+    if renderer._pets.dog_phys.y >= ground_y then
+        if not renderer._pets.dog_phys.is_grounded then
+            renderer._pets.dog_phys.squish_sy = 0.82   -- landing squish
+            if renderer._pets.dog_phys.state == "jump" then
                 if is_won then
                     -- Victory bounce
-                    dog_phys.vy = -210 * scale
-                    dog_phys.is_grounded = false
-                    dog_phys.squish_sy = 1.2
-                    dog_phys.anim_time = 0
+                    renderer._pets.dog_phys.vy = -210 * scale
+                    renderer._pets.dog_phys.is_grounded = false
+                    renderer._pets.dog_phys.squish_sy = 1.2
+                    renderer._pets.dog_phys.anim_time = 0
                 else
                     -- After excitement jump → go sniff around
-                    dog_phys.state = "sniff"
-                    dog_phys.anim_time = 0
-                    dog_phys.action_timer = 2.5 + love.math.random() * 1.5
+                    renderer._pets.dog_phys.state = "sniff"
+                    renderer._pets.dog_phys.anim_time = 0
+                    renderer._pets.dog_phys.action_timer = 2.5 + love.math.random() * 1.5
                 end
             end
         end
-        dog_phys.y = ground_y
-        dog_phys.vy = 0
-        dog_phys.is_grounded = true
+        renderer._pets.dog_phys.y = ground_y
+        renderer._pets.dog_phys.vy = 0
+        renderer._pets.dog_phys.is_grounded = true
     end
 
     -- Smooth squish recovery
-    dog_phys.squish_sy = dog_phys.squish_sy + (1 - dog_phys.squish_sy) * math.min(1, 10 * dt)
+    renderer._pets.dog_phys.squish_sy = renderer._pets.dog_phys.squish_sy + (1 - renderer._pets.dog_phys.squish_sy) * math.min(1, 10 * dt)
 
     -- ── Behaviour State Machine ──────────────────────────────────────────────
-    dog_phys.action_timer = dog_phys.action_timer - dt
-    if dog_phys.action_timer <= 0 and dog_phys.is_grounded and dog_phys.state ~= "jump" then
+    renderer._pets.dog_phys.action_timer = renderer._pets.dog_phys.action_timer - dt
+    if renderer._pets.dog_phys.action_timer <= 0 and renderer._pets.dog_phys.is_grounded and renderer._pets.dog_phys.state ~= "jump" then
         local roll = love.math.random()
-        dog_phys.anim_time = 0
+        renderer._pets.dog_phys.anim_time = 0
 
-        if dog_phys.state == "sniff" then
+        if renderer._pets.dog_phys.state == "sniff" then
             if roll < 0.35 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 18 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "walk"
-                dog_phys.action_timer = 4.0 + love.math.random() * 4.0
+                renderer._pets.dog_phys.vx = dir * 18 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "walk"
+                renderer._pets.dog_phys.action_timer = 4.0 + love.math.random() * 4.0
             elseif roll < 0.65 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 12 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "sniff_walk"
-                dog_phys.action_timer = 4.0 + love.math.random() * 3.5
+                renderer._pets.dog_phys.vx = dir * 12 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "sniff_walk"
+                renderer._pets.dog_phys.action_timer = 4.0 + love.math.random() * 3.5
             elseif roll < 0.75 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 42 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "run"
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0
+                renderer._pets.dog_phys.vx = dir * 42 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "run"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0
             elseif roll < 0.80 then
-                dog_phys.vx = 0
-                dog_phys.state = "sit"
-                dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sit"
+                renderer._pets.dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
             else
-                dog_phys.vx = 0
-                dog_phys.state = "idle"
-                dog_phys.idle_type = love.math.random(1, 2)
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "idle"
+                renderer._pets.dog_phys.idle_type = love.math.random(1, 2)
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0
             end
 
-        elseif dog_phys.state == "run" then
+        elseif renderer._pets.dog_phys.state == "run" then
             if roll < 0.35 then
-                dog_phys.vx = 0
-                dog_phys.state = "sniff"
-                dog_phys.action_timer = 3.0 + love.math.random() * 2.5
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sniff"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 2.5
             elseif roll < 0.40 then
-                dog_phys.vx = 0
-                dog_phys.state = "sit"
-                dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sit"
+                renderer._pets.dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
             elseif roll < 0.75 then
-                local dir = dog_phys.facing
-                dog_phys.vx = dir * 18 * scale
-                dog_phys.state = "walk"
-                dog_phys.action_timer = 4.0 + love.math.random() * 3.5
+                local dir = renderer._pets.dog_phys.facing
+                renderer._pets.dog_phys.vx = dir * 18 * scale
+                renderer._pets.dog_phys.state = "walk"
+                renderer._pets.dog_phys.action_timer = 4.0 + love.math.random() * 3.5
             else
-                dog_phys.vx = 0
-                dog_phys.state = "idle"
-                dog_phys.idle_type = love.math.random(1, 2)
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "idle"
+                renderer._pets.dog_phys.idle_type = love.math.random(1, 2)
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0
             end
 
-        elseif dog_phys.state == "sit" then
+        elseif renderer._pets.dog_phys.state == "sit" then
             if roll < 0.40 then
-                dog_phys.vx = 0
-                dog_phys.state = "sniff"
-                dog_phys.action_timer = 3.0 + love.math.random() * 2.5
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sniff"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 2.5
             elseif roll < 0.75 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 18 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "walk"
-                dog_phys.action_timer = 4.0 + love.math.random() * 4.0
+                renderer._pets.dog_phys.vx = dir * 18 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "walk"
+                renderer._pets.dog_phys.action_timer = 4.0 + love.math.random() * 4.0
             elseif roll < 0.85 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 42 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "run"
-                dog_phys.action_timer = 3.0 + love.math.random() * 2.5
+                renderer._pets.dog_phys.vx = dir * 42 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "run"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 2.5
             else
-                dog_phys.vx = 0
-                dog_phys.state = "idle"
-                dog_phys.idle_type = love.math.random(1, 2)
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "idle"
+                renderer._pets.dog_phys.idle_type = love.math.random(1, 2)
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0
             end
 
         else -- from idle, walk, or sniff_walk
             if roll < 0.32 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 18 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "walk"
-                dog_phys.action_timer = 4.5 + love.math.random() * 4.0
+                renderer._pets.dog_phys.vx = dir * 18 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "walk"
+                renderer._pets.dog_phys.action_timer = 4.5 + love.math.random() * 4.0
             elseif roll < 0.48 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 42 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "run"
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0  -- runs across ledge for 3-6 seconds
+                renderer._pets.dog_phys.vx = dir * 42 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "run"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0  -- runs across ledge for 3-6 seconds
             elseif roll < 0.70 then
-                dog_phys.vx = 0
-                dog_phys.state = "sniff"
-                dog_phys.action_timer = 3.0 + love.math.random() * 2.5
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sniff"
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 2.5
             elseif roll < 0.88 then
                 local dir = (love.math.random() < 0.5 and 1 or -1)
-                dog_phys.vx = dir * 12 * scale
-                dog_phys.facing = dir
-                dog_phys.state = "sniff_walk"
-                dog_phys.action_timer = 4.0 + love.math.random() * 3.5
+                renderer._pets.dog_phys.vx = dir * 12 * scale
+                renderer._pets.dog_phys.facing = dir
+                renderer._pets.dog_phys.state = "sniff_walk"
+                renderer._pets.dog_phys.action_timer = 4.0 + love.math.random() * 3.5
             elseif roll < 0.92 then
-                dog_phys.vx = 0
-                dog_phys.state = "sit"
-                dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "sit"
+                renderer._pets.dog_phys.action_timer = 15.0 + love.math.random() * 6.0  -- sits for 15-21 seconds
             else
-                dog_phys.vx = 0
-                dog_phys.state = "idle"
-                dog_phys.idle_type = love.math.random(1, 2)
-                dog_phys.action_timer = 3.0 + love.math.random() * 3.0
+                renderer._pets.dog_phys.vx = 0
+                renderer._pets.dog_phys.state = "idle"
+                renderer._pets.dog_phys.idle_type = love.math.random(1, 2)
+                renderer._pets.dog_phys.action_timer = 3.0 + love.math.random() * 3.0
             end
         end
     end
 
     -- Enforce zero velocity for stationary states AFTER the timer update too
-    if dog_phys.state == "idle" or dog_phys.state == "sit"
-       or dog_phys.state == "sniff" then
-        dog_phys.vx = 0
+    if renderer._pets.dog_phys.state == "idle" or renderer._pets.dog_phys.state == "sit"
+       or renderer._pets.dog_phys.state == "sniff" then
+        renderer._pets.dog_phys.vx = 0
     end
 
     -- ── Choose animation frames & FPS ───────────────────────────────────────
@@ -18802,35 +17461,35 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
     local fps = 5
     local is_single_play = false
 
-    if dog_phys.state == "jump" or not dog_phys.is_grounded then
+    if renderer._pets.dog_phys.state == "jump" or not renderer._pets.dog_phys.is_grounded then
         frames = (#breed_frames.jump > 0) and breed_frames.jump or breed_frames.idle1
         fps = 12   -- energetic jump animation
         is_single_play = true
 
-    elseif dog_phys.state == "run" then
+    elseif renderer._pets.dog_phys.state == "run" then
         frames = (#breed_frames.run > 0) and breed_frames.run or breed_frames.idle1
         fps = 13   -- fast sprint cycle
 
-    elseif dog_phys.state == "walk" then
+    elseif renderer._pets.dog_phys.state == "walk" then
         frames = (#breed_frames.walk > 0) and breed_frames.walk or breed_frames.idle1
         fps = 8
 
-    elseif dog_phys.state == "sniff_walk" then
+    elseif renderer._pets.dog_phys.state == "sniff_walk" then
         frames = (#breed_frames.sniff_walk > 0) and breed_frames.sniff_walk or breed_frames.walk
         fps = 7    -- slower pace while sniffing
 
-    elseif dog_phys.state == "sniff" then
+    elseif renderer._pets.dog_phys.state == "sniff" then
         frames = (#breed_frames.sniff > 0) and breed_frames.sniff or breed_frames.idle1
         fps = 6    -- deliberate ground sniffing
 
-    elseif dog_phys.state == "sit" then
+    elseif renderer._pets.dog_phys.state == "sit" then
         frames = (#breed_frames.sit > 0) and breed_frames.sit or breed_frames.idle1
         fps = 6
         is_single_play = true
 
     else
         -- Alternate between calm and alert idle
-        if dog_phys.idle_type == 2 and #breed_frames.idle2 > 0 then
+        if renderer._pets.dog_phys.idle_type == 2 and #breed_frames.idle2 > 0 then
             frames = breed_frames.idle2
         else
             frames = breed_frames.idle1
@@ -18838,53 +17497,53 @@ function renderer.drawDogCompanion(cx, cy, scale, game)
         fps = 5
     end
 
-    dog_phys.anim_time = dog_phys.anim_time + dt
+    renderer._pets.dog_phys.anim_time = renderer._pets.dog_phys.anim_time + dt
     local frame_idx = 1
 
     if is_single_play then
-        local raw_idx = math.floor(dog_phys.anim_time * fps) + 1
+        local raw_idx = math.floor(renderer._pets.dog_phys.anim_time * fps) + 1
         frame_idx = math.min(#frames, raw_idx)
     else
-        frame_idx = (math.floor(dog_phys.anim_time * fps) % #frames) + 1
+        frame_idx = (math.floor(renderer._pets.dog_phys.anim_time * fps) % #frames) + 1
     end
 
     local img = frames[frame_idx]
     if img then
         local target_body_h = math.floor(38 * scale)
         local s = target_body_h / 30
-        local state_key = dog_phys.state
+        local state_key = renderer._pets.dog_phys.state
         if state_key == "idle" then
-            state_key = (dog_phys.idle_type == 2) and "idle2" or "idle1"
+            state_key = (renderer._pets.dog_phys.idle_type == 2) and "idle2" or "idle1"
         end
         local ox = 32
-        local b_anchors = dog_frame_anchors[active_breed]
+        local b_anchors = renderer._pets.dog_frame_anchors[active_breed]
         if b_anchors and b_anchors[state_key] then
             ox = b_anchors[state_key][frame_idx] or 32
         end
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.draw(
             img,
-            dog_phys.x,
-            dog_phys.y,
+            renderer._pets.dog_phys.x,
+            renderer._pets.dog_phys.y,
             0,
-            s * dog_phys.facing,
-            s * dog_phys.squish_sy,
+            s * renderer._pets.dog_phys.facing,
+            s * renderer._pets.dog_phys.squish_sy,
             ox,
             48
         )
     end
 
     -- Floating heart particles
-    for i = #dog_phys.particles, 1, -1 do
-        local p = dog_phys.particles[i]
+    for i = #renderer._pets.dog_phys.particles, 1, -1 do
+        local p = renderer._pets.dog_phys.particles[i]
         p.life = p.life - dt
         if p.life <= 0 then
-            table.remove(dog_phys.particles, i)
+            table.remove(renderer._pets.dog_phys.particles, i)
         else
             p.x = p.x + p.vx * dt + math.sin((1.0 - p.life) * 9 + i) * 10 * scale * dt
             p.y = p.y + p.vy * dt
             local alpha = math.min(1, (p.life / p.max_life) * 1.4)
-            drawVectorHeart(p.x, p.y, p.size, 1.0, 0.55, 0.05, alpha)  -- warm amber hearts
+            renderer._fn.drawVectorHeart(p.x, p.y, p.size, 1.0, 0.55, 0.05, alpha)  -- warm amber hearts
         end
     end
 end
