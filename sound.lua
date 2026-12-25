@@ -103,239 +103,184 @@ local function ensureSoundDataSource(src, data, vol)
     return nil
 end
 
+local function buildSynthSfx(duration, sampleRate, volume, sampleFn)
+    local data, src = nil, nil
+    pcall(function()
+        local len = math.floor(sampleRate * duration)
+        data = love.sound.newSoundData(len, sampleRate, 16, 1)
+        for i = 0, len - 1 do
+            data:setSample(i, sampleFn(i / sampleRate))
+        end
+        src = love.audio.newSource(data)
+        if src then
+            src:setVolume(volume)
+        end
+    end)
+    return data, src
+end
+
 function sound.init()
     configureMixWithSystem()
     enabled = save.loadSound()
     pcall(getJoystick)
 
-    -- Pre-generate sound buffers
+    -- Pre-generate sound buffers safely so audio driver failures cannot crash boot
     if love.sound and love.audio then
         local sampleRate = 44100
 
         -- Achievement sound
-        local achDuration = 0.6
-        local achLength = math.floor(sampleRate * achDuration)
-        achSoundData = love.sound.newSoundData(achLength, sampleRate, 16, 1)
-        local phase = 0
-        for i = 0, achLength - 1 do
-            local t = i / sampleRate
+        local achPhase = 0
+        achSoundData, achSource = buildSynthSfx(0.6, sampleRate, 0.60, function(t)
             local freq, env
             if t < 0.08 then
-                freq = 523.25 -- C5
+                freq = 523.25
                 env = math.exp(-15 * t)
             elseif t < 0.16 then
-                freq = 659.25 -- E5
+                freq = 659.25
                 env = math.exp(-15 * (t - 0.08))
             elseif t < 0.24 then
-                freq = 783.99 -- G5
+                freq = 783.99
                 env = math.exp(-15 * (t - 0.16))
             else
-                freq = 1046.50 -- C6
+                freq = 1046.50
                 env = math.exp(-6 * (t - 0.24))
             end
-            phase = phase + freq / sampleRate
-            local val = triangle(phase) * env * 0.95
-            achSoundData:setSample(i, val)
-        end
-        achSource = love.audio.newSource(achSoundData)
-        achSource:setVolume(0.60)
+            achPhase = achPhase + freq / sampleRate
+            return triangle(achPhase) * env * 0.95
+        end)
 
         -- Splash sound
         local success, src = pcall(love.audio.newSource, "assets/sfx/logo_pop.wav", "static")
-        if success then
+        if success and src then
             splashSource = src
-            splashSource:setVolume(1.0)
+            pcall(function() splashSource:setVolume(1.0) end)
         end
 
         -- Goose honk sound
         local ok_honk, honk_src = pcall(love.audio.newSource, "assets/sfx/honk.mp3", "static")
-        if ok_honk then
+        if ok_honk and honk_src then
             honkSource = honk_src
-            honkSource:setVolume(1.0)
+            pcall(function() honkSource:setVolume(1.0) end)
         end
 
         -- Victory sound
-        local victoryDuration = 1.0
-        local victoryLength = math.floor(sampleRate * victoryDuration)
-        victorySoundData = love.sound.newSoundData(victoryLength, sampleRate, 16, 1)
         local vPhase = 0
-        for i = 0, victoryLength - 1 do
-            local t = i / sampleRate
+        victorySoundData, victorySource = buildSynthSfx(1.0, sampleRate, 0.60, function(t)
             local freq, env
             if t < 0.07 then
-                freq = 523.25 -- C5
+                freq = 523.25
                 env = math.exp(-15 * t)
             elseif t < 0.14 then
-                freq = 659.25 -- E5
+                freq = 659.25
                 env = math.exp(-15 * (t - 0.07))
             elseif t < 0.21 then
-                freq = 783.99 -- G5
+                freq = 783.99
                 env = math.exp(-15 * (t - 0.14))
             elseif t < 0.28 then
-                freq = 1046.50 -- C6
+                freq = 1046.50
                 env = math.exp(-15 * (t - 0.21))
             elseif t < 0.35 then
-                freq = 1318.51 -- E6
+                freq = 1318.51
                 env = math.exp(-15 * (t - 0.28))
             elseif t < 0.42 then
-                freq = 1567.98 -- G6
+                freq = 1567.98
                 env = math.exp(-15 * (t - 0.35))
             else
-                freq = 2093.00 -- C7
+                freq = 2093.00
                 env = math.exp(-5 * (t - 0.42))
             end
             vPhase = vPhase + freq / sampleRate
-            local val = triangle(vPhase) * env * 0.95
-            victorySoundData:setSample(i, val)
-        end
-        victorySource = love.audio.newSource(victorySoundData)
-        victorySource:setVolume(0.60)
+            return triangle(vPhase) * env * 0.95
+        end)
 
         -- Game over sound
-        local gameOverDuration = 0.8
-        local gameOverLength = math.floor(sampleRate * gameOverDuration)
-        gameOverSoundData = love.sound.newSoundData(gameOverLength, sampleRate, 16, 1)
         local goPhase = 0
-        for i = 0, gameOverLength - 1 do
-            local t = i / sampleRate
+        gameOverSoundData, gameOverSource = buildSynthSfx(0.8, sampleRate, 0.60, function(t)
             local freq, env
             if t < 0.2 then
-                freq = 130.81 -- C3
+                freq = 130.81
                 env = math.exp(-8 * t)
             elseif t < 0.4 then
-                freq = 103.83 -- Ab2
+                freq = 103.83
                 env = math.exp(-8 * (t - 0.2))
             else
-                freq = 87.31 -- F2
+                freq = 87.31
                 env = math.exp(-4 * (t - 0.4))
             end
             goPhase = goPhase + freq / sampleRate
-            local val = triangle(goPhase) * env * 0.95
-            gameOverSoundData:setSample(i, val)
-        end
-        gameOverSource = love.audio.newSource(gameOverSoundData)
-        gameOverSource:setVolume(0.60)
+            return triangle(goPhase) * env * 0.95
+        end)
 
         -- Menu hover sound
-        local menuMoveDuration = 0.04
-        local menuMoveLength = math.floor(sampleRate * menuMoveDuration)
-        menuMoveSoundData = love.sound.newSoundData(menuMoveLength, sampleRate, 16, 1)
         local mmPhase = 0
-        for i = 0, menuMoveLength - 1 do
-            local t = i / sampleRate
-            local freq = 600
-            local env = math.exp(-75 * t)
-            mmPhase = mmPhase + freq / sampleRate
-            local val = triangle(mmPhase) * env * 0.95
-            menuMoveSoundData:setSample(i, val)
-        end
-        menuMoveSource = love.audio.newSource(menuMoveSoundData)
-        menuMoveSource:setVolume(1.0)
+        menuMoveSoundData, menuMoveSource = buildSynthSfx(0.04, sampleRate, 1.0, function(t)
+            mmPhase = mmPhase + 600 / sampleRate
+            return triangle(mmPhase) * math.exp(-75 * t) * 0.95
+        end)
 
         -- Menu select sound
-        local menuSelectDuration = 0.13
-        local menuSelectLength = math.floor(sampleRate * menuSelectDuration)
-        menuSelectSoundData = love.sound.newSoundData(menuSelectLength, sampleRate, 16, 1)
         local msPhase = 0
-        for i = 0, menuSelectLength - 1 do
-            local t = i / sampleRate
+        menuSelectSoundData, menuSelectSource = buildSynthSfx(0.13, sampleRate, 0.40, function(t)
             local freq, env
             if t < 0.05 then
-                freq = 1318.51 -- E6
+                freq = 1318.51
                 env = math.exp(-40 * t)
             else
-                freq = 1760.00 -- A6
+                freq = 1760.00
                 env = math.exp(-25 * (t - 0.05))
             end
             msPhase = msPhase + freq / sampleRate
-            local val = triangle(msPhase) * env * 0.95
-            menuSelectSoundData:setSample(i, val)
-        end
-        menuSelectSource = love.audio.newSource(menuSelectSoundData)
-        menuSelectSource:setVolume(0.40)
+            return triangle(msPhase) * env * 0.95
+        end)
 
         -- Menu back sound
-        local menuBackDuration = 0.13
-        local menuBackLength = math.floor(sampleRate * menuBackDuration)
-        menuBackSoundData = love.sound.newSoundData(menuBackLength, sampleRate, 16, 1)
         local mbPhase = 0
-        for i = 0, menuBackLength - 1 do
-            local t = i / sampleRate
+        menuBackSoundData, menuBackSource = buildSynthSfx(0.13, sampleRate, 0.40, function(t)
             local freq, env
             if t < 0.05 then
-                freq = 1567.98 -- G6
+                freq = 1567.98
                 env = math.exp(-40 * t)
             else
-                freq = 1174.66 -- D6
+                freq = 1174.66
                 env = math.exp(-25 * (t - 0.05))
             end
             mbPhase = mbPhase + freq / sampleRate
-            local val = triangle(mbPhase) * env * 0.95
-            menuBackSoundData:setSample(i, val)
-        end
-        menuBackSource = love.audio.newSource(menuBackSoundData)
-        menuBackSource:setVolume(0.40)
+            return triangle(mbPhase) * env * 0.95
+        end)
 
         -- Toast chime sound
-        local toastDuration = 0.15
-        local toastLength = math.floor(sampleRate * toastDuration)
-        toastSoundData = love.sound.newSoundData(toastLength, sampleRate, 16, 1)
         local toastPhase = 0
-        for i = 0, toastLength - 1 do
-            local t = i / sampleRate
+        toastSoundData, toastSource = buildSynthSfx(0.15, sampleRate, 0.40, function(t)
             local freq, env
             if t < 0.05 then
-                freq = 1760.00 -- A6
+                freq = 1760.00
                 env = math.exp(-40 * t)
             else
-                freq = 2093.00 -- C7
+                freq = 2093.00
                 env = math.exp(-25 * (t - 0.05))
             end
             toastPhase = toastPhase + freq / sampleRate
-            local val = triangle(toastPhase) * env * 0.95
-            toastSoundData:setSample(i, val)
-        end
-        toastSource = love.audio.newSource(toastSoundData)
-        toastSource:setVolume(0.40)
+            return triangle(toastPhase) * env * 0.95
+        end)
 
         -- Countdown warning beeps
-        local cDuration = 0.08
-        local cLength = math.floor(sampleRate * cDuration)
-        countdown3SoundData = love.sound.newSoundData(cLength, sampleRate, 16, 1)
         local cPhase3 = 0
-        for i = 0, cLength - 1 do
-            local t = i / sampleRate
+        countdown3SoundData, countdown3Source = buildSynthSfx(0.08, sampleRate, 0.55, function(t)
             cPhase3 = cPhase3 + 440.00 / sampleRate
-            local env = math.exp(-35 * t)
-            local val = triangle(cPhase3) * env * 0.90
-            countdown3SoundData:setSample(i, val)
-        end
-        countdown3Source = love.audio.newSource(countdown3SoundData)
-        countdown3Source:setVolume(0.55)
+            return triangle(cPhase3) * math.exp(-35 * t) * 0.90
+        end)
 
-        countdown2SoundData = love.sound.newSoundData(cLength, sampleRate, 16, 1)
         local cPhase2 = 0
-        for i = 0, cLength - 1 do
-            local t = i / sampleRate
+        countdown2SoundData, countdown2Source = buildSynthSfx(0.08, sampleRate, 0.55, function(t)
             cPhase2 = cPhase2 + 554.37 / sampleRate
-            local env = math.exp(-35 * t)
-            local val = triangle(cPhase2) * env * 0.90
-            countdown2SoundData:setSample(i, val)
-        end
-        countdown2Source = love.audio.newSource(countdown2SoundData)
-        countdown2Source:setVolume(0.55)
+            return triangle(cPhase2) * math.exp(-35 * t) * 0.90
+        end)
 
-        countdown1SoundData = love.sound.newSoundData(cLength, sampleRate, 16, 1)
         local cPhase1 = 0
-        for i = 0, cLength - 1 do
-            local t = i / sampleRate
+        countdown1SoundData, countdown1Source = buildSynthSfx(0.08, sampleRate, 0.60, function(t)
             cPhase1 = cPhase1 + 659.25 / sampleRate
-            local env = math.exp(-35 * t)
-            local val = triangle(cPhase1) * env * 0.90
-            countdown1SoundData:setSample(i, val)
-        end
-        countdown1Source = love.audio.newSource(countdown1SoundData)
-        countdown1Source:setVolume(0.60)
+            return triangle(cPhase1) * math.exp(-35 * t) * 0.90
+        end)
     end
 
     enabled = save.loadSound()
@@ -995,22 +940,25 @@ function sound.recoverBgmStream()
     end
 end
 
+local function vibrateControllers(left, right, dur)
+    if not love.joystick then return end
+    pcall(function()
+        local joysticks = love.joystick.getJoysticks()
+        for _, j in ipairs(joysticks) do
+            if j:isConnected() and j:isVibrationSupported() then
+                j:setVibration(left, right, dur)
+            end
+        end
+    end)
+end
+
 function sound.stopVibration()
     pcall(function()
         if love.system and love.system.vibrate then
             love.system.vibrate(0)
         end
     end)
-    if love.joystick then
-        pcall(function()
-            local joysticks = love.joystick.getJoysticks()
-            for _, j in ipairs(joysticks) do
-                if j:isConnected() and j:isVibrationSupported() then
-                    j:setVibration(0, 0)
-                end
-            end
-        end)
-    end
+    vibrateControllers(0, 0)
 end
 
 function sound.onPause()
@@ -1544,14 +1492,7 @@ function sound.playCountdown(secondsLeft)
                 love.system.vibrate(math.max(0.035, dur))
             end
         end)
-        if love.joystick then
-            local joysticks = love.joystick.getJoysticks()
-            for _, j in ipairs(joysticks) do
-                if j:isConnected() and j:isVibrationSupported() then
-                    j:setVibration(rumble, rumble, dur)
-                end
-            end
-        end
+        vibrateControllers(rumble, rumble, dur)
     end
 end
 
@@ -1563,13 +1504,6 @@ function sound.vibrate(duration)
             love.system.vibrate(dur)
         end
     end)
-    if love.joystick then
-        local joysticks = love.joystick.getJoysticks()
-        for _, j in ipairs(joysticks) do
-            if j:isConnected() and j:isVibrationSupported() then
-                j:setVibration(0.6, 0.6, dur)
-            end
-        end
-    end
+    vibrateControllers(0.6, 0.6, dur)
 end
 return sound

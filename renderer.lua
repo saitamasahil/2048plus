@@ -5779,6 +5779,67 @@ function renderer.checkControlModeChange()
     end
 end
 
+-- Replace invalid or truncated UTF-8 sequences so LOVE text calls never crash
+function renderer._fn.sanitizeUtf8(s)
+    if type(s) ~= "string" then return tostring(s or "") end
+    local n = #s
+    local i = 1
+    local out = nil
+    local ok_start = 1
+    local function push_bad(pos)
+        if not out then out = {} end
+        if pos > ok_start then
+            out[#out + 1] = s:sub(ok_start, pos - 1)
+        end
+        out[#out + 1] = "?"
+        ok_start = pos + 1
+    end
+    while i <= n do
+        local b1 = s:byte(i)
+        if b1 < 0x80 then
+            i = i + 1
+        elseif b1 >= 0xC2 and b1 <= 0xDF then
+            local b2 = s:byte(i + 1)
+            if b2 and b2 >= 0x80 and b2 <= 0xBF then
+                i = i + 2
+            else
+                push_bad(i)
+                i = i + 1
+            end
+        elseif b1 >= 0xE0 and b1 <= 0xEF then
+            local b2, b3 = s:byte(i + 1, i + 2)
+            local valid = b2 and b3 and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF
+            if valid and b1 == 0xE0 and b2 < 0xA0 then valid = false end
+            if valid and b1 == 0xED and b2 > 0x9F then valid = false end
+            if valid then
+                i = i + 3
+            else
+                push_bad(i)
+                i = i + 1
+            end
+        elseif b1 >= 0xF0 and b1 <= 0xF4 then
+            local b2, b3, b4 = s:byte(i + 1, i + 3)
+            local valid = b2 and b3 and b4 and b2 >= 0x80 and b2 <= 0xBF and b3 >= 0x80 and b3 <= 0xBF and b4 >= 0x80 and b4 <= 0xBF
+            if valid and b1 == 0xF0 and b2 < 0x90 then valid = false end
+            if valid and b1 == 0xF4 and b2 > 0x8F then valid = false end
+            if valid then
+                i = i + 4
+            else
+                push_bad(i)
+                i = i + 1
+            end
+        else
+            push_bad(i)
+            i = i + 1
+        end
+    end
+    if not out then return s end
+    if ok_start <= n then
+        out[#out + 1] = s:sub(ok_start, n)
+    end
+    return table.concat(out)
+end
+
 function renderer._fn.trimLastUtf8Char(s)
     local n = #s
     if n == 0 then return "" end
@@ -5795,8 +5856,12 @@ end
 
 function renderer._fn.truncateUtf8ToWidth(text, font, max_w)
     if not text or not font then return text end
+    text = renderer._fn.sanitizeUtf8(text)
     local ok_full, full_w = pcall(font.getWidth, font, text)
-    if not ok_full or (max_w > 0 and full_w <= max_w) then
+    if not ok_full then
+        return ""
+    end
+    if max_w > 0 and full_w <= max_w then
         return text
     end
     if max_w <= 0 then
@@ -5805,7 +5870,7 @@ function renderer._fn.truncateUtf8ToWidth(text, font, max_w)
     local display = text
     while #display > 0 do
         local ok_w, cw = pcall(font.getWidth, font, display .. "...")
-        if not ok_w or cw <= max_w then
+        if ok_w and cw <= max_w then
             break
         end
         local next_display = renderer._fn.trimLastUtf8Char(display)
@@ -13495,6 +13560,7 @@ function renderer._text.drawMarquee(text, text_x, text_y, max_w, font, scale)
     if clip_w <= 0 then
         return
     end
+    text = renderer._fn.sanitizeUtf8(text)
     love.graphics.setFont(font)
     local text_w = font:getWidth(text)
     if text_w <= max_w then
@@ -15982,13 +16048,15 @@ function renderer.drawJukebox(selection, skip_transition)
     
     love.graphics.pop()
 
+    local max_card_txt_w = math.max(math.floor(40 * scale), card_w - (pad_h + disc_r * 2 + math.floor(10 * scale)) * 2)
+
     -- Fade out previous track
     if prev_track and progress < 1.0 then
         local old_alpha   = math.max(0, (1.0 - progress * 1.5))
         local old_slide_y = -math.floor(progress * 22 * scale)
 
-        local old_title  = prev_track.title or ""
-        local old_artist = prev_track.artist or ""
+        local old_title  = renderer._fn.truncateUtf8ToWidth(prev_track.title or "", font_help_key, max_card_txt_w)
+        local old_artist = renderer._fn.truncateUtf8ToWidth(prev_track.artist or "", font_help_label, max_card_txt_w)
 
         love.graphics.setFont(font_help_key)
         local ott_w = font_help_key:getWidth(old_title)
@@ -16006,8 +16074,8 @@ function renderer.drawJukebox(selection, skip_transition)
     end
 
     -- Slide in new track
-    local track_title  = current_track and current_track.title  or "No Track"
-    local track_artist = current_track and current_track.artist or "Select a track below"
+    local track_title  = renderer._fn.truncateUtf8ToWidth(current_track and current_track.title  or "No Track", font_help_key, max_card_txt_w)
+    local track_artist = renderer._fn.truncateUtf8ToWidth(current_track and current_track.artist or "Select a track below", font_help_label, max_card_txt_w)
 
     local p_ease = progress * progress * (3 - 2 * progress)
     local new_alpha = math.min(1.0, progress * 1.5)
