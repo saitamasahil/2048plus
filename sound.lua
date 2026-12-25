@@ -980,8 +980,8 @@ function sound.recoverBgmStream()
         if savedPos and savedPos > 0 then
             pcall(function() currentBgmSource:seek(savedPos, "seconds") end)
         end
-        local ok_play = pcall(function() currentBgmSource:play() end)
-        if not ok_play then
+        local ok_play, play_res = pcall(function() return currentBgmSource:play() end)
+        if not ok_play or play_res == false then
             pcall(function()
                 currentBgmSource:seek(0, "seconds")
                 currentBgmSource:play()
@@ -1040,15 +1040,15 @@ function sound.onResume()
         if bgmStoppedBySystem then
             bgmStoppedBySystem = false
             if currentBgmSource then
-                local ok_paused, is_paused = pcall(function() return currentBgmSource:isPaused() end)
-                if ok_paused and is_paused then
-                    local play_ok = pcall(function() currentBgmSource:play() end)
-                    if not play_ok then
-                        sound.recoverBgmStream()
+                local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
+                if not (ok_playing and is_playing) then
+                    -- Source:isPaused was removed in LOVE 11.x so resume paused memory stream directly first
+                    local play_ok, play_res = pcall(function() return currentBgmSource:play() end)
+                    local ok_after, is_playing_after = false, false
+                    if play_ok and play_res ~= false then
+                        ok_after, is_playing_after = pcall(function() return currentBgmSource:isPlaying() end)
                     end
-                else
-                    local ok_playing, is_playing = pcall(function() return currentBgmSource:isPlaying() end)
-                    if not ok_playing or not is_playing then
+                    if not (play_ok and play_res ~= false and ok_after and is_playing_after) then
                         sound.recoverBgmStream()
                     end
                 end
@@ -1307,11 +1307,16 @@ function sound.toggleBgmPause()
         pcall(function() currentBgmSource:pause() end)
         bgmPausedByUser = true
     else
-        local ok_play = pcall(function() currentBgmSource:play() end)
-        if ok_play then
+        local ok_play, play_res = pcall(function() return currentBgmSource:play() end)
+        local ok_after, is_playing_after = false, false
+        if ok_play and play_res ~= false then
+            ok_after, is_playing_after = pcall(function() return currentBgmSource:isPlaying() end)
+        end
+        if ok_play and play_res ~= false and ok_after and is_playing_after then
             bgmPausedByUser = false
             bgmPlayStartTime = love and love.timer and love.timer.getTime and love.timer.getTime() or 0
         else
+            bgmPausedByUser = false
             sound.recoverBgmStream()
         end
     end
