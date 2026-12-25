@@ -1,5 +1,18 @@
 # Changelog
 
+## [10.0.0]
+### Changed
+- Sandboxed Secret Menu so turning cheats on won't overwrite your saved progress once locked again
+- Improved UI and visual polish
+- Improved audio and input responsiveness with smoother background music playback, better quick-press handling, and cleaner recovery when resuming the app or unplugging controllers
+
+### Fixed
+- Fixed screen slide glitches when entering or leaving Android Fullscreen gameplay
+- Fixed Endless Mode softlock when canceling Second Chance Shield right after losing
+- Fixed losing High-Tile Boosters or Coin Rush Tickets if the game closes before your first move
+- Fixed Wireless Music Manager bugs with apostrophes, duplicate uploads, renaming the playing song, and non-English track names
+- Fixed rare crashes from audio/vibration errors or corrupted song filenames
+
 ## [9.0.3]
 - Tightened some screws and bolts with under-the-hood stability, input, and UI polish for a smoother experience
 
