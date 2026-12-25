@@ -172,17 +172,17 @@ function Game.new(mode)
             self.state = Game.STATE_LOST
             self.timesUp = true
         elseif self.state == Game.STATE_PAUSED then
-            self.state = self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST)
+            self.state = self:getFallbackPlayState()
         elseif self.state == Game.STATE_TARGETING_BOMB then
             if (self.powerups and self.powerups.bomb or 0) <= 0 then
-                self.state = self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST)
+                self.state = self:getFallbackPlayState()
             else
                 self.cursorX = math.max(1, math.min(self.size, self.cursorX or 2))
                 self.cursorY = math.max(1, math.min(self.size, self.cursorY or 2))
             end
         elseif self.state == Game.STATE_TARGETING_SWAP_1 then
             if (self.powerups and self.powerups.swap or 0) <= 0 then
-                self.state = self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST)
+                self.state = self:getFallbackPlayState()
             else
                 self.cursorX = math.max(1, math.min(self.size, self.cursorX or 2))
                 self.cursorY = math.max(1, math.min(self.size, self.cursorY or 2))
@@ -190,7 +190,7 @@ function Game.new(mode)
         elseif self.state == Game.STATE_TARGETING_SWAP_2 then
             if (self.powerups and self.powerups.swap or 0) <= 0 then
                 self.swapTarget = nil
-                self.state = self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST)
+                self.state = self:getFallbackPlayState()
             else
                 self.cursorX = math.max(1, math.min(self.size, self.cursorX or 2))
                 self.cursorY = math.max(1, math.min(self.size, self.cursorY or 2))
@@ -201,7 +201,8 @@ function Game.new(mode)
             end
         elseif self.state == Game.STATE_TARGETING_SHIELD then
             if (self.second_chance_count or 0) <= 0 then
-                self.state = self.prevShieldState or (self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST))
+                self.state = self.prevShieldState or self:getFallbackPlayState()
+                self.prevShieldState = nil
             else
                 if self.shield_mode ~= "row" and self.shield_mode ~= "col" then
                     self.shield_mode = "row"
@@ -1531,9 +1532,11 @@ function Game:update(dt)
         self.animationTimer = self.animationTimer - dt
         if self.animationTimer <= 0 then
             self.animationTimer = 0
-    self:clearTransientAnimations()
-    self.floatingNotifications = {}
-    self.prevShieldState = nil
+            self:clearTransientAnimations()
+            self.floatingNotifications = {}
+            if self.state ~= Game.STATE_TARGETING_SHIELD then
+                self.prevShieldState = nil
+            end
         end
     end
 
@@ -1785,13 +1788,24 @@ function Game:confirmShieldTarget()
     end
 
     -- Return to active gameplay or Game Over if no moves remain
+    self.prevShieldState = nil
     self:settleAfterBoardChange(false)
+end
+
+function Game:getFallbackPlayState()
+    if self.mode == "timeattack" and (self.timesUp or (self.timeLeft and self.timeLeft <= 0)) then
+        return Game.STATE_LOST
+    end
+    if not self:movesAvailable() then
+        return Game.STATE_LOST
+    end
+    return self.won and Game.STATE_ENDLESS or Game.STATE_PLAYING
 end
 
 function Game:cancelShieldTargeting()
     if self.state == Game.STATE_TARGETING_SHIELD then
-        local fallback = self.won and Game.STATE_ENDLESS or (self:movesAvailable() and Game.STATE_PLAYING or Game.STATE_LOST)
-        self.state = self.prevShieldState or fallback
+        self.state = self.prevShieldState or self:getFallbackPlayState()
+        self.prevShieldState = nil
         self:saveGameState()
     end
 end
