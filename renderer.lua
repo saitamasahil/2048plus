@@ -46,8 +46,6 @@ local music_manager_icon = nil
 local dino_icon = nil
 local playlist_icon = nil
 local music_icon = nil
-local track_play_icon = nil
-local track_pause_icon = nil
 local achievement_icons = {}
 local achievementsList = nil
 local game_start_transition = nil
@@ -4815,12 +4813,6 @@ function renderer.loadTextures()
     local ok_vinyl, v_img = pcall(love.graphics.newImage, "assets/icon/vinyl_record.png")
     if ok_vinyl then vinyl_record_img = v_img end
 
-    local ok_tr_play, tp_img = pcall(love.graphics.newImage, "assets/icon/track_play.png")
-    if ok_tr_play then track_play_icon = tp_img end
-
-    local ok_tr_pause, tps_img = pcall(love.graphics.newImage, "assets/icon/track_pause.png")
-    if ok_tr_pause then track_pause_icon = tps_img end
-
     -- Preload pet animations for each state
     pet_cat_idle_down_frames = {}
     pet_cat_idle_left_frames = {}
@@ -4981,7 +4973,7 @@ function renderer.loadTextures()
     -- Load store item icons and achievement icons
     item_icons = {}
     achievement_icons = {}
-    local item_names = { "undo", "swap", "bomb", "cosmic", "cherry", "jukebox", "music", "128", "256", "512", "multiplier", "powerup_undo", "powerup_swap", "powerup_bomb", "shield", "gold_luxe", "cyber_grid", "synthwave", "key", "skin_wood", "skin_glass", "skin_matrix", "skin_marble", "skin_bamboo", "skin_obsidian", "skin_blueprint", "skin_carbon", "skin_neon_grid", "skin_brass", "skin_chess", "coin_rush", "ticket", "cat", "dog", "theme" }
+    local item_names = { "undo", "swap", "bomb", "cosmic", "cherry", "jukebox", "music", "128", "256", "512", "multiplier", "powerup_undo", "powerup_swap", "powerup_bomb", "shield", "gold_luxe", "cyber_grid", "synthwave", "key", "skin_wood", "skin_glass", "skin_matrix", "skin_marble", "skin_bamboo", "skin_obsidian", "skin_blueprint", "skin_carbon", "skin_neon_grid", "skin_brass", "skin_chess", "coin_rush", "cat", "dog", "theme" }
     for _, name in ipairs(item_names) do
         local ok_item, item_img = pcall(love.graphics.newImage, "assets/icon/" .. name .. ".png")
         if ok_item then
