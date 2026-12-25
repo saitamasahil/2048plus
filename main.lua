@@ -153,12 +153,10 @@ local function captureOldScreen()
 end
 
 local function queueTransitionAction(key, delay, action, direction)
-    if transition_delay_key and transition_delay_key ~= key then
-        input.state[transition_delay_key] = false
-    end
     if not _G.screen_transitions then
         transition_next_direction = direction or 1
         transition_delay_key = key
+        _G.transition_delay_key = key
         transition_delay_timer = 0.07
         transition_delay_action = action
         _G.transition_delay_active = true
@@ -166,6 +164,7 @@ local function queueTransitionAction(key, delay, action, direction)
     end
     transition_next_direction = direction or 1
     transition_delay_key = key
+    _G.transition_delay_key = key
     transition_delay_timer = 0.09
     transition_delay_action = action
     _G.transition_delay_active = true
@@ -980,16 +979,15 @@ function love.update(dt)
     -- Update BGM playback and playlist states
     sound.update(dt)
 
-    -- Handle visual transition delays to show key badge animations
+    -- Handle visual transition delays to show key badge animations without dropping queued presses or clobbering held input state
     _G.transition_delay_active = (transition_delay_timer > 0)
     if transition_delay_timer > 0 then
         transition_delay_timer = transition_delay_timer - dt
-        if transition_delay_key then
-            input.state[transition_delay_key] = true
-        end
         if transition_delay_timer <= 0 then
             transition_delay_timer = 0
             _G.transition_delay_active = false
+            transition_delay_key = nil
+            _G.transition_delay_key = nil
             if transition_delay_action then
                 -- Snapshot previous screen for transition
                 if _G.screen_transitions then
@@ -1000,10 +998,6 @@ function love.update(dt)
                 action()
                 syncScreenTransition()
             end
-            if transition_delay_key then
-                input.state[transition_delay_key] = false
-                transition_delay_key = nil
-            end
         end
         if game then
             game:update(dt)
@@ -1012,9 +1006,6 @@ function love.update(dt)
             dino_game.update(dt)
         end
         renderer.updateTransition(dt)
-        if input.clearQueue then
-            input.clearQueue()
-        end
         return
     end
 

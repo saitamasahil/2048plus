@@ -6134,6 +6134,33 @@ local function drawKeyBadge(text, x, y, w, h, alpha_override, font_override, old
         end
     end
 
+    if not is_pressed and _G.transition_delay_active and _G.transition_delay_key then
+        local tk = _G.transition_delay_key
+        local tk_l = tostring(tk):lower()
+        if original_text == "L/R" then
+            local l1 = input and input.events and input.events.L1
+            local r1 = input and input.events and input.events.R1
+            if tk == l1 or tk == r1 or tk_l == "l1" or tk_l == "r1" then
+                is_pressed = true
+            end
+        elseif tk == original_text or tk_l == original_text:lower() then
+            is_pressed = true
+        elseif input and input.events then
+            local evt = (original_text == "A" and input.events.CONFIRM)
+                or (original_text == "B" and input.events.BACK)
+                or (original_text == "X" and input.events.X)
+                or (original_text == "Y" and input.events.Y)
+                or (original_text == "L1" and input.events.L1)
+                or (original_text == "R1" and input.events.R1)
+                or (original_text == "START" and input.events.START)
+                or (original_text == "SELECT" and input.events.SELECT)
+                or (original_text == "DOWN" and input.events.DOWN)
+            if evt and (tk == evt or tk_l == tostring(evt):lower()) then
+                is_pressed = true
+            end
+        end
+    end
+
     if renderer._ui_anim.modals.suppress_badge_press then
         is_pressed = false
     end
