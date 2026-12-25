@@ -4696,10 +4696,12 @@ function renderer._fn.drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, sli
         facing = tile.goose_facing
     end
 
+    local is_moving = tile and tile.previousPosition and slideProgress and slideProgress > 0 and slideProgress < 1
+    local is_spawning = tile and tile.isNew and popProgress and popProgress > 0 and popProgress < 1
+    local is_waiting_step1 = tile and ((tile.previousPosition and (not slideProgress or slideProgress <= 0)) or (tile.isNew and (not popProgress or popProgress <= 0)))
     local is_flapping = tile and tile.flap_end_time and (now < tile.flap_end_time)
-    local is_moving_anim = tile and tile.move_anim_end_time and (now < tile.move_anim_end_time)
 
-    if tile and tile.previousPosition and slideProgress and slideProgress < 1 then
+    if is_moving then
         local dx = tile.x - tile.previousPosition.x
         local dy = tile.y - tile.previousPosition.y
         local dist = math.abs(dx) + math.abs(dy)
@@ -4712,31 +4714,27 @@ function renderer._fn.drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, sli
             tile.goose_facing = 1
         end
 
-        if not tile.move_anim_end_time or now >= tile.move_anim_end_time then
-            tile.move_anim_end_time = now + 0.38
-            if dist > 1 then
-                tile.active_move_anim = "flap"
-                tile.flap_end_time = now + 0.55
-            else
-                tile.active_move_anim = tile.move_anim or "walk"
-            end
+        if dist > 1 then
+            state = "flap"
+        else
+            state = tile.move_anim or "walk"
         end
-
-        state = tile.active_move_anim or "walk"
-    elseif tile and tile.isNew and popProgress and popProgress < 1 then
+        tile.active_move_anim = state
+    elseif is_spawning then
         if not is_flapping then
-            tile.flap_end_time = now + 0.55
-            is_flapping = true
+            tile.flap_end_time = now + 0.45
         end
         state = "flap"
+    elseif is_waiting_step1 then
+        state = "idle"
     elseif is_flapping then
+        tile.active_move_anim = nil
         state = "flap"
-    elseif is_moving_anim and tile.active_move_anim then
-        state = tile.active_move_anim
     else
         state = "idle"
-        tile.active_move_anim = nil
         if tile then
+            tile.active_move_anim = nil
+            tile.move_anim_end_time = nil
             tile.next_flap_time = tile.next_flap_time or (now + 5.0 + ((tile.x * 3 + tile.y * 7) % 4))
             if now >= tile.next_flap_time then
                 tile.flap_end_time = now + 0.60
@@ -4748,8 +4746,12 @@ function renderer._fn.drawGooseTile(cx, cy, size, scale, shouldWaddle, tile, sli
 
     local spr_data = renderer._pets.pet_goose_sprites and renderer._pets.pet_goose_sprites[state]
     if spr_data and spr_data.image then
-        local now = love.timer.getTime()
-        local f_idx = (math.floor(now * spr_data.fps) % spr_data.count) + 1
+        local f_idx
+        if is_moving and spr_data.count > 1 then
+            f_idx = math.min(spr_data.count - 1, math.floor(slideProgress * spr_data.count)) + 1
+        else
+            f_idx = (math.floor(now * spr_data.fps) % spr_data.count) + 1
+        end
         local quad = spr_data.quads[f_idx]
 
         local spr_s = (size * 0.68) / 28
