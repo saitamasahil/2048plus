@@ -4629,7 +4629,7 @@ function renderTrackList() {
           ${renderM3Icon('download', 'm3-icon-sm')}
         </a>
         ${t.is_custom 
-          ? `<button class="btn-action btn-action-del" onclick="confirmDelete('${escapeHtml(t.filename)}')" title="Delete track">
+          ? `<button class="btn-action btn-action-del" data-filename="${escapeHtml(t.filename)}" onclick="confirmDelete(this.dataset.filename)" title="Delete track">
               ${renderM3Icon('delete', 'm3-icon-sm')}
              </button>`
           : `<span class="btn-action" title="Built-in OST (Protected)" style="opacity:0.4; cursor:default;">
@@ -4742,6 +4742,22 @@ function submitEditTrack(e) {
         if (editedIdx === currentIndex) {
           deckTitle.textContent = title || updatedFilename;
           deckArtist.textContent = artist || "Custom Track";
+          if (updatedFilename !== old_filename) {
+            const wasPlaying = !audio.paused;
+            const resumeTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+            audio.src = `/api/stream/${encodeURIComponent(updatedFilename)}`;
+            const ext = updatedFilename.split('.').pop().toUpperCase();
+            playingBadge.textContent = ext;
+            playingBadge.className = `format-tag format-${ext.toLowerCase()}`;
+            audio.addEventListener("loadedmetadata", () => {
+              if (resumeTime > 0 && Number.isFinite(audio.duration) && resumeTime < audio.duration) {
+                audio.currentTime = resumeTime;
+              }
+            }, { once: true });
+            if (wasPlaying) {
+              audio.play().catch(() => updatePlayState(false));
+            }
+          }
         }
       }
       closeEditModal();

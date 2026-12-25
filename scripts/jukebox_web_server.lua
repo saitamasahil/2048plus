@@ -77,13 +77,48 @@ local function next_temp_tag()
     return string.format(".jws_tmp_%d_%d", os.time(), temp_seq)
 end
 
-local function sanitize_filename(fn)
-    if not fn then return "track.mp3" end
+local function clean_stem_part(s)
+    s = tostring(s or "")
+    s = s:gsub("[%z\1-\31<>:\"/\\|?*]", "")
+    s = s:gsub("^%s+", ""):gsub("[%s%.]+$", "")
+    s = s:gsub("^%.+", "")
+    return s
+end
+
+local function sanitize_filename(fn, reject_empty)
+    if not fn then return reject_empty and nil or "custom_track.mp3" end
     fn = fn:match("([^/\\]+)$") or fn
-    fn = fn:gsub('[<>:"/\\|?*]', "")
-    fn = fn:gsub("^%s+", ""):gsub("%s+$", "")
-    if fn == "" then fn = "custom_track.mp3" end
-    return fn
+    local raw_stem, raw_ext = fn:match("^(.*)%.([^.]+)$")
+    if raw_ext then
+        local stem = clean_stem_part(raw_stem)
+        local ext = raw_ext:gsub("[^%w]", ""):lower()
+        if ext == "" then ext = "mp3" end
+        if stem == "" then
+            if reject_empty then return nil end
+            stem = "custom_track"
+        end
+        return stem .. "." .. ext
+    end
+    local stem = clean_stem_part(fn)
+    if stem == "" then
+        if reject_empty then return nil end
+        return "custom_track.mp3"
+    end
+    return stem
+end
+
+local function utf8_from_codepoint(cp)
+    if not cp or cp < 0 then return "" end
+    if cp < 0x80 then
+        return string.char(cp)
+    elseif cp < 0x800 then
+        return string.char(0xC0 + math.floor(cp / 64), 0x80 + (cp % 64))
+    elseif cp < 0x10000 then
+        return string.char(0xE0 + math.floor(cp / 4096), 0x80 + (math.floor(cp / 64) % 64), 0x80 + (cp % 64))
+    elseif cp <= 0x10FFFF then
+        return string.char(0xF0 + math.floor(cp / 262144), 0x80 + (math.floor(cp / 4096) % 64), 0x80 + (math.floor(cp / 64) % 64), 0x80 + (cp % 64))
+    end
+    return ""
 end
 
 local function url_decode(str)
@@ -169,10 +204,17 @@ local function json_decode_simple(str)
                 elseif nxt == "u" then
                     local hex = str:sub(i + 2, i + 5)
                     local code = tonumber(hex, 16)
-                    if code and code < 128 then
-                        table.insert(out, string.char(code))
-                    end
                     i = i + 6
+                    if code then
+                        if code >= 0xD800 and code <= 0xDBFF and str:sub(i, i + 1) == "\\u" then
+                            local low = tonumber(str:sub(i + 2, i + 5), 16)
+                            if low and low >= 0xDC00 and low <= 0xDFFF then
+                                code = 0x10000 + (code - 0xD800) * 1024 + (low - 0xDC00)
+                                i = i + 6
+                            end
+                        end
+                        table.insert(out, utf8_from_codepoint(code))
+                    end
                 else
                     table.insert(out, nxt); i = i + 2
                 end
@@ -622,20 +664,37 @@ local function music_rename(old_name, new_name)
     return false
 end
 
-local function resolve_upload_filename(fn)
-    if not BUILTIN_TRACKS[fn:lower()] then
-        return fn
-    end
+local function resolve_upload_filename(fn, pending_set)
+    local low = fn:lower()
     local stem, ext = fn:match("^(.+)%.([^.]+)$")
     if not stem then
         stem = fn
         ext = "mp3"
     end
-    local candidate = string.format("%s (Custom).%s", stem, ext)
+    local function is_taken(name)
+        local nl = name:lower()
+        if BUILTIN_TRACKS[nl] then return true end
+        if pending_set and pending_set[nl] then return true end
+        if music_exists(name) then return true end
+        return false
+    end
+    if not is_taken(fn) then
+        return fn
+    end
+    if BUILTIN_TRACKS[low] then
+        local candidate = string.format("%s (Custom).%s", stem, ext)
+        local n = 2
+        while is_taken(candidate) do
+            candidate = string.format("%s (Custom %d).%s", stem, n, ext)
+            n = n + 1
+        end
+        return candidate
+    end
     local n = 2
-    while BUILTIN_TRACKS[candidate:lower()] or music_exists(candidate) do
-        candidate = string.format("%s (Custom %d).%s", stem, n, ext)
+    local candidate = string.format("%s (%d).%s", stem, n, ext)
+    while is_taken(candidate) do
         n = n + 1
+        candidate = string.format("%s (%d).%s", stem, n, ext)
     end
     return candidate
 end
@@ -986,6 +1045,7 @@ local function dispatch_request(c, sound_module)
         c.mp_phase = "find_boundary"
         c.mp_buf = ""
         c.mp_saved = {}
+        c.mp_pending_names = {}
         c.mp_bytes_written = 0
         c.mp_expect_done = false
         c.state = "mp_stream"
@@ -1024,6 +1084,13 @@ local function handle_json_post(c, body, sound_module)
         if BUILTIN_TRACKS[safe_name:lower()] then
             queue_response(c, 403, "application/json; charset=utf-8", json_encode({ success = false, error = "Built-in tracks cannot be deleted" }))
             return
+        end
+
+        if sound_module and sound_module.getCurrentTrack then
+            local cur = sound_module.getCurrentTrack()
+            if cur and cur.filename == safe_name and sound_module.stopBgm then
+                sound_module.stopBgm()
+            end
         end
 
         local removed = music_remove(safe_name)
@@ -1068,7 +1135,14 @@ local function handle_json_post(c, body, sound_module)
         local ext = (safe_old:match("%.([^.]+)$") or "mp3"):lower()
         local safe_new
         if explicit_new ~= "" then
-            local clean_explicit = sanitize_filename(explicit_new)
+            local clean_explicit = sanitize_filename(explicit_new, true)
+            if not clean_explicit then
+                queue_response(c, 400, "application/json; charset=utf-8", json_encode({
+                    success = false,
+                    error = "Filename must contain at least one valid character"
+                }))
+                return
+            end
             local exp_ext = clean_explicit:match("%.([^.]+)$")
             if exp_ext then
                 local low_ext = exp_ext:lower()
@@ -1084,11 +1158,30 @@ local function handle_json_post(c, body, sound_module)
             else
                 clean_explicit = clean_explicit .. "." .. ext
             end
-            safe_new = sanitize_filename(clean_explicit)
+            safe_new = sanitize_filename(clean_explicit, true)
         elseif artist ~= "" then
-            safe_new = sanitize_filename(string.format("%s - %s.%s", title, artist, ext))
+            local t_clean = clean_stem_part(title)
+            local a_clean = clean_stem_part(artist)
+            if t_clean == "" and a_clean == "" then
+                safe_new = nil
+            elseif t_clean == "" then
+                safe_new = sanitize_filename(string.format("%s.%s", a_clean, ext), true)
+            elseif a_clean == "" then
+                safe_new = sanitize_filename(string.format("%s.%s", t_clean, ext), true)
+            else
+                safe_new = sanitize_filename(string.format("%s - %s.%s", t_clean, a_clean, ext), true)
+            end
         else
-            safe_new = sanitize_filename(string.format("%s.%s", title, ext))
+            local t_clean = clean_stem_part(title)
+            safe_new = (t_clean ~= "") and sanitize_filename(string.format("%s.%s", t_clean, ext), true) or nil
+        end
+
+        if not safe_new then
+            queue_response(c, 400, "application/json; charset=utf-8", json_encode({
+                success = false,
+                error = "Track title and filename cannot be empty or invalid characters only"
+            }))
+            return
         end
 
         if safe_new == safe_old then
@@ -1109,6 +1202,13 @@ local function handle_json_post(c, body, sound_module)
         if safe_new:lower() ~= safe_old:lower() and music_exists(safe_new) then
             queue_response(c, 409, "application/json; charset=utf-8", json_encode({ success = false, error = "A track with that filename already exists" }))
             return
+        end
+
+        if sound_module and sound_module.getCurrentTrack then
+            local cur = sound_module.getCurrentTrack()
+            if cur and cur.filename == safe_old and sound_module.stopBgm then
+                sound_module.stopBgm()
+            end
         end
 
         if not music_rename(safe_old, safe_new) then
@@ -1190,10 +1290,12 @@ local function step_multipart_buffer(c, sound_module)
                     fn = sanitize_filename(fn)
                     local ext = (fn:match("%.([^.]+)$") or ""):lower()
                     if ext == "mp3" or ext == "ogg" or ext == "wav" then
-                        local final_name = resolve_upload_filename(fn)
+                        local final_name = resolve_upload_filename(fn, c.mp_pending_names)
                         local tmp_name = next_temp_tag() .. "_" .. final_name
                         local wf = music_open_write(tmp_name)
                         if wf then
+                            c.mp_pending_names = c.mp_pending_names or {}
+                            c.mp_pending_names[final_name:lower()] = true
                             c.mp_target_name = final_name
                             c.mp_tmp_name = tmp_name
                             c.mp_file = wf
