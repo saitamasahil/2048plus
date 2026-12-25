@@ -558,12 +558,14 @@ function love.joystickadded(js)
 end
 
 function love.joystickremoved(js)
-    if is_ignored_joystick(js) then return end
+    local active_map = js and js_held_sources[js] or nil
+    local was_tracked = (active_map ~= nil) or (js ~= nil and (stick_states[js] ~= nil or hat_states[js] ~= nil or js == last_active_js))
+    -- Disconnected generic USB joysticks may report 0 buttons; still clean up tracked devices
+    if not was_tracked and is_ignored_joystick(js) then return end
     if js and js.isVibrationSupported and js:isVibrationSupported() then
         pcall(function() js:setVibration(0, 0) end)
     end
 
-    local active_map = js and js_held_sources[js] or nil
     local had_active_js_inputs = active_map ~= nil and next(active_map) ~= nil
     if active_map then
         for source_id, info in pairs(active_map) do
