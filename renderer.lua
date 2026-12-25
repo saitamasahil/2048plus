@@ -11629,6 +11629,44 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
     local max_avail_w = nil
     local max_pill_h = pill_h
 
+    local is_footer_pill_state = (state == "MENU" or state == "GAME" or state == "DINO" or state == "TUTORIAL" or not state)
+    local is_play_panel = (state == "PLAY_SELECT" or state == "ARCADE_MENU")
+
+    local function getHeaderTitleWidth()
+        if state == "STORE" then
+            return font_cheats_title and font_cheats_title:getWidth("Store") or math.floor(141 * scale)
+        elseif state == "ACHIEVEMENTS" then
+            return font_cheats_title and font_cheats_title:getWidth("Records") or math.floor(212 * scale)
+        elseif state == "JUKEBOX" then
+            return font_cheats_title and font_cheats_title:getWidth("Jukebox") or math.floor(215 * scale)
+        elseif state == "CHEATS_MENU" then
+            return font_cheats_title and font_cheats_title:getWidth("SECRET MENU") or math.floor(368 * scale)
+        elseif state == "ABOUT" then
+            return font_cheats_title and font_cheats_title:getWidth("About 2048 Plus") or math.floor(428 * scale)
+        elseif state == "THEME_SELECT" then
+            return font_cheats_title and font_cheats_title:getWidth("Customization") or math.floor(371 * scale)
+        elseif state == "SETTINGS" then
+            local s_title = (_G.settings_page == "audio") and "AUDIO & HAPTICS" or "SETTINGS"
+            return font_cheats_title and font_cheats_title:getWidth(s_title) or math.floor((_G.settings_page == "audio" and 475 or 267) * scale)
+        elseif state == "PLAY_SELECT" then
+            return font_title and font_title:getWidth("Select Game Mode") or math.floor(260 * scale)
+        elseif state == "ARCADE_MENU" then
+            return font_title and font_title:getWidth("Arcade Modes") or math.floor(200 * scale)
+        end
+        return nil
+    end
+
+    local function getHeaderRightEdge()
+        if state == "STORE" then
+            return (_G.store_coins_pill_bounds and (_G.store_coins_pill_bounds.x - math.floor(8 * scale))) or (w - math.floor(110 * scale))
+        elseif state == "JUKEBOX" then
+            return (_G.jukebox_count_pill_bounds and (_G.jukebox_count_pill_bounds.x - math.floor(8 * scale))) or (w - math.floor(118 * scale))
+        elseif is_play_panel then
+            return w - math.floor(30 * scale)
+        end
+        return w - margin_x
+    end
+
     if _G.android_fullscreen then
         local top_bar_y = _G.android_fs_top_bar_y or (_G.android_fs_virt_safe_top and (_G.android_fs_virt_safe_top + 4)) or 16
         max_pill_h = 34
@@ -11643,13 +11681,16 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             local left_limit = 112
             max_avail_w = max_right - left_limit
         end
-    elseif state == "MENU" or state == "GAME" or state == "DINO" or not state then
-        if not align_right and reserve_right and reserve_right > 0 then
-            local right_gap = math.floor(reserve_right * scale)
-            max_avail_w = (w - margin_x - right_gap) - margin_x
+    elseif is_footer_pill_state then
+        if not align_right then
+            if state == "TUTORIAL" then
+                max_avail_w = math.floor(w * 0.5 - 110 * scale) - margin_x
+            elseif reserve_right and reserve_right > 0 then
+                local right_gap = math.floor(reserve_right * scale)
+                max_avail_w = (w - margin_x - right_gap) - margin_x
+            end
         end
     else
-        local is_play_panel = (state == "PLAY_SELECT" or state == "ARCADE_MENU")
         local th_title = is_play_panel and (font_title and font_title:getHeight() or math.floor(28 * scale)) or (font_cheats_title and font_cheats_title:getHeight() or math.floor(30 * scale))
         max_pill_h = math.max(pill_h, th_title)
         if is_play_panel then
@@ -11662,35 +11703,17 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             end
         end
 
+        local title_w = getHeaderTitleWidth()
         if not align_right then
             local left_x = is_play_panel and math.floor(30 * scale) or margin_x
-            local max_right
             if state == "STORE" then
                 left_x = (_G.store_sort_btn_bounds and (_G.store_sort_btn_bounds.x + _G.store_sort_btn_bounds.w + math.floor(8 * scale))) or math.floor(124 * scale)
-                local title_w = font_cheats_title and font_cheats_title:getWidth("Store") or math.floor(140 * scale)
-                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
-            elseif state == "ACHIEVEMENTS" then
-                local title_w = font_cheats_title and font_cheats_title:getWidth("Records") or math.floor(200 * scale)
-                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
-            elseif state == "JUKEBOX" then
-                local title_w = font_cheats_title and font_cheats_title:getWidth("Jukebox") or math.floor(210 * scale)
-                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
-            elseif state == "CHEATS_MENU" then
-                max_right = math.floor(w * 0.5 - 120 * scale)
-            elseif state == "ABOUT" then
-                local title_w = font_cheats_title and font_cheats_title:getWidth("About 2048 Plus") or math.floor(380 * scale)
-                max_right = math.max(left_x + math.floor(104 * scale), math.floor((w - title_w) * 0.5 - 8 * scale))
-            elseif state == "TUTORIAL" then
-                max_right = math.floor(w * 0.5 - 120 * scale)
-            elseif state == "THEME_SELECT" then
-                local title_w = font_cheats_title and font_cheats_title:getWidth("Customization") or math.floor(340 * scale)
-                max_right = math.max(left_x + math.floor(116 * scale), math.floor((w - title_w) * 0.5 - 8 * scale))
-            elseif state == "SETTINGS" then
-                max_right = math.floor(w * 0.5 - 110 * scale)
-            else
-                max_right = math.floor(w * 0.5 - 105 * scale)
             end
+            local max_right = title_w and math.floor((w - title_w) * 0.5 - 8 * scale) or math.floor(w * 0.5 - 105 * scale)
             max_avail_w = max_right - left_x
+        elseif title_w then
+            local right_edge = getHeaderRightEdge()
+            max_avail_w = right_edge - math.ceil((w + title_w) * 0.5 + 8 * scale)
         end
     end
 
@@ -11721,16 +11744,33 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             if not can_wrap or single_scale >= 0.78 then
                 text_scale = math.max(0.68, single_scale)
             else
-                local _, wrapped = f:getWrap(label, max_text_w)
-                if wrapped and #wrapped >= 2 and (#wrapped * th + pad_y * 2 <= max_pill_h + 6 * scale or max_text_w >= 80 * scale) then
-                    lines_to_draw = wrapped
+                local function measureWrapped(lines)
                     local longest_w = 0
-                    for _, ln in ipairs(lines_to_draw) do
+                    for _, ln in ipairs(lines) do
                         local lw = f:getWidth(ln)
                         if lw > longest_w then longest_w = lw end
                     end
-                    tw = longest_w
-                    text_scale = math.min(1.0, math.max(0.68, max_text_w / math.max(1, longest_w)))
+                    local s = math.min(1.0, math.max(0.68, max_text_w / math.max(1, longest_w)))
+                    return longest_w, s, #lines * math.max(1, math.ceil(th * s)) + pad_y * 2
+                end
+                local _, wrapped = f:getWrap(label, max_text_w)
+                local wrap_w, wrap_s, wrap_h = 0, 1.0, math.huge
+                if wrapped and #wrapped >= 2 then
+                    wrap_w, wrap_s, wrap_h = measureWrapped(wrapped)
+                end
+                if wrap_h > max_pill_h + 6 * scale and max_text_w < 80 * scale then
+                    local _, scaled_wrapped = f:getWrap(label, math.floor(max_text_w / 0.68))
+                    if scaled_wrapped and #scaled_wrapped >= 2 then
+                        local sw_w, sw_s, sw_h = measureWrapped(scaled_wrapped)
+                        if sw_h < wrap_h or sw_h <= max_pill_h + 12 * scale then
+                            wrapped, wrap_w, wrap_s, wrap_h = scaled_wrapped, sw_w, sw_s, sw_h
+                        end
+                    end
+                end
+                if wrapped and #wrapped >= 2 and (wrap_h <= max_pill_h + 12 * scale or max_text_w >= 80 * scale) then
+                    lines_to_draw = wrapped
+                    tw = wrap_w
+                    text_scale = wrap_s
                 else
                     text_scale = math.max(0.68, single_scale)
                 end
@@ -11763,7 +11803,7 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             end
             pill_x = (w - 16 - fps_gap) - pill_w
         end
-    elseif state == "MENU" or state == "GAME" or state == "DINO" or not state then
+    elseif is_footer_pill_state then
         local footer_top = h - math.floor(28 * scale) - math.floor(7 * scale)
         pill_y = footer_top - pill_h - math.floor(8 * scale)
         if align_right then
@@ -11772,34 +11812,21 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             pill_x = margin_x
         end
     else
-        local is_play_panel = (state == "PLAY_SELECT" or state == "ARCADE_MENU")
         if is_play_panel then
             local panel_h = math.floor(446 * scale)
             local raw_off = math.max(0, math.min(panel_h, renderer._ui_anim.arcade_panel_y_offset or 0))
             local header_y = (h - panel_h + raw_off) + math.floor(16 * scale)
             local th_title = font_title and font_title:getHeight() or math.floor(28 * scale)
             pill_y = math.floor(header_y + math.max(0, (th_title - pill_h) / 2))
+        elseif state == "CHEATS_MENU" and align_right then
+            pill_y = (_G.secret_info_btn_bounds and (_G.secret_info_btn_bounds.y + _G.secret_info_btn_bounds.h + math.floor(4 * scale))) or math.floor(45 * scale)
         else
             local th_title = font_cheats_title and font_cheats_title:getHeight() or math.floor(30 * scale)
             pill_y = math.floor(renderer.MENU_TITLE_Y * scale) + math.max(0, math.floor((th_title - pill_h) / 2))
         end
 
         if align_right then
-            local right_edge
-            if state == "CHEATS_MENU" then
-                right_edge = (_G.secret_info_btn_bounds and (_G.secret_info_btn_bounds.x - math.floor(8 * scale))) or (w - math.floor(82 * scale))
-            elseif state == "ACHIEVEMENTS" then
-                right_edge = w - math.floor(105 * scale)
-            elseif state == "JUKEBOX" then
-                right_edge = w - math.floor(118 * scale)
-            elseif state == "STORE" then
-                right_edge = w - math.floor(110 * scale)
-            elseif is_play_panel then
-                right_edge = w - math.floor(30 * scale)
-            else
-                right_edge = w - margin_x
-            end
-            pill_x = right_edge - pill_w
+            pill_x = getHeaderRightEdge() - pill_w
         else
             if state == "STORE" then
                 pill_x = (_G.store_sort_btn_bounds and (_G.store_sort_btn_bounds.x + _G.store_sort_btn_bounds.w + math.floor(8 * scale))) or math.floor(124 * scale)
@@ -15283,6 +15310,7 @@ function renderer.drawStoreMenu(selection, skip_transition, content_only)
         local pill_w = cw + (renderer._media.coin_icon and (c_icon_sz + 18 * scale) or math.floor(18 * scale))
         local pill_x = w - padding - pill_w
         local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
+        _G.store_coins_pill_bounds = { x = pill_x, y = pill_y, w = pill_w, h = pill_h }
 
         local header_pill_bg = renderer._fn.blendRgb(bg_color, board_color, 0.9)
         local header_pill_txt = renderer.getContrastTextColor(header_pill_bg, ui_text, dark_text)
@@ -15921,6 +15949,7 @@ function renderer.drawJukebox(selection, skip_transition)
     local pill_h = math.floor(22 * scale)
     local pill_x = card_x + card_w - pill_w
     local pill_y = title_y + math.floor((font_cheats_title:getHeight() - pill_h) / 2)
+    _G.jukebox_count_pill_bounds = { x = pill_x, y = pill_y, w = pill_w, h = pill_h }
 
     local header_col = score_bg_color or board_color
     local header_text_col = renderer.getContrastTextColor(header_col, ui_text, dark_text)
