@@ -1024,6 +1024,13 @@ local function getFsVirtualSize(console_w, console_h)
     return vw, vh
 end
 
+function android_console.getFullscreenVirtualSize()
+    local real_w, real_h = love.graphics.getDimensions()
+    local console_w = geo.console_w or real_w
+    local console_h = geo.console_h or real_h
+    return getFsVirtualSize(console_w, console_h)
+end
+
 local function getFsVirtualCoords(x, y, w, h)
     local origin_x = geo.origin_x or 0
     local console_w = geo.console_w or w

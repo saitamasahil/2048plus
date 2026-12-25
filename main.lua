@@ -113,11 +113,44 @@ local STATE_DEPTH = {
 -- Forward declaration for drawCurrentScreen
 local drawCurrentScreen
 
+local function drawWithVirtualDimensions(target_w, target_h, draw_fn)
+    local real_getDims = love.graphics.getDimensions
+    local real_getW = love.graphics.getWidth
+    local real_getH = love.graphics.getHeight
+    local prev_scale = _G.scale
+    love.graphics.getDimensions = function() return target_w, target_h end
+    love.graphics.getWidth = function() return target_w end
+    love.graphics.getHeight = function() return target_h end
+    _G.scale = 1.0
+    local ok, err = pcall(draw_fn)
+    _G.scale = prev_scale
+    love.graphics.getDimensions = real_getDims
+    love.graphics.getWidth = real_getW
+    love.graphics.getHeight = real_getH
+    if not ok then error(err) end
+end
+
+local function restoreCanvas(prev_canvas)
+    if prev_canvas then
+        love.graphics.setCanvas({prev_canvas, stencil = true})
+    else
+        love.graphics.setCanvas()
+    end
+end
+
 local function captureOldScreen()
+    local console_active = _G.is_console_active and _G.is_console_active()
+    local in_android_fs = console_active and _G.android_fullscreen and _G.appState == "GAME"
     local w, h = 640, 480
-    if _G.android_fullscreen then
-        w, h = love.graphics.getDimensions()
-    elseif not _G.is_console_active() then
+    if in_android_fs then
+        if _G.android_console and _G.android_console.getFullscreenVirtualSize then
+            w, h = _G.android_console.getFullscreenVirtualSize()
+        elseif _G.android_fs_vw and _G.android_fs_vh then
+            w, h = _G.android_fs_vw, _G.android_fs_vh
+        else
+            w, h = love.graphics.getDimensions()
+        end
+    elseif not console_active then
         w, h = love.graphics.getDimensions()
     end
     if not old_screen_canvas or old_screen_canvas:getWidth() ~= w or old_screen_canvas:getHeight() ~= h then
@@ -126,29 +159,39 @@ local function captureOldScreen()
     end
     transition_capture_frame = true
     local prev_canvas = love.graphics.getCanvas()
+    if in_android_fs and _G.android_console and _G.android_console.drawFullscreen and _G.android_console.getFullscreenCanvas then
+        local prev_scale = _G.scale
+        local ok, err = pcall(_G.android_console.drawFullscreen, drawCurrentScreen, 0, 1.0, true)
+        _G.scale = prev_scale
+        if ok then
+            local fs_canvas = _G.android_console.getFullscreenCanvas()
+            if fs_canvas then
+                love.graphics.setCanvas({old_screen_canvas, stencil = true})
+                love.graphics.clear()
+                local fw, fh = fs_canvas:getWidth(), fs_canvas:getHeight()
+                if fw > 0 and fh > 0 then
+                    love.graphics.setColor(1, 1, 1, 1)
+                    love.graphics.setBlendMode("replace", "premultiplied")
+                    love.graphics.draw(fs_canvas, 0, 0, 0, w / fw, h / fh)
+                    love.graphics.setBlendMode("alpha", "alphamultiply")
+                end
+                restoreCanvas(prev_canvas)
+                return
+            end
+        end
+        restoreCanvas(prev_canvas)
+        if not ok then error(err) end
+    end
     love.graphics.setCanvas({old_screen_canvas, stencil = true})
     love.graphics.clear()
-    if (_G.is_console_active and _G.is_console_active()) and not _G.android_fullscreen then
-        local real_getDims = love.graphics.getDimensions
-        local real_getW = love.graphics.getWidth
-        local real_getH = love.graphics.getHeight
-        love.graphics.getDimensions = function() return 640, 480 end
-        love.graphics.getWidth = function() return 640 end
-        love.graphics.getHeight = function() return 480 end
-        local prev_scale = _G.scale
-        _G.scale = 1.0
-        drawCurrentScreen()
-        _G.scale = prev_scale
-        love.graphics.getDimensions = real_getDims
-        love.graphics.getWidth = real_getW
-        love.graphics.getHeight = real_getH
+    if console_active then
+        local ok, err = pcall(drawWithVirtualDimensions, w, h, drawCurrentScreen)
+        restoreCanvas(prev_canvas)
+        if not ok then error(err) end
     else
-        drawCurrentScreen()
-    end
-    if prev_canvas then
-        love.graphics.setCanvas({prev_canvas, stencil = true})
-    else
-        love.graphics.setCanvas()
+        local ok, err = pcall(drawCurrentScreen)
+        restoreCanvas(prev_canvas)
+        if not ok then error(err) end
     end
 end
 
@@ -2760,6 +2803,17 @@ local crt_shader_code = [[
 local crt_shader = nil
 local crt_main_canvas = nil
 
+local function drawOldScreenSlide(old_x, w, h)
+    if not old_screen_canvas then return end
+    local ow = old_screen_canvas:getWidth()
+    local oh = old_screen_canvas:getHeight()
+    if ow <= 0 or oh <= 0 then return end
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setBlendMode("replace", "premultiplied")
+    love.graphics.draw(old_screen_canvas, old_x, 0, 0, w / ow, h / oh)
+    love.graphics.setBlendMode("alpha", "alphamultiply")
+end
+
 local function draw_internal()
     if not splash.finished then
         splash.draw()
@@ -2812,10 +2866,7 @@ local function draw_internal()
             local new_x = w * (1 - p)
 
             if old_screen_canvas then
-                love.graphics.setColor(1, 1, 1, 1)
-                love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(old_screen_canvas, old_x, 0)
-                love.graphics.setBlendMode("alpha", "alphamultiply")
+                drawOldScreenSlide(old_x, w, h)
 
                 love.graphics.setColor(0, 0, 0, 0.5 * p)
                 love.graphics.rectangle("fill", old_x, 0, w, h)
@@ -2833,10 +2884,7 @@ local function draw_internal()
             local new_x = -w * (1 - p)
 
             if old_screen_canvas then
-                love.graphics.setColor(1, 1, 1, 1)
-                love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(old_screen_canvas, old_x, 0)
-                love.graphics.setBlendMode("alpha", "alphamultiply")
+                drawOldScreenSlide(old_x, w, h)
 
                 love.graphics.setColor(0, 0, 0, 0.5 * p)
                 love.graphics.rectangle("fill", old_x, 0, w, h)
@@ -2863,11 +2911,7 @@ local function draw_internal()
 
             if old_screen_canvas then
                 drawTransitionEdgeShadow(old_x + w, h, shadow_w, false)
-
-                love.graphics.setColor(1, 1, 1, 1)
-                love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(old_screen_canvas, old_x, 0)
-                love.graphics.setBlendMode("alpha", "alphamultiply")
+                drawOldScreenSlide(old_x, w, h)
             end
         else
             -- Backward screen slide
@@ -2884,11 +2928,7 @@ local function draw_internal()
 
             if old_screen_canvas then
                 drawTransitionEdgeShadow(old_x, h, shadow_w, true)
-
-                love.graphics.setColor(1, 1, 1, 1)
-                love.graphics.setBlendMode("replace", "premultiplied")
-                love.graphics.draw(old_screen_canvas, old_x, 0)
-                love.graphics.setBlendMode("alpha", "alphamultiply")
+                drawOldScreenSlide(old_x, w, h)
             end
         end
 

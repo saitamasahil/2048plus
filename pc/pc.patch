@@ -82,7 +82,7 @@ diff --git a/main.lua b/main.lua
 index 3a7e93a..8d5b281 100644
 --- a/main.lua
 +++ b/main.lua
-@@ -410,6 +410,9 @@ local function triggerResetConfirm()
+@@ -453,6 +453,9 @@ local function triggerResetConfirm()
  end
  
  function love.load(args)
@@ -92,7 +92,7 @@ index 3a7e93a..8d5b281 100644
      love.math.setRandomSeed(os.time())
  
      -- Parse resolution arguments
-@@ -444,8 +447,8 @@ function love.load(args)
+@@ -487,8 +490,8 @@ function love.load(args)
          love.filesystem.createDirectory("")
          save.init(save_dir)
      else
@@ -103,7 +103,7 @@ index 3a7e93a..8d5b281 100644
      end
  
      sound.init()
-@@ -824,6 +827,7 @@ function love.load(args)
+@@ -867,6 +870,7 @@ function love.load(args)
      _G.button_vibration = save.loadButtonVibration()
      _G.console_haptics = _G.button_vibration
      _G.crt_filter = save.loadCrtFilter()
@@ -111,7 +111,7 @@ index 3a7e93a..8d5b281 100644
      _G.merge_fx = "default"
      _G.board_skin = save.loadBoardSkin() or "default"
  
-@@ -2385,6 +2389,19 @@ function love.update(dt)
+@@ -2428,6 +2432,19 @@ function love.update(dt)
                          end
                          _G.crt_filter = new_crt
                          save.saveCrtFilter(_G.crt_filter)
