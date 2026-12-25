@@ -11511,59 +11511,161 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
     local scale = is_console and 1.0 or (_G.scale or 1.0)
 
     local prev_font = love.graphics.getFont()
-    local f = font_help_label or prev_font
+    local base_font = font_help_label or prev_font
+    local compact_font = font_bgm or font_help_key_small or base_font
+    local f = (_G.android_fullscreen and compact_font) or base_font
     if f then love.graphics.setFont(f) end
 
-    local pad_x = math.floor(8 * scale)
-    local pad_y = math.floor(4 * scale)
+    local pad_x = _G.android_fullscreen and math.max(4, math.floor(6 * scale)) or math.floor(8 * scale)
+    local pad_y = _G.android_fullscreen and math.max(3, math.floor(3 * scale)) or math.floor(4 * scale)
     local th = f and f:getHeight() or 14
     local pill_h = th + pad_y * 2
     local state = _G.appState
     local margin_x = _G.android_fullscreen and 16 or math.floor(15 * scale)
     local pill_x, pill_y
+    local max_avail_w = nil
+    local max_pill_h = pill_h
+
+    if _G.android_fullscreen then
+        local top_bar_y = _G.android_fs_top_bar_y or (_G.android_fs_virt_safe_top and (_G.android_fs_virt_safe_top + 4)) or 16
+        max_pill_h = 34
+        if not align_right then
+            local fps_gap = 0
+            if _G.cheat_show_fps and love.timer and love.timer.getFPS then
+                local fps_str = tostring(love.timer.getFPS()) .. " FPS"
+                local fps_tw = f and f:getWidth(fps_str) or (#fps_str * 7)
+                fps_gap = fps_tw + pad_x * 2 + 8
+            end
+            local max_right = w - 16 - fps_gap
+            local left_limit = 112
+            max_avail_w = max_right - left_limit
+        end
+    elseif state == "MENU" or state == "GAME" or state == "DINO" or not state then
+        if not align_right and reserve_right and reserve_right > 0 then
+            local right_gap = math.floor(reserve_right * scale)
+            max_avail_w = (w - margin_x - right_gap) - margin_x
+        end
+    else
+        local is_play_panel = (state == "PLAY_SELECT" or state == "ARCADE_MENU")
+        local th_title = is_play_panel and (font_title and font_title:getHeight() or math.floor(28 * scale)) or (font_cheats_title and font_cheats_title:getHeight() or math.floor(30 * scale))
+        max_pill_h = math.max(pill_h, th_title)
+        if is_play_panel then
+            local panel_h = math.floor(446 * scale)
+            local raw_off = math.max(0, math.min(panel_h, renderer._ui_anim.arcade_panel_y_offset or 0))
+            local header_y = (h - panel_h + raw_off) + math.floor(16 * scale)
+            if header_y + pill_h > h - math.floor(44 * scale) then
+                if prev_font then love.graphics.setFont(prev_font) end
+                return
+            end
+        end
+
+        if not align_right then
+            local left_x = is_play_panel and math.floor(30 * scale) or margin_x
+            local max_right
+            if state == "STORE" then
+                left_x = (_G.store_sort_btn_bounds and (_G.store_sort_btn_bounds.x + _G.store_sort_btn_bounds.w + math.floor(8 * scale))) or math.floor(124 * scale)
+                local title_w = font_cheats_title and font_cheats_title:getWidth("Store") or math.floor(140 * scale)
+                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
+            elseif state == "ACHIEVEMENTS" then
+                local title_w = font_cheats_title and font_cheats_title:getWidth("Records") or math.floor(200 * scale)
+                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
+            elseif state == "JUKEBOX" then
+                local title_w = font_cheats_title and font_cheats_title:getWidth("Jukebox") or math.floor(210 * scale)
+                max_right = math.floor((w - title_w) * 0.5 - 8 * scale)
+            elseif state == "CHEATS_MENU" then
+                max_right = math.floor(w * 0.5 - 120 * scale)
+            elseif state == "ABOUT" then
+                local title_w = font_cheats_title and font_cheats_title:getWidth("About 2048 Plus") or math.floor(380 * scale)
+                max_right = math.max(left_x + math.floor(104 * scale), math.floor((w - title_w) * 0.5 - 8 * scale))
+            elseif state == "TUTORIAL" then
+                max_right = math.floor(w * 0.5 - 120 * scale)
+            elseif state == "THEME_SELECT" then
+                local title_w = font_cheats_title and font_cheats_title:getWidth("Customization") or math.floor(340 * scale)
+                max_right = math.max(left_x + math.floor(116 * scale), math.floor((w - title_w) * 0.5 - 8 * scale))
+            elseif state == "SETTINGS" then
+                max_right = math.floor(w * 0.5 - 110 * scale)
+            else
+                max_right = math.floor(w * 0.5 - 105 * scale)
+            end
+            max_avail_w = max_right - left_x
+        end
+    end
+
+    if max_avail_w and max_avail_w <= math.floor(40 * scale) then
+        if prev_font then love.graphics.setFont(prev_font) end
+        return
+    end
+
+    -- Step down font and wrap or scale when horizontal space is tight instead of cutting off text
+    local lines_to_draw = { label }
+    local text_scale = 1.0
+    local tw = f and f:getWidth(label) or (#label * 8)
+
+    if max_avail_w and (tw + pad_x * 2 > max_avail_w) then
+        if compact_font and compact_font ~= f then
+            f = compact_font
+            love.graphics.setFont(f)
+        end
+        pad_x = math.max(4, math.floor(6 * scale))
+        pad_y = math.max(3, math.floor(3 * scale))
+        th = f and f:getHeight() or 13
+        tw = f and f:getWidth(label) or (#label * 7)
+        local max_text_w = math.max(12, max_avail_w - pad_x * 2)
+
+        if tw > max_text_w then
+            local single_scale = max_text_w / math.max(1, tw)
+            local can_wrap = f and f.getWrap and (max_pill_h >= th * 2 + pad_y * 2)
+            if not can_wrap or single_scale >= 0.78 then
+                text_scale = math.max(0.68, single_scale)
+            else
+                local _, wrapped = f:getWrap(label, max_text_w)
+                if wrapped and #wrapped >= 2 and (#wrapped * th + pad_y * 2 <= max_pill_h + 6 * scale or max_text_w >= 80 * scale) then
+                    lines_to_draw = wrapped
+                    local longest_w = 0
+                    for _, ln in ipairs(lines_to_draw) do
+                        local lw = f:getWidth(ln)
+                        if lw > longest_w then longest_w = lw end
+                    end
+                    tw = longest_w
+                    text_scale = math.min(1.0, math.max(0.68, max_text_w / math.max(1, longest_w)))
+                else
+                    text_scale = math.max(0.68, single_scale)
+                end
+            end
+
+            if tw * text_scale > max_text_w and #lines_to_draw == 1 and renderer._fn.truncateUtf8ToWidth then
+                label = renderer._fn.truncateUtf8ToWidth(label, f, max_text_w / text_scale)
+                lines_to_draw = { label }
+                tw = f:getWidth(label)
+            end
+        end
+    end
+
+    local line_h = math.max(1, math.ceil(th * text_scale))
+    pill_h = (#lines_to_draw == 1) and (th + pad_y * 2) or (#lines_to_draw * line_h + pad_y * 2)
+    local draw_tw = math.min(max_avail_w and (max_avail_w - pad_x * 2) or (tw * text_scale), math.ceil(tw * text_scale))
+    local pill_w = draw_tw + pad_x * 2
 
     if _G.android_fullscreen then
         local top_bar_y = _G.android_fs_top_bar_y or (_G.android_fs_virt_safe_top and (_G.android_fs_virt_safe_top + 4)) or 16
         pill_y = math.floor(top_bar_y + (34 - pill_h) / 2)
         if align_right then
-            local tw = f and f:getWidth(label) or (#label * 8)
-            local pill_w = tw + pad_x * 2
             pill_x = w - pill_w - 16
         else
-            local fps_gap = (_G.cheat_show_fps and love.timer and love.timer.getFPS) and ((f and f:getWidth("120 FPS") or 56) + pad_x * 2 + 8) or 0
-            local max_right = w - 16 - fps_gap
-            local left_limit = 112
-            local avail_w = max_right - left_limit
-            if avail_w <= pad_x * 2 + 12 then
-                if prev_font then love.graphics.setFont(prev_font) end
-                return
+            local fps_gap = 0
+            if _G.cheat_show_fps and love.timer and love.timer.getFPS then
+                local fps_str = tostring(love.timer.getFPS()) .. " FPS"
+                local fps_tw = f and f:getWidth(fps_str) or (#fps_str * 7)
+                fps_gap = fps_tw + math.max(4, math.floor(6 * scale)) * 2 + 8
             end
-            if f and renderer._fn.truncateUtf8ToWidth then
-                label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
-            end
-            local tw = f and f:getWidth(label) or (#label * 8)
-            local pill_w = tw + pad_x * 2
-            pill_x = max_right - pill_w
+            pill_x = (w - 16 - fps_gap) - pill_w
         end
     elseif state == "MENU" or state == "GAME" or state == "DINO" or not state then
         local footer_top = h - math.floor(28 * scale) - math.floor(7 * scale)
         pill_y = footer_top - pill_h - math.floor(8 * scale)
         if align_right then
-            local tw = f and f:getWidth(label) or (#label * 8)
-            local pill_w = tw + pad_x * 2
             pill_x = w - pill_w - margin_x
         else
-            if reserve_right and reserve_right > 0 then
-                local right_gap = math.floor(reserve_right * scale)
-                local avail_w = (w - margin_x - right_gap) - margin_x
-                if avail_w <= pad_x * 2 + 12 then
-                    if prev_font then love.graphics.setFont(prev_font) end
-                    return
-                end
-                if f and renderer._fn.truncateUtf8ToWidth then
-                    label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
-                end
-            end
             pill_x = margin_x
         end
     else
@@ -11574,10 +11676,6 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             local header_y = (h - panel_h + raw_off) + math.floor(16 * scale)
             local th_title = font_title and font_title:getHeight() or math.floor(28 * scale)
             pill_y = math.floor(header_y + math.max(0, (th_title - pill_h) / 2))
-            if pill_y + pill_h > h - math.floor(44 * scale) then
-                if prev_font then love.graphics.setFont(prev_font) end
-                return
-            end
         else
             local th_title = font_cheats_title and font_cheats_title:getHeight() or math.floor(30 * scale)
             pill_y = math.floor(renderer.MENU_TITLE_Y * scale) + math.max(0, math.floor((th_title - pill_h) / 2))
@@ -11598,38 +11696,17 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
             else
                 right_edge = w - margin_x
             end
-            local tw = f and f:getWidth(label) or (#label * 8)
-            local pill_w = tw + pad_x * 2
             pill_x = right_edge - pill_w
         else
-            local left_x = is_play_panel and math.floor(30 * scale) or margin_x
-            local max_right
             if state == "STORE" then
-                left_x = (_G.store_sort_btn_bounds and (_G.store_sort_btn_bounds.x + _G.store_sort_btn_bounds.w + math.floor(8 * scale))) or math.floor(132 * scale)
-                max_right = math.floor(w * 0.5 - 48 * scale)
-            elseif state == "ACHIEVEMENTS" or state == "JUKEBOX" then
-                max_right = math.floor(w * 0.5 - 70 * scale)
-            elseif state == "CHEATS_MENU" then
-                max_right = math.floor(w * 0.5 - 95 * scale)
-            elseif state == "TUTORIAL" or state == "ABOUT" then
-                max_right = math.floor(w * 0.5 - 125 * scale)
+                pill_x = (_G.store_sort_btn_bounds and (_G.store_sort_btn_bounds.x + _G.store_sort_btn_bounds.w + math.floor(8 * scale))) or math.floor(124 * scale)
+            elseif is_play_panel then
+                pill_x = math.floor(30 * scale)
             else
-                max_right = math.floor(w * 0.5 - 105 * scale)
+                pill_x = margin_x
             end
-            local avail_w = max_right - left_x
-            if avail_w <= pad_x * 2 + 12 then
-                if prev_font then love.graphics.setFont(prev_font) end
-                return
-            end
-            if f and renderer._fn.truncateUtf8ToWidth then
-                label = renderer._fn.truncateUtf8ToWidth(label, f, avail_w - pad_x * 2)
-            end
-            pill_x = left_x
         end
     end
-
-    local tw = f and f:getWidth(label) or (#label * 8)
-    local pill_w = tw + pad_x * 2
 
     love.graphics.push("all")
     local page_bg = (_G.appState == "DINO") and {0.97, 0.97, 0.97} or (bg_color or board_color or {0.2, 0.2, 0.25})
@@ -11651,8 +11728,23 @@ function renderer._drawCornerPill(label, align_right, reserve_right)
     else
         love.graphics.setColor(0.96, 0.96, 0.98, 0.96)
     end
-    local text_y = f and renderer._fn.getFooterLabelY(pill_y, pill_h, f) or (pill_y + pad_y)
-    love.graphics.print(label, pill_x + pad_x, text_y)
+    if #lines_to_draw == 1 then
+        local text_y
+        if text_scale == 1.0 and f then
+            text_y = renderer._fn.getFooterLabelY(pill_y, pill_h, f)
+        else
+            text_y = pill_y + math.floor((pill_h - th * text_scale) / 2)
+        end
+        love.graphics.print(lines_to_draw[1], pill_x + pad_x, text_y, 0, text_scale, text_scale)
+    else
+        local content_h = #lines_to_draw * line_h
+        local start_y = pill_y + math.floor((pill_h - content_h) / 2)
+        for idx, ln in ipairs(lines_to_draw) do
+            local lw = f and f:getWidth(ln) or (#ln * 7)
+            local lx = pill_x + pad_x + math.floor((draw_tw - lw * text_scale) / 2)
+            love.graphics.print(ln, lx, start_y + (idx - 1) * line_h, 0, text_scale, text_scale)
+        end
+    end
     love.graphics.pop()
 
     if prev_font then love.graphics.setFont(prev_font) end
