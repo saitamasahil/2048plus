@@ -250,6 +250,12 @@ function Game.new(mode)
 
         self:addStartTiles()
 
+        -- Initialize Time Attack timer before saving initial board state
+        if mode == "timeattack" and not self.timeLeft then
+            self.totalTime = tonumber(_G.time_attack_time) or 60.0
+            self.timeLeft = self.totalTime
+        end
+
         if _G.stats then
             _G.stats.games_played = (_G.stats.games_played or 0) + 1
             if self.mode == "classic" then
@@ -278,15 +284,20 @@ function Game.new(mode)
                 _G.stats.coin_rush_count = cr_count - 1
                 self.coin_rush_active = true
             end
-            save.saveStats(_G.stats)
         end
 
         if _G.active_companion == "dog" and _G.recordDogBreedPlayed and self.mode ~= "huge" then
             _G.recordDogBreedPlayed(_G.active_dog_breed)
         end
 
-        if consumed_plus_store then
+        -- Write initial board save before persisting spent booster, ticket, or Plus store items
+        if consumed_plus_store or self.coin_rush_active or (self.start_booster_val or 0) > 0 then
+            self.statsDirty = false
             self:flushSaveState()
+        end
+
+        if _G.stats then
+            save.saveStats(_G.stats)
         end
     end
 
@@ -301,7 +312,6 @@ function Game.new(mode)
         _G.unlockAchievement("ach_first_game", self)
     end
 
-    -- Time Attack: initialize timer after everything is set up if not loaded from save
     if mode == "timeattack" and not self.timeLeft then
         self.totalTime = tonumber(_G.time_attack_time) or 60.0
         self.timeLeft = self.totalTime
@@ -317,36 +327,6 @@ function Game:saveGameState(force)
     end
     self.savePending = false
     self.lastFlushTime = love.timer and love.timer.getTime and love.timer.getTime() or 0
-
-    if _G.stats then
-        local maxVal = 0
-        for x = 1, self.size do
-            for y = 1, self.size do
-                local cell = self.grid:cellContent(x, y)
-                if cell and type(cell.value) == "number" and cell.value > maxVal then
-                    maxVal = cell.value
-                end
-            end
-        end
-        local stats_changed = false
-        if maxVal > (_G.stats.highest_tile or 0) then
-            _G.stats.highest_tile = maxVal
-            stats_changed = true
-        end
-        if self.score > (_G.stats.highest_score or 0) then
-            _G.stats.highest_score = self.score
-            stats_changed = true
-        end
-        if stats_changed or self.statsDirty then
-            self.statsDirty = false
-            save.saveStats(_G.stats)
-        end
-    end
-
-    if self.highScoreDirty then
-        self.highScoreDirty = false
-        save.saveHighScore(self.highScore, self.mode)
-    end
 
     local stateTable = {
         score = self.score,
@@ -382,6 +362,36 @@ function Game:saveGameState(force)
         stateTable.timesUp = self.timesUp
     end
     save.saveState(stateTable, self.mode)
+
+    if _G.stats then
+        local maxVal = 0
+        for x = 1, self.size do
+            for y = 1, self.size do
+                local cell = self.grid:cellContent(x, y)
+                if cell and type(cell.value) == "number" and cell.value > maxVal then
+                    maxVal = cell.value
+                end
+            end
+        end
+        local stats_changed = false
+        if maxVal > (_G.stats.highest_tile or 0) then
+            _G.stats.highest_tile = maxVal
+            stats_changed = true
+        end
+        if self.score > (_G.stats.highest_score or 0) then
+            _G.stats.highest_score = self.score
+            stats_changed = true
+        end
+        if stats_changed or self.statsDirty then
+            self.statsDirty = false
+            save.saveStats(_G.stats)
+        end
+    end
+
+    if self.highScoreDirty then
+        self.highScoreDirty = false
+        save.saveHighScore(self.highScore, self.mode)
+    end
 end
 
 function Game:flushSaveState()
@@ -502,7 +512,6 @@ function Game:addStartTiles()
                 self.start_booster_val = booster_val
                 self:recordPowerupUse(true)
                 _G.stats[booster_key] = (_G.stats[booster_key] or 1) - 1
-                if save and save.saveStats then save.saveStats(_G.stats) end
             end
         end
     end
@@ -1293,6 +1302,7 @@ function Game:restart()
             self.coin_rush_active = true
         end
     end
+    self:flushSaveState()
     if _G.stats then
         _G.stats.games_played = (_G.stats.games_played or 0) + 1
         if self.mode == "classic" then
@@ -1316,7 +1326,6 @@ function Game:restart()
         end
         save.saveStats(_G.stats)
     end
-    self:flushSaveState()
 end
 
 function Game:togglePause()
