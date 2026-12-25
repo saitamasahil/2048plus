@@ -7132,7 +7132,8 @@ function renderer.drawHelp(game)
     if bgm_alpha > 0 and renderer._ui_anim.now_playing_track then
         local bgm_right_x = bar_x + bar_w - math.floor(10 * scale)
         love.graphics.setFont(font_help_label)
-        local display_text = renderer._ui_anim.now_playing_track.title .. " - " .. renderer._ui_anim.now_playing_track.artist
+        local raw_text = (renderer._ui_anim.now_playing_track.title or "") .. " - " .. (renderer._ui_anim.now_playing_track.artist or "")
+        local display_text = renderer._fn.sanitizeUtf8(raw_text)
         local text_w = font_help_label:getWidth(display_text)
         local font_h = font_help_label:getHeight()
         local text_y = badge_y + math.floor((badge_h - font_h) / 2)
@@ -8755,7 +8756,8 @@ function renderer.drawNowPlayingFooter(center_x, center_y, max_w, alpha_mult, al
     local f = font_help_label or love.graphics.getFont()
     love.graphics.setFont(f)
 
-    local display_text = renderer._ui_anim.now_playing_track.title .. " - " .. renderer._ui_anim.now_playing_track.artist
+    local raw_text = (renderer._ui_anim.now_playing_track.title or "") .. " - " .. (renderer._ui_anim.now_playing_track.artist or "")
+    local display_text = renderer._fn.sanitizeUtf8(raw_text)
     local text_w = f:getWidth(display_text)
     local font_h = f:getHeight()
 
@@ -16533,7 +16535,7 @@ function renderer.drawJukebox(selection, skip_transition)
             end
 
             local max_label_w = right_limit - text_x - (track.is_custom and (custom_w + math.floor(8 * scale)) or 0)
-            local label = track.title .. " — " .. track.artist
+            local label = renderer._fn.sanitizeUtf8((track.title or "") .. " — " .. (track.artist or ""))
             local display_label = (max_label_w > 0) and renderer._fn.truncateUtf8ToWidth(label, font_help_label, max_label_w) or label
 
             love.graphics.setFont(font_help_label)

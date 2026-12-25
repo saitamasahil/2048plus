@@ -121,9 +121,11 @@ local function utf8_from_codepoint(cp)
     return ""
 end
 
-local function url_decode(str)
+local function url_decode(str, decode_plus)
     if not str then return "" end
-    str = str:gsub("+", " ")
+    if decode_plus then
+        str = str:gsub("+", " ")
+    end
     return (str:gsub("%%(%x%x)", function(h)
         return string.char(tonumber(h, 16))
     end))

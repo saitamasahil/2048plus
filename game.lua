@@ -115,7 +115,7 @@ function Game.new(mode)
     local has_debug_layout = _G.cheat_debug_layout and _G.cheat_debug_layout ~= "None"
     if savedState and savedState.gridState and not has_debug_layout then
         if savedState.rngState and self.rng then
-            self.rng:setState(savedState.rngState)
+            pcall(function() self.rng:setState(savedState.rngState) end)
         end
         self.score = savedState.score or 0
         self.moves = savedState.moves or ((self.score and self.score > 0) and 1 or 0)
@@ -148,8 +148,12 @@ function Game.new(mode)
             end
         end
 
-        if savedState.powerups then
-            self.powerups = savedState.powerups
+        if type(savedState.powerups) == "table" then
+            self.powerups = {
+                undo = savedState.powerups.undo or 0,
+                bomb = savedState.powerups.bomb or 0,
+                swap = savedState.powerups.swap or 0,
+            }
         end
         if savedState.milestonesReached then
             self.milestonesReached = savedState.milestonesReached
@@ -194,7 +198,10 @@ function Game.new(mode)
             else
                 self.cursorX = math.max(1, math.min(self.size, self.cursorX or 2))
                 self.cursorY = math.max(1, math.min(self.size, self.cursorY or 2))
-                if not self.swapTarget or not self.swapTarget.x or not self.swapTarget.y then
+                if type(self.swapTarget) ~= "table"
+                    or type(self.swapTarget.x) ~= "number" or type(self.swapTarget.y) ~= "number"
+                    or self.swapTarget.x < 1 or self.swapTarget.x > self.size
+                    or self.swapTarget.y < 1 or self.swapTarget.y > self.size then
                     self.swapTarget = nil
                     self.state = Game.STATE_TARGETING_SWAP_1
                 end
@@ -1128,13 +1135,13 @@ function Game:undo()
     end
 
     self.grid:restoreState(state.gridState)
-    self.score = state.score
+    self.score = state.score or self.score or 0
 
     if state.rng then
         if self.rng then
-            self.rng:setState(state.rng)
+            pcall(function() self.rng:setState(state.rng) end)
         else
-            love.math.setRandomState(state.rng)
+            pcall(function() love.math.setRandomState(state.rng) end)
         end
     end
 

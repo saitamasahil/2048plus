@@ -2473,6 +2473,9 @@ function love.update(dt)
         end
 
         -- GAME inputs below
+        if not game then
+            return
+        end
         if renderer.isGameStartTransitionActive and renderer.isGameStartTransitionActive() then
             return
         end
@@ -2574,9 +2577,11 @@ function love.update(dt)
                 queueTransitionAction(event, 0.08, function()
                     if renderer.closePause then
                         renderer.closePause(function()
-                            game:cancelPause()
+                            if game then
+                                game:cancelPause()
+                            end
                         end)
-                    else
+                    elseif game then
                         game:cancelPause()
                     end
                 end)

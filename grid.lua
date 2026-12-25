@@ -174,6 +174,12 @@ end
 
 -- Restore from saved state
 function Grid:restoreState(state)
+    for x = 1, self.sizeX do
+        for y = 1, self.sizeY do
+            self.cells[x][y] = nil
+        end
+    end
+
     if type(state) == "string" then
         local x, y = 1, 1
         for tok in state:gmatch("[^,]+") do
@@ -194,18 +200,24 @@ function Grid:restoreState(state)
         end
         return
     end
+
+    if type(state) ~= "table" then
+        return
+    end
+
     for x = 1, self.sizeX do
+        local col = type(state[x]) == "table" and state[x] or nil
         for y = 1, self.sizeY do
-            local s_tile = state[x][y]
-            if s_tile then
+            local s_tile = col and col[y] or nil
+            if type(s_tile) == "table" and s_tile.value ~= nil then
                 local tile = Tile.new(x, y, s_tile.value)
                 tile.isNew = s_tile.isNew or false
                 tile.isMerged = s_tile.isMerged or false
-                tile.previousPosition = s_tile.previousPosition and {x = s_tile.previousPosition.x, y = s_tile.previousPosition.y} or nil
-                tile.undoSourcePosition = s_tile.undoSourcePosition and {x = s_tile.undoSourcePosition.x, y = s_tile.undoSourcePosition.y} or nil
-                if s_tile.mergedFrom and s_tile.mergedFrom[1] and s_tile.mergedFrom[2] then
-                    local p1 = s_tile.mergedFrom[1].previousPosition
-                    local p2 = s_tile.mergedFrom[2].previousPosition
+                tile.previousPosition = type(s_tile.previousPosition) == "table" and {x = s_tile.previousPosition.x, y = s_tile.previousPosition.y} or nil
+                tile.undoSourcePosition = type(s_tile.undoSourcePosition) == "table" and {x = s_tile.undoSourcePosition.x, y = s_tile.undoSourcePosition.y} or nil
+                if type(s_tile.mergedFrom) == "table" and type(s_tile.mergedFrom[1]) == "table" and type(s_tile.mergedFrom[2]) == "table" then
+                    local p1 = type(s_tile.mergedFrom[1].previousPosition) == "table" and s_tile.mergedFrom[1].previousPosition or nil
+                    local p2 = type(s_tile.mergedFrom[2].previousPosition) == "table" and s_tile.mergedFrom[2].previousPosition or nil
                     tile.mergedFrom = {
                         { previousPosition = p1 and {x = p1.x, y = p1.y} or nil },
                         { previousPosition = p2 and {x = p2.x, y = p2.y} or nil }
