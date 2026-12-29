@@ -73,7 +73,7 @@ function Game.new(mode)
     self.timerFlashTimer = 0
     self.timerPopTimer = 0
     self.lastCountdownSecond = nil
-    self:syncSecondChanceCount(0)
+    self:syncSecondChanceCount()
 
     -- Plus Mode state
     self.powerups = { undo = 0, bomb = 0, swap = 0 }
@@ -1298,7 +1298,7 @@ function Game:restart()
     self.runTime = 0
     self.undo_used_this_run = 0
     self.swap_used_this_run = 0
-    self:syncSecondChanceCount(0)
+    self:syncSecondChanceCount()
     self.start_booster_val = nil
     self:addStartTiles()
     -- Consume Coin Rush Ticket if owned
@@ -1657,11 +1657,16 @@ function Game:isAnimating()
     return self.animationTimer > 0
 end
 
-function Game:syncSecondChanceCount(fallback)
-    if _G.stats then
-        self.second_chance_count = _G.stats.second_chance_count or 0
-    elseif fallback ~= nil then
-        self.second_chance_count = fallback
+function Game:syncSecondChanceCount(cap_count)
+    local global_count = _G.stats and (_G.stats.second_chance_count or 0) or nil
+    if cap_count ~= nil then
+        if global_count ~= nil then
+            self.second_chance_count = math.min(math.max(0, cap_count), global_count)
+        else
+            self.second_chance_count = math.max(0, cap_count)
+        end
+    elseif global_count ~= nil then
+        self.second_chance_count = global_count
     else
         self.second_chance_count = self.second_chance_count or 0
     end
@@ -1683,7 +1688,7 @@ function Game:startShieldTargeting()
         end
         return
     end
-    local count = self:syncSecondChanceCount()
+    local count = self:syncSecondChanceCount(self.second_chance_count or 0)
     if count <= 0 then
         local sound = require("sound")
         local renderer = require("renderer")
@@ -1737,7 +1742,7 @@ end
 
 function Game:confirmShieldTarget()
     if self.state ~= Game.STATE_TARGETING_SHIELD then return end
-    local count = self:syncSecondChanceCount()
+    local count = self:syncSecondChanceCount(self.second_chance_count or 0)
     if count <= 0 then
         self:cancelShieldTargeting()
         return
