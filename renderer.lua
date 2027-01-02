@@ -13878,7 +13878,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                 local rew_text = has_reward and ((is_reward_equipped and "Equipped: " or (isUnlocked and "Unlocked: " or "Unlocks: ")) .. ach.reward) or nil
                 local rw = rew_text and font_help_label:getWidth(rew_text) or 0
 
-                local c_str = (ach.coins and ach.coins > 0) and tostring(ach.coins) or nil
+                local c_str = (not isUnlocked and ach.coins and ach.coins > 0) and tostring(ach.coins) or nil
                 local has_coins = (c_str ~= nil)
                 local c_str_w = c_str and font_help_label:getWidth(c_str) or 0
                 local c_content_w = c_str_w + (renderer._media.coin_icon and (c_icon_sz + math.floor(4 * scale)) or 0)
@@ -13957,25 +13957,13 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                 end
 
                 if has_coins then
-                    if isUnlocked then
-                        love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.22)
-                    else
-                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
-                    end
+                    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.12)
                     renderer._fn.roundedRect("fill", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
 
-                    if isUnlocked then
-                        love.graphics.setColor(hl_col[1], hl_col[2], hl_col[3], 0.50)
-                    else
-                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20)
-                    end
+                    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.20)
                     renderer._fn.roundedRect("line", coin_box_x, coin_box_y, coin_pill_w, tag_h, math.floor(5 * scale))
 
-                    if isUnlocked then
-                        love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0)
-                    else
-                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.55)
-                    end
+                    love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.55)
 
                     local c_content_x = coin_box_x + math.floor((coin_pill_w - c_content_w) / 2)
                     local coin_text_y = coin_box_y + math.floor((tag_h - font_h) / 2) - math.floor(1 * scale)
@@ -13983,11 +13971,7 @@ function renderer.drawAchievementsTabContent(tab, scroll, skip_anim)
                     love.graphics.print(c_str, c_content_x, coin_text_y)
 
                     if renderer._media.coin_icon then
-                        if isUnlocked then
-                            love.graphics.setColor(tag_text_color[1], tag_text_color[2], tag_text_color[3], 1.0)
-                        else
-                            love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.55)
-                        end
+                        love.graphics.setColor(base_text_col[1], base_text_col[2], base_text_col[3], 0.55)
                         love.graphics.setShader(renderer._media.icon_shader)
                         local sw = c_icon_sz / renderer._media.coin_icon:getWidth()
                         local sh = c_icon_sz / renderer._media.coin_icon:getHeight()
